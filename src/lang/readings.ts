@@ -265,6 +265,12 @@ class Expand {
     const put = (y: NP): Cond => ({ ...c, subj: reroot(c.subj, y) });
     const mine = apiece(c.subj);
     if (mine) return this.apart(mine, (y) => ({ ...c, subj: swap(c.subj, mine, y) }), pos);
+    // 小安和小博不是会员或学生：先定“不”管到哪里，再一人说一遍
+    if (r.t === 'list' && (c.body.t === 'and' || c.body.t === 'or') && c.body.either) {
+      const { either, xs } = c.body;
+      return (['and', 'or'] as const).flatMap((t) => this.apply({ ...c, body: { t, xs } }, pos)).map((x) => ({ ...x, code: either }));
+    }
+    if (r.t === 'list' && r.none) throw new Fault('list-mixed');
     // 小安和小博是会员，且提交 O1
     if (r.t === 'list' && /"t":"(new|count|any|each|none|notall)"/.test(JSON.stringify(c.body))) throw new Fault('list-mixed');
     if (r.t === 'list') return this.cond({ t: r.op, xs: r.xs.map((x) => put(x)), ...(r.op === 'and' && { apart: true }) } as Cond, pos);
@@ -354,7 +360,12 @@ class Expand {
 
     // Ann does not place every order：漏了几个，还是一个都没有？
     const e = q.findIndex((x, k) => x === 'each' && k > 0);
-    if (c.t === 'pred' && neg && e > 0) return again('not-every', this.such(root(xs[e]) as Full, tight(c), e), zero(e));
+    if (c.t === 'pred' && neg && e > 0) {
+      const n = root(xs[e]) as Full;
+      // Every order must not be placed by every customer：一张一张地说，每张都有人没提交
+      const inner = this.such(n, tight(q[0] ? refill(c, xs.map((x, i) => (i ? x : reroot(x, { t: 'gap' })))) : c), e);
+      return again('not-every', q[0] ? { t: 'apply', subj: xs[0], body: inner, made: true } : inner, zero(e));
+    }
     // 每个员工都不得批准每个订单：说的是“不全批准”，还是“一个都不批准”？
     if (c.loose && q[0] === 'none' && e > 0) return again('not-every', tight(c), tight(put(e, one(root(xs[e]) as Full))));
 
@@ -394,16 +405,27 @@ class Expand {
   /** 几个名字并列：“推荐小安或小博”就是“推荐小安或推荐小博”。 */
   private list(c: Cond, pos: Pos, at: number, again: (code: string, ...cs: Cond[]) => V<Cond>[]): V<Cond>[] {
     const xs = fields(c);
-    const { op, xs: names } = xs[at] as Extract<NP, { t: 'list' }>;
+    const { op, xs: names, none: no, ...more } = xs[at] as List;
+    // neither Ann nor Bob：两个都不；这里的 an order 也就是一个订单都没有
+    if (no) {
+      const yes = refill(c, xs.map((x, i) => (i === at ? { ...more, op, xs: names, all: '都' } : root(x).t === 'new' && !(root(x) as Full).letter ? reroot(x, { t: 'any', ...plain(root(x) as Full) }) : x)));
+      const not = negate(yes);
+      if (!not) throw new Fault('list-mixed');
+      return this.cond(not, pos);
+    }
     if (at === 0) return this.people(c, pos, xs[0] as List, again);
     const put = (x: NP, s: NP = xs[0]) => refill(c, xs.map((y, i) => (i === at ? x : i ? y : s)));
     // Every order placed by Ann and Bob / Marina 提供给小安和小博的订单：两人都有份的，还是有一人就算？
-    if (op === 'and' && c.t === 'pred' && c.args[0].t !== 'gap' && xs.some((x) => x.t === 'gap')) return again('list-both', { t: 'and', xs: names.map((x) => put(x)) }, { t: 'or', xs: names.map((x) => put(x)) });
+    const said = more.all === '都';
+    if (op === 'and' && !said && c.t === 'pred' && c.args[0].t !== 'gap' && xs.some((x) => x.t === 'gap')) return again('list-both', { t: 'and', xs: names.map((x) => put(x)) }, { t: 'or', xs: names.map((x) => put(x)) });
     const own = opens;
     if (xs.some((x, i) => i > 0 && i !== at && (own(x) || x.t === 'list'))) throw new Fault('list-mixed');
+    // placed by a member or a student：放在别的量词后面，就是随便哪个会员、随便哪个学生
+    const loose = names.map((x) => (own(xs[0]) && x.t === 'new' && !x.letter ? one(x) : x));
     // 主语引出来的东西只能引一次
-    const all = (how: 'and' | 'or'): Cond => (own(xs[0]) ? { t: 'apply', subj: xs[0], body: { t: how, xs: names.map((x) => put(x, { t: 'gap' })) } } : { t: how, xs: names.map((x) => put(x)), apart: true });
+    const all = (how: 'and' | 'or'): Cond => (own(xs[0]) ? { t: 'apply', subj: xs[0], body: { t: how, xs: loose.map((x) => put(x, { t: 'gap' })) } } : { t: how, xs: names.map((x) => put(x)), apart: true });
     // 没有推荐小安和小博：两个都没有，还是不全有？
+    if (said) return this.cond(all('and'), pos);
     if (denies(c) || (c.t === 'cmp' && c.op === '!=')) return again('list-not', all('and'), all('or'));
     if (kindOf(xs[0]) === 'none' && op === 'and') return again('list-not', all('or'), all('and'));
     return this.cond(all(op), pos);
@@ -421,7 +443,7 @@ class Expand {
       // 小安或小博不是会员、Both Ann and Bob are not members：两个都不是，还是有一个不是？
       if (neg && (op === 'or' || said === 'both')) return again('list-not', apiece('and'), apiece('or'));
       // 小安和小博提交的订单：两人都提交的，还是有一人提交就算？
-      return op === 'and' && xs.some((x, i) => i > 0 && x.t === 'gap') ? again('list-both', apiece('and'), apiece('or')) : this.cond(apiece(op), pos);
+      return op === 'and' && !said && xs.some((x, i) => i > 0 && x.t === 'gap') ? again('list-both', apiece('and'), apiece('or')) : this.cond(apiece(op), pos);
     }
     if (xs.some((x, i) => i > k && opens(x)) || xs.some((x) => x.t === 'gap')) throw new Fault('list-mixed');
     const r = root(xs[k]) as Full & NP;

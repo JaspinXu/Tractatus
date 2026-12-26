@@ -67,6 +67,8 @@ const READINGS: [text: string, readings: string[]][] = [
   ['The total of the late orders does not exceed 5 SGD.', ['The total of no order that is late is more than 5 SGD.', 'At least 1 order whose total is at most 5 SGD is late.', 'The sum of the totals of the orders that are late is at most 5 SGD.']],
   ['The late orders must not be damaged or refundable.', ['If an order is late, then the order must not be damaged and the order must not be refundable.', 'If an order is late, then it must hold that the order is not damaged or the order is not refundable.']],
   ['小安是会员，或者小安提交 O1，并且小安提交 O2。', ['以下任一项成立：\n- 小安是会员\n- 小安提交 O1，且小安提交 O2。', '以下各项都成立：\n- 小安是会员，或小安提交 O1\n- 小安提交 O2。']],
+  ['Every order must not be placed by every customer.', ['For every order, there must be a customer who does not place the order.', 'For every order and every customer, the customer must not place the order.']],
+  ['O1 和 O2 不是损坏的或可退款的。', ['O1 不是损坏的且不是可退款的，且 O2 不是损坏的且不是可退款的。', 'O1 不是损坏的或不是可退款的，且 O2 不是损坏的或不是可退款的。']],
   // 不得超过至少 2 个……：两说
   [
     "O1's total must not exceed the total of at least 2 orders.",
@@ -279,6 +281,8 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['Every order that is placed by 2026-03-31 is late.', 'trap', 'by'],
   ['The number of orders that Ann places is 2.', 'bound-count'],
   ['不是会员的顾客推荐小安。', 'bare-noun', '不是会员的顾客'],
+  ['没有顾客提交的订单是否延误？', 'bare-noun', '没有顾客提交的订单'],
+  ['O1 is placed by the members.', 'the-one', 'the members'],
   // “the customer”是哪一位
   ['A customer must not refer a customer, unless the customer is a member.', 'two-referents'],
   // 否定的问句：答“是”是什么意思，中英文正好相反

@@ -15,7 +15,7 @@ import { bones } from './bones.ts';
 import { Lexicon } from './lexicon.ts';
 import { explain } from './messages.ts';
 import { readings, shared, type Reading } from './readings.ts';
-import { blocks, lineCol, type Tok } from './text.ts';
+import { blocks, lineCol, pieces, type Tok } from './text.ts';
 import type { Ast, Lang, Noun, Rule, Sense } from './types.ts';
 import { SURFACES } from './surfaces.ts';
 import { toRules } from '../logic/rules.ts';
@@ -79,6 +79,14 @@ interface Read {
   id: string;
 }
 
+type Weak = { noun: Noun; unsaid: [number, number] };
+type Found = Read & { code?: string; weak?: Weak };
+/** 语法树里没写明是哪些的那个名词短语。 */
+function unsaid(ast: Ast): Weak | undefined {
+  let out: Weak | undefined;
+  JSON.stringify(ast, (_, x) => { if (x?.unsaid) out = x; return x; });
+  return out;
+}
 const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind']);
 const hasHan = (toks: Tok[]) => toks.some((t) => t.k === 'han');
 export class Program {
@@ -183,21 +191,29 @@ export class Program {
       }
     }
     const { found, fault, ctx } = this.senses(toks, end, order);
+    if (found.length === 1 && found[0].weak) throw this.bare(toks, found[0].weak);
     if (found.length === 1) return found[0];
     if (found.length > 1) throw this.many(found, found[0].lang);
     throw first ?? fault ?? diagnose(ctx, this.lex, this.src, order[0]);
   }
 
+  /** 说得通的只有“没有员工批准的订单”当主语这一种，那就还是老问题：没写明是哪些。 */
+  private bare(toks: Tok[], { noun, unsaid: [a, b] }: Weak): Fault {
+    const n = pieces(this.lex.noun(this.lex.kinds.get(noun.kind)!, 'zh').sg).length;
+    const text = (i: number, j: number) => this.src.slice(toks[i].a, toks[j - 1].b);
+    return new Fault('bare-noun', { word: text(a, b), noun, own: b - n > a ? text(a, b - n) : undefined }, a);
+  }
+
   /** 不止一种读法。处处都说不清时只列几种：读法是成倍增加的，全列出来反而没法看。 */
-  private many(found: (Read & { code?: string })[], lang: Lang): Fault {
+  private many(found: Found[], lang: Lang): Fault {
     const most = 4;
     const codes = new Set(found.map((f) => f.code));
     return new Fault('many-senses', { n: found.length, more: found.length > most, ...(codes.size === 1 && { split: found[0].code }), readings: found.slice(0, most).map((f) => this.reading(f, lang)) });
   }
 
   /** 所有读得通的意思，意思相同的只留一个。 */
-  private senses(toks: Tok[], end: '.' | '?', order: Lang[]): { found: (Read & { code?: string })[]; fault?: Fault; ctx: Ctx } {
-    const found = new Map<string, Read & { code?: string }>();
+  private senses(toks: Tok[], end: '.' | '?', order: Lang[]): { found: Found[]; fault?: Fault; ctx: Ctx } {
+    const found = new Map<string, Found>();
     let fault: Fault | undefined;
     let main: Ctx | undefined;
     // 词和词对不上的，多半是断句断错了；别的断法说得出更要紧的毛病，就报那一个
@@ -207,6 +223,7 @@ export class Program {
       const ctx = new Ctx(toks, this.lex);
       main ??= ctx;
       for (const tree of SURFACES[lang].parse(ctx, end, afterAsk)) {
+        const weak = unsaid(tree);
         let all: Reading[] = [];
         try {
           all = readings(tree);
@@ -221,7 +238,7 @@ export class Program {
             try {
               const sense = elaborate(ast, this.lex);
               const { key, id } = identify(sense, this.lex);
-              if (!found.has(key)) found.set(key, { lang, ast, sense, key, id, code: reading.code });
+              if (!found.has(key) || (found.get(key)!.weak && !weak)) found.set(key, { lang, ast, sense, key, id, code: reading.code, ...(weak && { weak }) });
               break;
             } catch (e) {
               if (!(e instanceof Fault)) throw e;

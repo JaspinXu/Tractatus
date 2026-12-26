@@ -107,7 +107,7 @@ export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault {
       if (toks[i].s !== 'the') continue;
       const [one, many] = (['sg', 'pl'] as const).map((n) => L.nouns('en', n, toks, i + 1).sort((x, y) => y.i - x.i)[0]);
       const h = one ?? many;
-      if (!h || far > h.i + 1 || far < h.i) continue;
+      if (!h || c.far > h.i + 1 || c.far < h.i) continue;
       const next = toks[h.i]?.s;
       if (!many || one ? next && (['that', 'who', 'which', 'whose', 'whom'].includes(next) || verbOf(next, L)) : true) return new Fault('the-one', { word: text(i, h.i), noun: h.v, pl: !one }, i);
     }

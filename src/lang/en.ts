@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { ahead, anyOf, bullets, chain, definite, fill, mention, names, negate, negative, openGap, reroot, root, sameScope, whoAsks } from './build.ts';
+import { ahead, anyOf, bullets, chain, definite, fill, mention, names, negate, negative, openGap, root, sameScope, whoAsks } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -219,7 +219,11 @@ const several: P<Sub> = rule('en.SEVERAL', () => {
     map(only(literal, (v) => v.t !== 'num'), (v) => ({ t: 'lit', v })),
   );
   const list = map(names(one, conj), (x): Sub => ({ np: x, pl: x.t === 'list' && x.op === 'and' }));
-  return alt(list, seq([kw('both'), only(list, (s) => s.pl)], (_, s) => ({ ...s, np: { ...s.np, all: 'both' } as NP })));
+  return alt(
+    list,
+    seq([kw('both'), only(list, (s) => s.pl)], (_, s) => ({ ...s, np: { ...s.np, all: 'both' } as NP })),
+    seq([kw('neither'), only(many(one, kw('nor')), (xs) => xs.length > 1)], (_, xs) => sg({ t: 'list', op: 'and', xs, none: true })),
+  );
 });
 const np2: P<Sub> = alt(np, several);
 
@@ -276,7 +280,8 @@ const passive: P<Cond> = rule('en.PASSIVE', () => {
   // by Ann or by a member
   const one = alt(map(only(np1, (s) => s.np.t === 'name'), (s) => s.np), seq([A, N('sg')], (_, n): NP => ({ t: 'new', ...n })));
   const doer = map(only(np1, (s) => !['lit', 'const'].includes(root(s.np).t)), (s) => s.np);
-  const by = seq([kw('by'), alt(doer, names(one, seq([conj, opt(kw('by'))], (o) => o)))], (_, x) => x);
+  const neither = map(only(several, (s) => s.np.t === 'list' && !!s.np.none), (s) => s.np);
+  const by = seq([kw('by'), alt(doer, neither, names(one, seq([conj, opt(kw('by'))], (o) => o)))], (_, x) => x);
   return eachPred((p, v) => {
     const [first, object, ...rest] = v.parts;
     if (isBe(v) || !('lit' in first) || !object || !('slot' in object)) return [];
@@ -376,8 +381,6 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       seq([kw('not'), passive], (_, c): Cond => ({ ...negate(c)!, loose: true })),
       // that Ann places or Bob places
       seq([who, only(chain(clauseWithout, conj), (c) => c.t === 'and' || c.t === 'or')], (_, c) => c),
-      // that neither Ann nor Bob places
-      seq([who, kw('neither'), only(many(only(np1, (s) => s.np.t === 'name'), kw('nor')), (xs) => xs.length > 1), gapped('sg')], (_, __, xs, c): Cond => ({ t: 'and', xs: xs.map((s) => withSubject(negate(c)!, s.np)) })),
     );
     // “every order Ann places”：that 可以不说，但只能说一项，不然接到哪里就看不清了
     return alt(chain(one, conj), clauseWithout);
@@ -385,17 +388,7 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
 }
 
 const subject = (s: Sub) => s.np.t !== 'you';
-/** 否定里的 an order 就是 any order。 */
-const loosen = (c: Cond): Cond => (c.t === 'pred' ? { ...c, args: c.args.map((x) => { const y = root(x); return y.t === 'new' && !y.letter ? reroot(x, { t: 'any', noun: y.noun, ...(y.rel && { rel: y.rel }) }) : x; }) } : c);
-const clause: P<Cond> = rule('en.CLAUSE', () => {
-  const name = only(np1, (s) => s.np.t === 'name');
-  return alt(
-    bind(only(np2, subject), (s) => map(vp(s.pl ? 'pl' : 'sg'), (c) => fill(c, s.np))),
-    // Neither Ann nor Bob is a member
-    // “Neither Ann nor Bob places an order”说的是一个订单也没有
-    seq([kw('neither'), only(many(name, kw('nor')), (xs) => xs.length > 1), only(vp1('sg'), (c) => !!negate(c))], (_, xs, c) => fill(loosen(negate(c)!), { t: 'list', op: 'and', xs: xs.map((s) => s.np), all: '都' })),
-  );
-});
+const clause: P<Cond> = rule('en.CLAUSE', () => bind(only(np2, subject), (s) => map(vp(s.pl ? 'pl' : 'sg'), (c) => fill(c, s.np))));
 
 function S_(c: Ctx, i: number) { return S(c, i); }
 const some = (s: Sub) => s.np.t === 'new' || s.np.t === 'none' || s.np.t === 'count';

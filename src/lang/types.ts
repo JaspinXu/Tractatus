@@ -50,7 +50,8 @@ export type NP =
   | { t: 'each'; noun: Noun; rel?: Cond; whole?: true | 'all' }
   | { t: 'none'; noun: Noun; rel?: Cond }
   /** any / 任何：意思由它站的地方决定，读法展开（readings.ts）之后就没有它了。 */
-  | { t: 'any'; noun: Noun; rel?: Cond }
+  /** unsaid：“没有员工批准的订单”，前面没有写明是哪些，只拿来和别的读法比；值是它在句子里的位置。 */
+  | { t: 'any'; noun: Noun; rel?: Cond; unsaid?: [number, number] }
   | { t: 'notall'; noun: Noun; rel?: Cond }
   | { t: 'which'; noun: Noun; rel?: Cond }
   | { t: 'howmany'; noun: Noun; rel?: Cond }
@@ -59,7 +60,7 @@ export type NP =
   /** 前面说过某订单的买家，后面的“该买家”。 */
   | { t: 'role'; attr: Id }
   /** 几个名字并列：Ann and Bob / 草稿或已付款。读法展开之后就没有它了。 */
-  | { t: 'list'; op: 'and' | 'or'; xs: NP[]; /** both Ann and Bob；或者后面写了“都”。 */ all?: 'both' | '都' }
+  | { t: 'list'; op: 'and' | 'or'; xs: NP[]; /** both Ann and Bob；或者后面写了“都”。 */ all?: 'both' | '都'; /** neither Ann nor Bob */ none?: true }
   | { t: 'attr'; attr: Id; of: NP }
   | { t: 'const'; id: Id }
   | { t: 'lit'; v: Lit }

@@ -135,7 +135,7 @@ const fronted: P<NP> = rule('zh.FRONTED', () =>
 const LEADS = ['没有', '每', '某', '任何', '不是每个', '并非每个', '哪些', '哪个', '多少'].map(pieces);
 const unsaid: P<NP> = rule('zh.UNSAID', () => {
   const lead: P<unknown> = alt<unknown>(quantity, seq([number, CL], (n) => n));
-  return (c, i) => (LEADS.some((w) => match(c.toks, i, w) > 0) || lead(c, i).length ? N(c, i).filter((h) => h.v.rel).map((h) => ({ v: { t: 'any', ...h.v }, i: h.i })) : []);
+  return (c, i) => (LEADS.some((w) => match(c.toks, i, w) > 0) || lead(c, i).length ? N(c, i).filter((h) => h.v.rel).map((h) => ({ v: { t: 'any', ...h.v, unsaid: [i, h.i] }, i: h.i })) : []);
 });
 
 /** 订单总额、贷款金额：后面是数或日期时，“的”可以不说。别的不行：“小安经理”不是“小安的经理”。 */
