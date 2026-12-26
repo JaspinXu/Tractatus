@@ -1,0 +1,313 @@
+# 语言 · The language
+
+编号对应《逻辑哲学论》的七个命题。左边说中文，右边说英文，说的是同一件事。
+The numbers follow the seven propositions of the *Tractatus*. Chinese first, English second, one meaning.
+
+本页的每个例子都由 `test/docs.test.ts` 逐句核对：绿色的必须读得懂，标着“拒绝”的必须被拒绝。
+Every example on this page is checked by `test/docs.test.ts`: the plain ones must be understood, the ones marked *refused* must be refused.
+
+---
+
+## 1 文字说出的，就是世界 · What the text says is the world
+
+**1.1** 一篇文字由句子组成，每句以句号或问号结束。`#` 是标题，`>` 是给人看的注，空行不能出现在句子中间。
+A text is made of sentences, each ending in a full stop or a question mark. `#` starts a heading and `>` a note for people; a sentence cannot run across an empty line.
+
+**1.11** 句子按标题编号：第 2 节第 3 句是 2.3。证明和报错都用这个号码。
+Sentences are numbered by heading: the third sentence of section 2 is 2.3. Proofs and messages cite these numbers.
+
+**1.12** 说出的和推得出的，是事实；此外都不是。没有“不知道”，只有“没说过”。回答“不是”时，会说明是有话明说了不是，还是没有哪句话能推出它。
+What is said, and what follows from it, is the case; nothing else is. There is no “unknown”, only “not said”. A “no” tells you whether a sentence rules it out or nothing makes it so.
+
+**1.2** 每句话只能用它前面定义过的词，所以后面再加定义，前面句子的意思也不会变。
+A sentence uses only words defined before it, so a later definition never changes the meaning of an earlier sentence.
+
+## 2 词先定义，再使用 · Words are defined before they are used
+
+**2.01** 事物的种类。一样东西是哪一种，永远不变。
+Kinds of thing. What kind a thing is never changes.
+
+```tractatus
+A customer is a kind of thing. = 顾客是一种事物。
+A gold customer is a kind of customer. = 黄金顾客是一种顾客。
+An order is a kind of thing. = 订单是一种事物。
+A person (plural people) is a kind of thing. = 人员是一种事物。
+```
+
+**2.02** 名字。大小写要一致；不同的名字指不同的东西（5.53）。
+Names. Case matters; different names name different things (5.53).
+
+```tractatus
+Ann and Bob are customers. = 小安、小博是顾客。
+O1, O2 and O3 are orders.
+```
+
+**2.03** 把可能的取值列全。
+A kind can be given by listing all of it.
+
+```tractatus
+A status is one of: draft, paid, shipped. = 状态是以下之一：草稿、已付款、已发货。
+```
+
+**2.1** `can be` / `可以是`：可有可无的性质。写成名词的性质（会员）还能当名词用。
+`can be`: something a thing may or may not be. One that is a noun (*member*) can also be used as one.
+
+```tractatus
+A customer can be a member. = 顾客可以是会员。
+An order can be damaged. = 订单可以是损坏的。
+An order can be refundable. = 订单可以是可退款的。
+```
+
+**2.2** `can` / `可以`：动词。带冠词的已知名词是它的空位，谁做、对谁做、怎么做，各有其位；其余的字是动词本身。
+`can`: a verb. Known nouns with an article are its places, who, to whom, how; the remaining words are the verb itself.
+
+```tractatus
+A customer can place an order. = 顾客可以提交订单。
+A customer can refer a customer. = 顾客可以推荐顾客。
+A customer can send an order to a customer. = 顾客可以把订单寄给某顾客。
+```
+
+中文里没有冠词：两个字以上的已知名词就是空位；一个字的名词要写成“某人”才算空位；用「」括起来的一定是动词的一部分。
+Chinese has no articles: a known noun of two or more characters is a place, a one-character noun needs 某 in front, and anything in 「」 belongs to the verb.
+
+**2.3** `has` / `有`：属性。`has` 是人人都有，没给就会提醒；`can have` 是可能没有。属性至多一个值。
+`has`: an attribute. `has` means everyone has one, and a missing value is reported; `can have` means there may be none. An attribute has at most one value.
+
+```tractatus
+SGD is a unit. = 新元是一种单位。
+An order has a total in SGD. = 订单有总额，以新元计。
+An order has an age in days. = 订单有账龄，以天计。
+An order has a fee in SGD. = 订单有费用，以新元计。
+A customer has a discount in percent. = 顾客有折扣，以百分比计。
+An order has a status. = 订单有状态。
+An order has a buyer, which is a customer. = 订单有买家，是顾客。
+An order has a due date, which is a date. = 订单有到期日，是日期。
+An order can have a coupon, which is a text. = 订单可以有优惠码，是文本。
+```
+
+**2.31** 单位是意思的一部分：30 和 30 天不是一回事。秒、分钟、小时、天、周是内置的；月和年没有固定的长度，所以没有。
+A unit is part of the meaning: 30 is not 30 days. Seconds, minutes, hours, days and weeks are built in; months and years have no fixed length, so they are not.
+
+```tractatus
+1 cent is 0.01 SGD. = 1 分是 0.01 新元。
+```
+
+**2.4** 给一个值起名字。
+A value can be given a name.
+
+```tractatus
+The refund window is 30 days. = 退款期是 30 天。
+Today is 2026-12-27. = 今天是 2026-12-27。
+```
+
+**2.5** “你”是照着文字去做的一方。三种要靠外面的事，都要写明：动作、查询、判断。
+“You” is whoever carries out the text. Three things come from outside, and each is declared: actions, look-ups, judgements.
+
+```tractatus
+You can refund an order. = 你可以为订单退款。
+You can thank a customer. = 你可以感谢顾客。
+You can look up the age of an order. = 你可以查询订单的账龄。
+You can judge whether an order is damaged. = 你可以判断订单是否损坏。
+```
+
+**2.6** 一个记号只有一个意思（3.325）。同一个词不能定义两次；只有说的是互不相干的两种事物时（订单的总额、发票的总额）才可以同名，因为放在句子里不会弄混。
+One sign, one meaning (3.325). A word cannot be defined twice; only when it is said of unrelated kinds (the total of an order, the total of an invoice) may it be shared, because no sentence can confuse the two.
+
+**2.7** `=` 引出同一句话的另一种语言。对定义，它就是翻译的规则（3.343）；对其他句子，两边的意思必须相同，不同就报错。
+`=` gives the same sentence in the other language. For a definition it is the rule of translation (3.343); for any other sentence the two sides must mean the same, or it is an error.
+
+```tractatus
+If an order's buyer is a member, then the order's fee is 0 SGD. = 如果某订单的买家是会员，则该订单的费用是 0 新元。
+```
+
+## 3 一句话有且只有一种分析 · A sentence has one and only one analysis
+
+**3.1** 在条件里用 `a` / `某` 引出一样东西，之后用 `the` / `该` 指回它。同一种有两个，就用字母：`customer A` / `顾客甲`。没有代词。
+In a condition, `a` introduces a thing and `the` points back to it. Two of the same kind take letters: `customer A`. There are no pronouns.
+
+```tractatus
+If a customer places an order and the order's status is paid, then the customer is a member.
+如果顾客甲推荐顾客乙，且乙是会员，则甲是会员。
+```
+
+**3.11** 同一句话里引出的几样东西是不同的东西；同一个关系里，不同的记号也指不同的东西（5.53）。所以“顾客甲推荐顾客乙”不会是自己推荐自己。
+Things introduced in one sentence are different things, and within one relation different signs stand for different things (5.53). “Customer A refers customer B” is never someone referring themselves.
+
+**3.2** 说多少：`every`、`no`、`at least 3`、`at most`、`exactly`、`more than`、`fewer than`。先说的管得宽。
+How many: `every`, `no`, `at least 3`, `at most`, `exactly`, `more than`, `fewer than`. What is said first reaches further.
+
+```tractatus
+Every order that is damaged is refundable. = 每个损坏的订单都是可退款的。
+No customer who places at least 3 orders refers Bob. = 任何提交至少 3 个订单的顾客都没有推荐小博。
+```
+
+**3.25** 有两种读法的句子不收，两种读法都列出来，由作者挑。下面这些都是人人都写、又人人各有理解的句子。
+A sentence with two readings is not accepted; both are listed and the author picks. These are sentences everyone writes and everyone reads their own way.
+
+```tractatus refused
+Every order is not refundable.
+Every customer places an order.
+Ann does not place an order.
+An order is refundable.
+If a customer is a member or places at least 3 orders and refers Bob, then the customer refers Ann.
+每个顾客都提交某订单。
+```
+
+**3.3** 条件用 `and` / `且` 或 `or` / `或` 连接；`or` 包括两样都有。两种混用时，用括号或逐条列出。
+Conditions are joined by `and` or `or` (which includes both). To mix them, use brackets or a list.
+
+```tractatus
+If an order's status is paid and (the order is damaged or the order's total is less than 5 SGD), then the order is refundable.
+
+对于每个顾客，如果以下任一项成立：
+- 该顾客是会员
+- 以下各项都成立：
+  - 该顾客提交至少 3 个订单
+  - 该顾客推荐小博
+则该顾客推荐小安。
+```
+
+**3.31** 列表的一项到行尾为止；列表后面接着说的话另起一行。
+A list item ends with its line; what follows the list starts on a new line.
+
+**3.4** 定语从句跟在名词后面（`that`、`who`、`whose`），中文放在名词前面。它修饰谁若有两说，整句就不收。
+Relative clauses follow the noun (`that`, `who`, `whose`); in Chinese they stand before it. If it is unclear what one belongs to, the sentence is not accepted.
+
+```tractatus
+Every order whose total is more than 100 SGD and that Ann places is refundable.
+每个总额超过 100 新元的订单都是可退款的。
+```
+
+**3.5** 比较：`at most` / `不超过`，`at least` / `不低于`，`less than` / `低于`，`more than` / `超过`，相等就用 `is` / `是`。日期用 `before`、`after`、`on or before`、`on or after` / `早于`、`晚于`、`不晚于`、`不早于`。两边单位要相同。
+Comparisons: `at most`, `at least`, `less than`, `more than`, and `is` for equality; for dates `before`, `after`, `on or before`, `on or after`. Both sides need the same unit.
+
+```tractatus
+If an order's age is at most the refund window, then the order is refundable.
+如果某订单的到期日早于今天，则该订单的费用是 5 新元。
+```
+
+**3.51** 算式用 `+ - × /` 和 `5% of …` / `……的 5%`。数是精确的分数，没有误差。几种运算写在一起必须加括号。日期相减得天数。
+Sums use `+ - × /` and `5% of …`. Numbers are exact fractions. Different operations in one sum need brackets. The difference of two dates is a number of days.
+
+```tractatus
+If an order's status is shipped, then the order's fee is (5% of the order's total) + 2 SGD.
+如果某订单的状态是草稿，且该订单的到期日 - 今天低于 7 天，则该订单的费用是 1 新元。
+```
+
+**3.52** 合计：`the number of`、`the sum of the … of the`、`the largest`、`the smallest`。
+Totals.
+
+```tractatus
+If a customer is a member and the sum of the totals of the orders that the customer places is more than 500 SGD, then the customer's discount is 10%.
+如果某顾客提交的订单的数量超过 5，则该顾客的折扣是 3%。
+```
+
+**3.6** 句子里放不下时，用数学里的通用说法。任何意思用它都说得出，所以两种语言能说的一样多。
+When a sentence cannot hold what you mean, there is the general form used in mathematics. It can say anything, so whatever one language can say, the other can too.
+
+```tractatus
+If a customer is a member and there is an order A such that (the customer places A and A is damaged), then the customer refers Bob.
+如果某顾客是会员，且对于每个订单甲，该顾客没有提交甲，则该顾客推荐小博。
+```
+
+## 4 句子说的是：它若为真，事情会是什么样 · A sentence says how things stand if it is true
+
+**4.1** 事实。
+Facts.
+
+```tractatus
+Ann places O1.
+小博没有提交 O2。
+O1's total is 120 SGD. O1's status is paid. O1's due date is 2027-01-15.
+O2 没有优惠码。
+```
+
+**4.2** 规则：`If …, then …` / `如果……，则……`，或者 `every`、`no` 开头的一句话。末尾可以加 `unless` / `除非`。
+Rules: `If …, then …`, or a sentence with `every` or `no`. `unless` may follow at the end.
+
+```tractatus
+If an order's age is at most 30 days, then the order is refundable, unless the order's status is draft.
+任何状态是草稿的订单都不是可退款的。
+```
+
+**4.3** 要求：`must` / `必须`，禁止：`must not`、`no … may` / `不得`。要求不会推出事实，只检查有没有做到。
+Requirements: `must`; prohibitions: `must not`, `no … may`. A requirement never makes something so; it is checked.
+
+```tractatus
+Every order must have a coupon.
+任何顾客都不得提交超过 5 个订单。
+There must be at least 1 customer.
+```
+
+**4.4** 吩咐：直接用动词开头。`After you …` / `在你……之后` 规定先后。
+Commands start with the verb. `After you …` puts them in order.
+
+```tractatus
+If an order is refundable, then refund the order.
+在你为某订单退款之后，感谢该订单的买家。
+Do not refund an order that has a coupon.
+```
+
+**4.5** 没说死的话不能断言：有那么一个、两样里有一样、不超过某数。作为条件和要求都可以。
+What leaves something open cannot be asserted: that there is some order, that one of two things is so, that a value is below a bound. As a condition or a requirement it is fine.
+
+```tractatus refused
+There is an order that is damaged.
+O1 is damaged or O1 is refundable.
+O1's total is at most 5 SGD.
+Refund an order that is damaged.
+```
+
+## 5 句子彼此对照 · Sentences are checked against each other
+
+**5.1** 还没有任何事实，就检查每两条规则会不会撞上。报出来的每一处都给出一个情形，并且真的在引擎里撞过一次：不会误报。没报出来不等于证明了没有。
+Before there are any facts, every pair of rules is checked for a clash. Each clash comes with a situation that was really run and really clashed, so there are no false alarms. Silence is not a proof that there is none.
+
+**5.2** 事实里又是又不是，一个属性有两个值，要求没有做到，都会指出是哪几句话。文字有矛盾时，什么动作也不做：从矛盾里可以推出任何事。
+A thing that is and is not so, an attribute with two values, a requirement not met: each is reported with the sentences behind it. While the text contradicts itself nothing is carried out, because anything follows from a contradiction.
+
+**5.3** 靠自己不成立才成立的规则不是话（3.332）。条件互相打架、永远用不上的规则，会被指出来（4.461）。
+A rule that rests on its own denial says nothing (3.332). A rule whose conditions can never all hold is pointed out (4.461).
+
+## 6 能问的，都能答 · Whatever can be asked can be answered
+
+**6.1** 是不是、哪些、多少个、是多少、为什么。
+Whether, which, how many, what, why.
+
+```tractatus
+Is O1 refundable? Which orders does Ann place? How many customers are members?
+O1 的总额是多少？哪些订单是损坏的？为什么 O1 是可退款的？
+Why is O2 not refundable?
+```
+
+**6.2** 问题后面写上答案，就是一条例子，每次都会核对。
+An answer written after a question is an example, checked every time.
+
+```tractatus
+Does Ann place O1? Yes.
+小博提交多少个订单？0。
+```
+
+**6.3** 东西的个数有限，每个属性至多一个值，规则分层计算，所以每个问题都在有限步内得到唯一的答案。
+There are finitely many things, each attribute has at most one value, and rules are evaluated in layers; so every question gets one answer in finitely many steps.
+
+## 7 说不清的，保持沉默 · Whereof one cannot speak
+
+**7.1** 没定义的词不猜；易歧义的词不收，并说明为什么、该怎么写。
+An undefined word is not guessed at; an ambiguous word is refused, with the reason and what to write instead.
+
+```tractatus refused
+Carol places O1.
+All orders are refundable.
+If an order is damaged, then refund it.
+Only members are refundable.
+If an order's age is within 30 days, then the order is refundable.
+如果某订单的账龄在 30 天以内，则该订单是可退款的。
+每个订单都应当是可退款的。
+```
+
+**7.2** 这门语言说不了的：时态和过程、可能性大小、信念和意图、比喻和语气。需要时，把它们变成有名字的属性（天数、比例、谁说的），或者声明为“你可以判断……”。
+What this language does not say: tense and process, likelihood, belief and intention, metaphor and tone. Where they matter, turn them into named attributes (an age, a rate, who said so), or declare them as something you judge.
+
+**7.3** 最基本的词（什么算“损坏”）不能靠别的词说清，只能指着例子、交给事实或判断。`tractatus words` 把这些词列出来：剩下的含糊全在这张表上，不在句子里。
+The most basic words (what counts as *damaged*) cannot be settled by other words, only by facts, by examples, or by someone's judgement. `tractatus words` lists them: whatever vagueness is left is on that list, and not in the sentences.

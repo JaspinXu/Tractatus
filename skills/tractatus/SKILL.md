@@ -1,0 +1,128 @@
+---
+name: tractatus
+description: Write, check and carry out instructions in Tractatus, a controlled language in English or Chinese where every sentence has exactly one meaning. Use it to turn a policy, spec, prompt or set of agent rules into text that a program can check for ambiguity and contradictions and then execute, or whenever a .tract file is involved.
+---
+
+# Tractatus
+
+Text that reads like English (or Chinese) and means exactly one thing. The compiler refuses a sentence with two readings, finds rules that contradict each other before there are any facts, answers questions with proofs, and lists what is to be done.
+
+## Work in this loop
+
+1. Write the text to a file, for example `policy.tract`.
+2. Run `tractatus check policy.tract` (add `--json` if you will read it yourself).
+3. Fix what it reports and run it again until it says there is nothing to settle.
+   - **Two readings:** never pick one yourself if the person's words do not settle it. Show them the listed readings and ask which they mean.
+   - **A clash:** show the person the situation (`When …`) and ask which rule should win. Then add `unless …` to the other one.
+   - **An undefined word:** define it, or ask what it means.
+4. Ask questions with `tractatus ask policy.tract "Which orders are refundable?"`, or carry it out with `tractatus run policy.tract --tools tools.mjs`.
+
+If `tractatus` is not on the PATH, use `node <repo>/dist/cli.js` or `node <repo>/src/cli/main.ts`.
+
+## The language in one page
+
+Every sentence ends in a full stop or a question mark. `#` starts a heading, `>` a note. Words are defined before they are used.
+
+```tractatus
+# Words
+
+A customer is a kind of thing.
+An order is a kind of thing.
+A status is one of: draft, paid, shipped.
+SGD is a unit.
+
+A customer can be a member.
+An order can be damaged.
+> The parcel arrived broken or wet.
+An order can be refundable.
+A customer can place an order.
+A customer can refer a customer.
+An order has a total in SGD.
+An order has an age in days.
+An order has a status.
+An order has a buyer, which is a customer.
+An order can have a coupon, which is a text.
+You can refund an order.
+You can send the receipt of an order to a customer.
+You can judge whether an order is damaged.
+You can look up the age of an order.
+The refund window is 30 days.
+```
+
+- `is a kind of`: kinds. `can be`: a property. `can`: a verb; nouns with `a` are its places. `has`: an attribute everyone has; `can have`: one that may be missing. `You can …`: an action, a look-up or a judgement that you, the agent, carry out.
+
+```tractatus
+# Rules
+
+If an order's age is at most the refund window, then the order is refundable, unless the order's status is draft.
+Every order that is damaged is refundable.
+If customer A refers customer B and B is a member, then A is a member.
+If a customer places at least 3 orders, then the customer is a member.
+If an order has a coupon and the order's coupon is "X10", then the order is refundable.
+No customer may place more than 5 orders.
+Every order's total must be at least 1 SGD.
+If an order is refundable, then refund the order.
+After you refund an order, send the receipt of the order to the order's buyer.
+For every order, if any of these holds:
+- the order's status is shipped
+- all of these hold:
+  - the order's status is paid
+  - the order's total is more than 100 SGD
+then the order is refundable.
+
+# Cases
+
+Ann and Bob are customers.
+O1 and O2 are orders.
+Ann places O1. Bob places O2.
+O1's status is paid. O1's total is 120 SGD. O1's buyer is Ann.
+O2's status is draft. O2's total is 8 SGD. O2's buyer is Bob.
+Which orders does Ann place? O1.
+Is Bob a member? No.
+Why is O1 refundable?
+```
+
+## What to write instead
+
+| Do not write | Write |
+|---|---|
+| all, any, each | `every order …`, `no order …` |
+| it, they, this | the noun again: `the order` |
+| two of the same kind | `customer A … customer B` |
+| may, can, should (in a rule) | `must`, `must not`, `No customer may …`; what is not forbidden is allowed |
+| only members get X | `No customer who is not a member …`, plus `Every customer who is a member …` if meant |
+| within, between, up to, over | `is at most`, `is at least`, `is less than`, `is more than` |
+| month, year, business day | a number of days |
+| today, soon, recently | a date, or `Today is 2026-12-27.` |
+| large, urgent, reasonable | a number, or a defined word with a rule or `You can judge whether …` |
+| Every X is not Y | `No X is Y` or `Not every X is Y` |
+| Every customer places an order | `Every customer places at least 1 order` |
+| A and B or C on one line | brackets, or the lists `all of these hold:` / `any of these holds:` |
+| when | `If …, then …` for a condition, `After you …, …` for something you have done |
+
+A statement cannot say that *some* order exists, that *one of* two things is so, or that a value is *at most* something: name it, or make it a requirement with `must`.
+
+One sentence, one rule. Comparisons need units (`30 days`, not `30`). An attribute that may be missing must be checked first (`has a coupon and …`).
+
+## Chinese
+
+The same language in Chinese clothes; both may be mixed in one file. A definition may give both with `=`:
+
+```tractatus new
+A customer is a kind of thing. = 顾客是一种事物。
+An order is a kind of thing. = 订单是一种事物。
+新元是一种单位。 = SGD is a unit.
+顾客可以是会员。 = A customer can be a member.
+订单可以是可退款的。 = An order can be refundable.
+顾客可以提交订单。 = A customer can place an order.
+订单有总额，以新元计。 = An order has a total in SGD.
+你可以为订单退款。 = You can refund an order.
+
+如果某顾客是会员，且该顾客提交某订单，则该订单是可退款的，除非该订单的总额低于 5 新元。
+如果顾客甲提交某订单，且该订单的总额超过 100 新元，则甲是会员。
+每个总额不低于 50 新元的订单都是可退款的。
+任何顾客都不得提交超过 5 个订单。
+如果某订单是可退款的，则为该订单退款。
+```
+
+`tractatus say FILE --in zh` (or `en`) turns a whole text into the other language without changing its meaning.
