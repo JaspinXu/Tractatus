@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { createInterface, type Interface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { ask, compile, conflicts, judge, render, run, type Conflict, type Program, type Report, type Tools } from '../index.ts';
+import { ask, compile, conflicts, judge, render, run, settle, type Conflict, type Program, type Report, type Tools } from '../index.ts';
 import { sentence } from '../lang/render.ts';
 import { lineCol } from '../lang/text.ts';
 import type { Id, Lang } from '../lang/types.ts';
@@ -90,6 +90,7 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
       quote(c.items),
       `     ${dim(say(lang, 'When ', '情形 '))} ${c.scene}`,
       `     ${dim(say(lang, 'Then ', '结果 '))} ${red(c.text)}`,
+      ...settle(p, c).map((w, i) => `${i ? '' : `     ${dim(say(lang, 'To settle it, say which one wins:', '谁让谁，由你定：'))}\n`}       ${bold(say(lang, `${p.items[w.wins].no} wins`, `以 ${p.items[w.wins].no} 为准`))}   ${p.items[w.item].no.padEnd(5)} ${indent(w.text[p.items[w.item].lang], '             ')}`),
     ].join('\n'));
   }
   for (const c of r.clashes) out.push(`${red('⚡')} ${red(c.text)}\n${quote(c.items)}`);

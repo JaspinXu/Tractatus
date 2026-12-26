@@ -13,6 +13,9 @@ test('check：有矛盾就列出情形，退出码 1', () => {
   assert.equal(r.code, 1, r.err);
   assert.match(r.out, /2\.1 and 2\.4 clash/);
   assert.match(r.out, /When +An order is a final sale/);
+  // 谁让谁由作者定；定了之后怎么改，直接给出来
+  assert.match(r.out, /2\.4 wins +2\.1 +If an order's age is at most 30 days, then the order is refundable, unless the order is a final sale\./);
+  assert.match(cli(['check', '--lang', 'zh', 'examples/refund-draft.tract']).out, /以 2\.4 为准 +2\.1 /);
 });
 
 test('check：没有问题，退出码 0', () => {
@@ -27,6 +30,7 @@ test('check --json：给程序看', () => {
   assert.equal(j.ok, false);
   assert.equal(j.conflicts.length, 3);
   assert.deepEqual(j.conflicts[0].sentences.map((s: { no: string }) => s.no), ['2.1', '2.4']);
+  assert.deepEqual(j.conflicts[0].settle[0], { wins: '2.4', change: '2.1', to: "If an order's age is at most 30 days, then the order is refundable, unless the order is a final sale." });
 });
 
 test('从标准输入读；几种读法都列出来', () => {

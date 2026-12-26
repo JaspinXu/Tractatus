@@ -1,5 +1,5 @@
 /** 给程序看的报告。 */
-import type { Conflict, Program, Report } from '../index.ts';
+import { settle, type Conflict, type Program, type Report } from '../index.ts';
 
 export function toJson(src: { at(pos: number): object }, p: Program, r: Report, cs: Conflict[]) {
   const line = (i: number) => ({ no: p.items[i].no, text: p.items[i].text, ...src.at(p.items[i].a) });
@@ -7,7 +7,10 @@ export function toJson(src: { at(pos: number): object }, p: Program, r: Report, 
   return {
     ok: r.ok && !cs.length,
     problems: r.problems.map((x) => ({ code: x.code, proposition: x.ref, message: x.text, sentence: p.items[x.item] && line(x.item), ...src.at(x.a), ...(x.readings && { readings: x.readings.map((y) => y.text) }) })),
-    conflicts: cs.map((c) => ({ kind: c.kind, sentences: lines(c.items), when: c.scene, then: c.text })),
+    conflicts: cs.map((c) => ({
+      kind: c.kind, sentences: lines(c.items), when: c.scene, then: c.text,
+      settle: settle(p, c).map((w) => ({ wins: p.items[w.wins].no, change: p.items[w.item].no, to: w.text[p.items[w.item].lang] })),
+    })),
     contradictions: r.clashes.map((c) => ({ message: c.text, sentences: lines(c.items) })),
     broken: r.broken.map((b) => ({ message: b.text, sentences: lines(b.items) })),
     missing: r.missing.map((m) => m.text),
