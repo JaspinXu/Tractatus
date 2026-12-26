@@ -10,9 +10,10 @@
 import { Ctx } from '../lang/grammar.ts';
 import { literal as enLiteral } from '../lang/en.ts';
 import { literal as zhLiteral } from '../lang/zh.ts';
-import { SURFACES, type Program } from '../lang/compile.ts';
+import type { Program } from '../lang/compile.ts';
 import type { Attr, Pred } from '../lang/lexicon.ts';
 import { Rat } from '../lang/rational.ts';
+import { SURFACES } from '../lang/surfaces.ts';
 import { lex as tokens } from '../lang/text.ts';
 import type { Id, Lang, Type } from '../lang/types.ts';
 import { conflicts, type Conflict } from './conflict.ts';

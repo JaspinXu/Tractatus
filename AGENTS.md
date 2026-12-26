@@ -43,12 +43,13 @@ src/lang/   语言（只有 compile.ts 用到 logic/rules.ts）
   lexicon.ts     词典：定义、词形、跨语言对照（=）
   types.ts       AST 和逻辑式的类型
   build.ts       两种文法共用的小工具：否定、并列、名词短语
-  en.ts zh.ts    两种表层：文法（文字→AST）、定义句、呈现（AST→文字）
+  en.ts zh.ts    两种表层：文法（文字→AST）、定义句、呈现（AST→文字）；surfaces.ts 把它们放在一起
   readings.ts    结构歧义：把一句话的每种读法展开成 AST；any/任何、并列的名字也在这里定意思
   elaborate.ts   AST→逻辑式：类型、指代、辖域、“不同的记号，不同的东西”
   canon.ts       逻辑式→最直白的 AST（列读法、写证明、翻译兜底）
   identity.ts    规范形和指纹；bones.ts 逻辑记号
-  compile.ts     一篇文字→Program；数读法、报错、呈现后再读一遍核对、下一词提示
+  compile.ts     一篇文字→Program；数读法、呈现后再读一遍核对
+  diagnose.ts    读不懂的句子毛病在哪里；suggest.ts 下一词提示
   render.ts      整篇换语言
   traps.ts       易歧义的词（不可说词典）
   messages.ts    中英诊断文字；fault.ts 诊断的载体

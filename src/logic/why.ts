@@ -2,11 +2,11 @@
 import { bones } from '../lang/bones.ts';
 import { toCond, type Style } from '../lang/canon.ts';
 import type { Program } from '../lang/compile.ts';
-import { SURFACES } from '../lang/compile.ts';
 import { isAuto } from '../lang/elaborate.ts';
 import { Unsayable } from '../lang/en.ts';
 import { DAY } from '../lang/lexicon.ts';
 import { Rat } from '../lang/rational.ts';
+import { SURFACES } from '../lang/surfaces.ts';
 import { pangu } from '../lang/zh.ts';
 import type { Cond, Form, Id, Lang, Lit, NP, Term, Var } from '../lang/types.ts';
 import { isoOf, type Env, type Law, type Need, type Slot, type Tuple, type V, type Why, type World } from './world.ts';

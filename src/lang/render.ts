@@ -5,7 +5,7 @@
  * 定义句两种语言都写上，译文因此还能一字不差地译回来。
  */
 import type { Item, Program } from './compile.ts';
-import { SURFACES } from './compile.ts';
+import { SURFACES } from './surfaces.ts';
 import type { DefAst, Lang } from './types.ts';
 
 const HAN = /\p{Script=Han}/u;
