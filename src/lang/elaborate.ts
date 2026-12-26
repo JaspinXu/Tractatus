@@ -141,6 +141,11 @@ class Elab {
     const x: Term = { t: 'var', v };
     const type: Type = { k: 'obj', kind: np.noun.kind };
     const when = and(...(np.noun.prop ? [{ t: 'pred', p: np.noun.prop, xs: [x] } as Form] : []), ...(np.rel ? [this.cond(np.rel, { bind: cx.top ? cx.bind : null, gap: { x, type } })] : []));
+    // “每个订单的费用是该订单的总额的 5%”：在这半句话里，“该订单”就是它
+    if (q.t === 'all' || (q.op === '<=' && q.n === '0')) {
+      this.refs.push({ v, kind: np.noun.kind, noun: np.noun, live: true });
+      this.bound.add(v);
+    }
     return { x, type, q: { ...q, v, kind: np.noun.kind, when }, pre: [] };
   }
 
@@ -263,7 +268,17 @@ class Elab {
     return out;
   }
 
+  /** 半句话说完，“每个……”引出的称呼就失效了。 */
   cond(c: Cond, cx: Cx): Form {
+    const before = new Set(this.refs);
+    const f = this.said(c, cx);
+    const quantified = this.bound;
+    for (const r of this.refs) if (!before.has(r) && quantified.has(r.v)) r.live = false;
+    return f;
+  }
+  private bound = new Set<string>();
+
+  private said(c: Cond, cx: Cx): Form {
     switch (c.t) {
       case 'pred': {
         const p = this.lex.preds.get(c.pred)!;

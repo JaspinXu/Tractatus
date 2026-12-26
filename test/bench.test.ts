@@ -1,0 +1,18 @@
+/** 实验材料要站得住：两种读法都读得懂，答案一是一否，译成中文也一样。 */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { SENTENCES } from '../bench/sentences.ts';
+import { compile, judge, render } from '../src/index.ts';
+
+for (const s of SENTENCES) {
+  test(`${s.id}：${s.plain.en}`, () => {
+    for (const [rule, yes] of [[s.a, true], [s.b, false]] as const) {
+      const p = compile(`${s.words}\n${rule}\n${s.case}\n${s.question}`);
+      assert.deepEqual(p.problems.map((x) => `${p.items[x.item].text} → ${x.text}`), []);
+      assert.equal(judge(p).answers[0].yes, yes, rule);
+      const zh = compile(render(p, 'zh'));
+      assert.deepEqual(zh.problems.map((x) => x.text), []);
+      assert.equal(judge(zh).answers[0].yes, yes);
+    }
+  });
+}

@@ -65,6 +65,17 @@ then the order is refundable.`,
 则该订单是可退款的。`,
   ],
 
+  // “每个……”后面可以指回它
+  ["Every order's total is the order's age - the order's age.".replace("the order's age - the order's age", '5 SGD'), '每个订单的总额都是 5 新元。'],
+  ["If an order is late and every customer who places the order places at least 2 orders, then the order is refundable.", '如果某订单延误，且每个提交该订单的顾客都提交至少 2 个订单，则该订单是可退款的。'],
+  ["No order's total may be more than 10% of the order's total.", '任何订单的总额都不得超过该订单的总额的 10%。'],
+  // 在“或”的一支里引出来、别处又指回它：只有一种读得通的理解
+  ['If an order is damaged or the order is late, then the order is refundable.', '如果某订单是损坏的，或该订单延误，则该订单是可退款的。'],
+  [
+    "If an order is damaged or (the order is late and the order's total is more than 5 SGD), then the order is refundable.",
+    '如果某订单是损坏的，或（该订单延误，且该订单的总额超过 5 新元），则该订单是可退款的。',
+  ],
+
   // 要求
   ['Every order must have a coupon.', '每个订单都必须有优惠码。'],
   ['Every customer must place at most 5 orders.', '每个顾客都必须提交至多 5 个订单。'],

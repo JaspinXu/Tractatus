@@ -5,7 +5,7 @@
  * 别的受控语言在这里立一条规矩，替作者选一种；不知道这条规矩的人就被误导了。
  * 这里把每一种读法都展开成单独的 AST，交给后面去数：读得通的不止一种，就退回给作者选。
  */
-import { NEGATED, negate } from './build.ts';
+import { mapNP, NEGATED, negate } from './build.ts';
 import type { Ast, Cond, Mode, Noun, NP, RuleAst } from './types.ts';
 
 export interface Reading {
@@ -266,6 +266,34 @@ export function readings(ast: Ast): Reading[] {
     for (const x of v) if (x.k !== 'then') out[x.k] = x.c;
     return { ast: out, code };
   });
+}
+
+/**
+ * “If an order is damaged or the order is late, then …”：在“或”的一支里引出来的东西，别处又指回它。
+ * 只当作这一支里的“有一个”就说不通，能说通的只有一种：整句话都在说它。把它提到句首。
+ */
+export function shared(ast: RuleAst, noun: Noun | undefined, letter: string | undefined): RuleAst | null {
+  if (!ast.if) return null;
+  let found: Extract<NP, { t: 'new' }> | undefined;
+  const same = (x: NP) => x.t === 'new' && (letter ? x.letter === letter : !!noun && !x.letter && x.noun.kind === noun.kind && x.noun.prop === noun.prop);
+  const ref = (): NP => (letter ? { t: 'ref', letter } : { t: 'ref', noun: noun! });
+  const go = (c: Cond, inOr: boolean): Cond => {
+    if (c.t === 'or') return { ...c, xs: c.xs.map((x) => go(x, true)) };
+    if (c.t === 'and') return { ...c, xs: c.xs.map((x) => go(x, inOr)) };
+    if (!inOr || found || c.t === 'such' || c.t === 'nor' || c.t === 'mixed') return c;
+    const extra: Cond[] = [];
+    const out = mapNP(c, (x) => {
+      if (found || !same(x)) return undefined;
+      found = x as Extract<NP, { t: 'new' }>;
+      if (found.rel) extra.push(mapNP(found.rel, (y) => (y.t === 'gap' ? ref() : undefined)));
+      return ref();
+    });
+    return extra.length ? { t: 'and', xs: [...extra, out] } : out;
+  };
+  const cond = go(ast.if, false);
+  if (!found) return null;
+  const each: NP = letter ? { t: 'new', noun: found.noun, letter } : { t: 'each', noun: found.noun };
+  return { ...ast, all: [...(ast.all ?? []), each], if: cond };
 }
 
 /** 吩咐做事时的 “an order that is damaged”：不要退任何一个是清楚的；退“一个”是哪一个，说不清。 */

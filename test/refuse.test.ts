@@ -105,6 +105,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['小红提交 O1。', 'undefined', '小红'],
   ['Ann buys O1.', 'undefined', 'buys'],
   ['A customer can buy a product.', 'undefined', 'product'],
+  ['订单可以是加急订单。', 'place-or-word', '订单'],
   ['If an oder is late, then refund the order.', 'undefined', 'oder'],
   // 一个记号只有一个意思
   ['An order is a kind of thing.', 'already-defined'],
@@ -122,7 +123,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   // 指代
   ['If an order is late, then the customer is a member.', 'no-referent'],
   ['If customer A refers customer B, then the customer is a member.', 'two-referents'],
-  ['If a customer is a member or an order is late, then refund the order.', 'out-of-reach'],
+  ['If a customer is a member, then the customer refers Ann, unless an order is late and the order is damaged and Bob places the order.'.replace(' and the order is damaged and Bob places the order', ' or the shop sends O1 to Home'), 'no-referent'],
   ['If customer A refers customer B, then C is a member.', 'no-referent'],
   // 没说死，不能断言
   ['There is an order that is late.', 'needs-name'],

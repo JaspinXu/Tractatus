@@ -324,6 +324,8 @@ const block: P<Cond> = rule('en.BLOCK', () => {
 });
 
 type Concl = { mode: Mode; c: Cond };
+/** “no order's total” 说到底是 no order。 */
+const rootOf = (x: NP): NP['t'] => (x.t === 'attr' ? rootOf(x.of) : x.t);
 
 const act = (form: 'base'): P<Cond> => only(verb(form), (c) => c.t === 'pred');
 const you: NP = { t: 'you' };
@@ -334,11 +336,11 @@ const order: P<Concl> = (c, i) => {
 };
 
 const must: P<Concl> = alt(
-  bind(only(np, (s) => s.np.t !== 'you' && s.np.t !== 'none'), (s) => alt(
+  bind(only(np, (s) => s.np.t !== 'you' && rootOf(s.np) !== 'none'), (s) => alt(
     seq([kw('must'), vp('base')], (_, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
     seq([kw('must not'), vp1('base')], (_, c): Concl => ({ mode: 'must', c: fill(negate(c)!, s.np) })),
   )),
-  seq([only(np0, (s) => s.np.t === 'none'), kw('may'), vp1('base')], (s, _, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
+  seq([only(np1, (s) => rootOf(s.np) === 'none'), kw('may'), vp1('base')], (s, _, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
   seq([kw('there must be'), only(np0, some)], (_, s): Concl => ({ mode: 'must', c: { t: 'there', np: s.np } })),
   seq([kw('it must hold that'), S_], (_, c): Concl => ({ mode: 'must', c })),
 );
@@ -832,7 +834,7 @@ export class Say {
     if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'such') return `it must hold that ${this.cond(c)}`;
     const s = this.subject(c);
     const body = c.t === 'apply' ? c.body : c;
-    if (s.t === 'none') return `${this.np(s)} may ${this.vp(body, 'base')}`;
+    if (rootOf(s) === 'none') return `${this.np(s)} may ${this.vp(body, 'base')}`;
     if (body.t === 'cmp' && body.op === '!=') return `${this.np(s)} must not ${this.vp({ ...body, op: '=' }, 'base')}`;
     return `${this.np(s)} must ${this.vp(body, 'base')}`;
   }

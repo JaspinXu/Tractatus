@@ -13,10 +13,10 @@ import { identify } from './identity.ts';
 import { bones } from './bones.ts';
 import { Lexicon } from './lexicon.ts';
 import { explain } from './messages.ts';
-import { readings } from './readings.ts';
+import { readings, shared } from './readings.ts';
 import { blocks, lex as lexWords, lineCol, pieces, type Tok } from './text.ts';
 import { TRAPS } from './traps.ts';
-import type { Ast, Lang, Rule, Sense } from './types.ts';
+import type { Ast, Lang, Noun, Rule, Sense } from './types.ts';
 import { zh } from './zh.ts';
 import { toRules } from '../logic/rules.ts';
 
@@ -207,14 +207,20 @@ export class Program {
       const ctx = new Ctx(toks, this.lex);
       main ??= ctx;
       for (const tree of SURFACES[lang].parse(ctx, end, afterAsk)) {
-        for (const { ast, code } of readings(tree)) {
-          try {
-            const sense = elaborate(ast, this.lex);
-            const { key, id } = identify(sense, this.lex);
-            if (!found.has(key)) found.set(key, { lang, ast, sense, key, id, code });
-          } catch (e) {
-            if (!(e instanceof Fault)) throw e;
-            fault ??= e;
+        for (const reading of readings(tree)) {
+          let ast: Ast | null = reading.ast;
+          // 提一样到句首就再试一次；两样都在“或”里引出来的，就提两次
+          for (let i = 0; ast && i < 4; i++) {
+            try {
+              const sense = elaborate(ast, this.lex);
+              const { key, id } = identify(sense, this.lex);
+              if (!found.has(key)) found.set(key, { lang, ast, sense, key, id, code: reading.code });
+              break;
+            } catch (e) {
+              if (!(e instanceof Fault)) throw e;
+              fault ??= e;
+              ast = e.code === 'out-of-reach' && ast.t === 'rule' ? shared(ast, e.args.noun as Noun | undefined, e.args.letter as string | undefined) : null;
+            }
           }
         }
       }

@@ -521,6 +521,8 @@ function define(t: Tok[], lex: Lexicon): Draft | null {
       if (h && (lead || i > start)) {
         const mark = stem(t[h.i]);
         if (h.i - from === 1 && !lead && !mark && t[from].k === 'han') throw new Fault('place-or-word', { word: x.raw }, i);
+        // “订单可以是加急订单”：是“加急〔订单〕”，还是“加急订单”这个词？
+        if (!lead && !mark && h.i === t.length && !parts.length && lit.length > 1 && lit[0].s === '是') throw new Fault('place-or-word', { word: join(t.slice(from, h.i)) }, i);
         flush();
         parts.push({ slot: places.length });
         places.push({ type: lex.typeOf(h.v.kind), ...(mark && { letter: mark }) });
