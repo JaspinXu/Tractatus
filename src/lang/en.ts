@@ -1,7 +1,7 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
 import { ahead, anyOf, bullets, chain, definite, fill, mention, names, negate, negative, openGap, root, sameScope, whoAsks } from './build.ts';
 import { Fault } from './fault.ts';
-import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
+import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
 import { article, past, plural, third } from './forms.ts';
 import { Rat } from './rational.ts';
@@ -112,11 +112,8 @@ const quantity: P<{ op: Op; n: string }> = seq(
   (op, n) => ({ op, n: exact(n) }),
 );
 
-const eachPred = <T>(f: (p: Pred, v: VerbForm) => P<T>[]): P<T> => (c, i) =>
-  [...c.lex.preds.values()].flatMap((p) => f(p, c.lex.verb(p, 'en')).flatMap((q) => q(c, i)));
-
 /** damaged、over-limit：说一个词的性质，可以直接放在名词前面。 */
-const adjective: P<Cond> = eachPred((p, v) => {
+const adjective: P<Cond> = eachPred('en', (p, v) => {
   const word = v.parts.length === 1 && 'lit' in v.parts[0] ? /^be (?:an? )?([\w-]+)$/.exec(v.parts[0].lit)?.[1].toLowerCase() : undefined;
   const quality: Cond = { t: 'pred', pred: p.id, args: [{ t: 'gap' }] };
   // non-member customers
@@ -254,7 +251,7 @@ function pattern(parts: Part[], skip?: number): P<NP[]> {
 }
 
 /** 用户定义的动词和性质。 */
-const verb = (form: VForm, skip?: 'one'): P<Cond> => eachPred((p, v) => {
+const verb = (form: VForm, skip?: 'one'): P<Cond> => eachPred('en', (p, v) => {
   const slots = skip ? p.places.map((_, k) => k).slice(1) : [undefined];
   return slots.flatMap((k) => {
     const out: P<Cond>[] = [];
@@ -283,7 +280,7 @@ const passive: P<Cond> = rule('en.PASSIVE', () => {
   const neither = map(only(several, (s) => s.np.t === 'list' && !!s.np.none), (s) => s.np);
   const both = map(only(several, (s) => s.np.t === 'list' && s.np.all === 'both'), (s) => s.np);
   const by = seq([kw('by'), alt(doer, neither, both, names(one, seq([conj, opt(kw('by'))], (o) => o)))], (_, x) => x);
-  return eachPred((p, v) => {
+  return eachPred('en', (p, v) => {
     const [first, object, ...rest] = v.parts;
     if (isBe(v) || !('lit' in first) || !object || !('slot' in object)) return [];
     const [head, ...tail] = first.lit.split(' ');

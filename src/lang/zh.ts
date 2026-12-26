@@ -2,7 +2,7 @@
 import { ahead, anyOf, bullets, chain, definite, every, fill, isNeg, mention, names, negate, negative, openGap, ownIn, reroot, root, sameScope, scoped, spread, whoAsks } from './build.ts';
 import { Unsayable } from './en.ts';
 import { Fault } from './fault.ts';
-import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type Hit, type P } from './grammar.ts';
+import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type Hit, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type Part, type Pred, type VerbForm } from './lexicon.ts';
 import { Rat } from './rational.ts';
 import { join, pieces, type Tok } from './text.ts';
@@ -284,17 +284,28 @@ const having: P<NP> = alt(
 );
 
 const NOT = words('没有', '不', '未', '并未', '并不', '没');
-const verb = (skip?: 'one'): P<Cond> => (c, i) =>
-  [...c.lex.preds.values()].flatMap((p) => {
-    const v = c.lex.verb(p, 'zh');
-    const slots = skip ? p.places.map((_, k) => k).slice(1) : [undefined];
-    const order = mention(v.parts);
-    return slots.flatMap((k) => alt(
-      map(pattern(v.parts, k), (args): Cond => ({ t: 'pred', pred: p.id, args, ...order })),
-      seq([isBe(v) ? kw('不') : NOT, pattern(v.parts, k)], (_, args): Cond => ({ t: 'pred', pred: p.id, args, ...order, neg: true })),
-      seq([ADVERB, only(pattern(v.parts, k), (args) => args.filter(bare).length === 1)], (op, args): Cond => ({ t: 'pred', pred: p.id, args: args.map((x) => (bare(x) ? counted(x, op) : x)), ...order })),
-    )(c, i));
-  });
+const BU = kw('不');
+const verb = (skip?: 'one'): P<Cond> => eachPred('zh', (p, v) => {
+  const slots = skip ? p.places.map((_, k) => k).slice(1) : [undefined];
+  const order = mention(v.parts);
+  return slots.map((k) => alt(
+    map(pattern(v.parts, k), (args): Cond => ({ t: 'pred', pred: p.id, args, ...order })),
+    seq([isBe(v) ? BU : NOT, pattern(v.parts, k)], (_, args): Cond => ({ t: 'pred', pred: p.id, args, ...order, neg: true })),
+    seq([ADVERB, only(pattern(v.parts, k), (args) => args.filter(bare).length === 1)], (op, args): Cond => ({ t: 'pred', pred: p.id, args: args.map((x) => (bare(x) ? counted(x, op) : x)), ...order })),
+  ));
+});
+/** 只有一个词的性质：在这里写成 say 的样子，读成“它怎么样”。 */
+const oneWord = (say: (lit: string, v: VerbForm) => string | undefined, silent = true): P<Cond> => eachPred('zh', (p, v) => {
+  const first = v.parts[0];
+  const word = v.parts.length === 1 && 'lit' in first ? say(first.lit, v) : undefined;
+  if (!word) return [];
+  const seq = pieces(word);
+  const quality: Cond = { t: 'pred', pred: p.id, args: [{ t: 'gap' }] };
+  return [(c, i) => {
+    const j = match(c.toks, i, seq);
+    return j >= 0 ? [{ v: quality, i: j }] : silent ? [] : c.miss(i, word);
+  }];
+});
 
 const COMPARE: [string, Op][] = [
   ['超过', '>'], ['大于', '>'], ['多于', '>'], ['高于', '>'], ['晚于', '>'],
@@ -323,14 +334,7 @@ const copula: P<Cond> = alt<Cond>(
 );
 
 /** 是会员或学生 / 不是损坏的或延误的：“是”说一次就够。 */
-const quality: P<Cond> = (c, i) =>
-  [...c.lex.preds.values()].flatMap((p) => {
-    const v = c.lex.verb(p, 'zh');
-    if (v.parts.length !== 1 || !isBe(v)) return [];
-    const word = (v.parts[0] as { lit: string }).lit.slice(1);
-    const j = word ? match(c.toks, i, pieces(word)) : -1;
-    return j < 0 ? [] : [{ v: { t: 'pred', pred: p.id, args: [gap] } as Cond, i: j }];
-  });
+const quality = oneWord((lit, v) => (isBe(v) ? lit.slice(1) : undefined));
 /** 会员或学生 / 小安提交的或小博提交的 */
 const several1: P<Cond> = rule('zh.QUALITIES', () => {
   const item = alt<Cond>(quality, seq([by, kw('的')], (c) => c), map(only(literal, (v) => v.t === 'num'), (v) => ({ t: 'cmp', op: '=', a: gap, b: { t: 'lit', v } })));
@@ -394,28 +398,14 @@ const pairs: P<Cond> = seq([kw('既'), vp1, words(', 又', '又', ', 也', '也'
 const vp: P<Cond> = rule('zh.VP', () => alt(map(chain(vp1, conj), spread), shared, pairs));
 
 /** “损坏的订单”：性质放在名词前面时不说“是”。 */
-const adjective: P<Cond> = (c, i) =>
-  [...c.lex.preds.values()].flatMap((p) => {
-    const v = c.lex.verb(p, 'zh');
-    const first = v.parts[0];
-    if (v.parts.length !== 1 || !('lit' in first) || !/^是.+的$/.test(first.lit)) return [];
-    const j = match(c.toks, i, pieces(first.lit.slice(1)));
-    return j < 0 ? c.miss(i, first.lit.slice(1)) : [{ v: { t: 'pred', pred: p.id, args: [gap] } as Cond, i: j }];
-  });
+const adjective = oneWord((lit) => /^是(.+的)$/.exec(lit)?.[1], false);
 
 /** “损坏订单”“会员顾客”“延误订单”：两个词直接连起来，不说“的”。 */
-const compound: P<Cond> = (c, i) =>
-  [...c.lex.preds.values()].flatMap((p) => {
-    const v = c.lex.verb(p, 'zh');
-    const first = v.parts[0];
-    if (v.parts.length !== 1 || !('lit' in first)) return [];
-    const word = pieces(first.lit.replace(/^是(.+?)的?$/, '$1'));
-    // 非会员顾客：“非”只管紧跟着的那个词
-    const no = match(c.toks, i, ['非']);
-    const [yes, not] = [match(c.toks, i, word), no < 0 ? -1 : match(c.toks, no, word)];
-    const quality: Cond = { t: 'pred', pred: p.id, args: [gap] };
-    return [...(yes < 0 ? [] : [{ v: quality, i: yes }]), ...(not < 0 ? [] : [{ v: { ...quality, neg: true } as Cond, i: not }])];
-  });
+const compound: P<Cond> = (() => {
+  const word = oneWord((lit) => lit.replace(/^是(.+?)的?$/, '$1'));
+  // 非会员顾客：“非”只管紧跟着的那个词
+  return alt(word, seq([kw('非'), word], (_, x) => negate(x)!));
+})();
 
 /** 定语：以“的”收尾。“是损坏的”自带的“的”就当收尾，不再重复。 */
 const rel: P<Cond> = rule('zh.REL', () => {

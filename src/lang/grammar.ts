@@ -6,8 +6,9 @@
  * 具名规则按位置记忆，歧义不多时总代价是多项式的。左递归也支持：
  * 中文的定语在前，“顾客甲提交的订单”里名词短语以名词短语开头，绕不开。
  */
-import type { Lexicon } from './lexicon.ts';
+import type { Lexicon, Pred, VerbForm } from './lexicon.ts';
 import { pieces, type Tok } from './text.ts';
+import type { Lang } from './types.ts';
 
 export interface Hit<T> {
   v: T;
@@ -89,6 +90,21 @@ export function seq<T extends P<any>[], R>(ps: [...T], f: (...xs: Values<T>) => 
       states = next;
     }
     return states.map((s) => ({ v: f(...(s.xs as Values<T>)), i: s.i }));
+  };
+}
+
+/** 每个动词、每种性质各有自己的读法。拼好的解析器按词形记下来，不用每读一处都重拼一遍。 */
+export function eachPred<T>(lang: Lang, f: (p: Pred, v: VerbForm) => P<T>[]): P<T> {
+  const made = new WeakMap<VerbForm, P<T>[]>();
+  return (c, i) => {
+    const out: Hit<T>[] = [];
+    for (const p of c.lex.preds.values()) {
+      const v = c.lex.verb(p, lang);
+      let ps = made.get(v);
+      if (!ps) made.set(v, (ps = f(p, v)));
+      for (const q of ps) out.push(...q(c, i));
+    }
+    return out;
   };
 }
 

@@ -150,10 +150,14 @@ export class Lexicon {
     // SGD 这样的货币代号不分单复数
     return { sg: o.sg, pl: 'dim' in e && /^[A-Z0-9]+$/.test(o.sg) ? o.sg : plural(o.sg) };
   }
+  /** 没写对照的词，从另一种语言借过来的样子。 */
+  private borrowed = new WeakMap<VerbForm, VerbForm>();
   verb(p: Pred, lang: Lang): VerbForm {
     const own = p.forms[lang];
     if (own) return own;
     const o = p.forms[other(lang)]!;
+    const known = this.borrowed.get(o);
+    if (known) return known;
     const [first, ...rest] = o.parts;
     if (!('lit' in first)) return o;
     const noun = o.noun && { sg: o.noun.sg, pl: plural(o.noun.sg) };
@@ -162,7 +166,9 @@ export class Lexicon {
     const swap = lang === 'zh'
       ? noun ? `是${noun.sg}` : first.lit.replace(be, '是').replace(/^be$/, '是') + (be.test(first.lit) && !rest.length ? '的' : '')
       : noun ? `be ${article(noun.sg)} ${noun.sg}` : first.lit.replace(是, rest.length && first.lit === '是' ? 'be' : 'be ').replace(/^(be .+)的$/, rest.length ? '$&' : '$1');
-    return { parts: [{ lit: swap }, ...rest], noun };
+    const form: VerbForm = { parts: [{ lit: swap }, ...rest], noun };
+    this.borrowed.set(o, form);
+    return form;
   }
   word(e: { forms: Forms<string> }, lang: Lang): string { return e.forms[lang] ?? e.forms[other(lang)]!; }
 

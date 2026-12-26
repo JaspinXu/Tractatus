@@ -21,7 +21,7 @@
 
 ```bash
 npm install                      # 顺带构建
-npm test                         # 全部测试（约 20 秒）
+npm test                         # 全部测试（约 30 秒）
 npm run typecheck
 npm run build                    # dist/cli.js、dist/index.js、dist/tractatus.html（网页版，单个文件，双击就能开）
 npm run figures                  # 重画 docs/media/*.svg
