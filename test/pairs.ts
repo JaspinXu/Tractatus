@@ -262,6 +262,7 @@ then the order is refundable.`,
   // 几种问法
   ['Is there an order A such that A is damaged?', '有一个订单甲使得甲是损坏的吗？'],
   ['Is there an order that is late?', '有没有延误的订单？'],
+  ['If there is an order that is late, then refund O1.', '如果有延误的订单，则为 O1 退款。'],
   ['Is there an order that is late?', '有没有订单延误？'],
   ['Does Ann place O1?', '小安是否提交 O1？'],
   ['Does Ann place O1?', '小安有没有提交 O1？'],
