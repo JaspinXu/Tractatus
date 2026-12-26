@@ -1,0 +1,72 @@
+/** 命令行：人看的输出、机器看的 JSON、退出码。 */
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { test } from 'node:test';
+
+const cli = (args: string[], input?: string) => {
+  const r = spawnSync(process.execPath, ['src/cli/main.ts', ...args], { encoding: 'utf8', input, env: { ...process.env, NO_COLOR: '1' } });
+  return { out: r.stdout, err: r.stderr, code: r.status };
+};
+
+test('check：有矛盾就列出情形，退出码 1', () => {
+  const r = cli(['check', 'examples/refund-draft.tract']);
+  assert.equal(r.code, 1, r.err);
+  assert.match(r.out, /2\.1 and 2\.4 clash/);
+  assert.match(r.out, /When +An order is a final sale/);
+});
+
+test('check：没有问题，退出码 0', () => {
+  const r = cli(['check', 'examples/refund.tract']);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(r.out, /Is O1 refundable\?\s+Yes\./);
+});
+
+test('check --json：给程序看', () => {
+  const r = cli(['check', '--json', 'examples/refund-draft.tract']);
+  const j = JSON.parse(r.out);
+  assert.equal(j.ok, false);
+  assert.equal(j.conflicts.length, 3);
+  assert.deepEqual(j.conflicts[0].sentences.map((s: { no: string }) => s.no), ['2.1', '2.4']);
+});
+
+test('从标准输入读；几种读法都列出来', () => {
+  const r = cli(['check', '-'], 'An order is a kind of thing. An order can be late.\nEvery order is not late.');
+  assert.equal(r.code, 1);
+  assert.match(r.out, /2 readings/);
+  assert.match(r.out, /No order is late\./);
+  assert.match(r.out, /-:2/);
+});
+
+test('ask、say、words', () => {
+  assert.equal(cli(['ask', 'examples/refund.tract', 'Which orders are refundable?']).out.trim(), 'O1 and O3.');
+  assert.equal(cli(['ask', 'examples/refund.tract', '小安是会员吗？']).out.trim(), '是。');
+  assert.match(cli(['say', 'examples/refund.tract', '--in', 'zh']).out, /每个损坏的订单都是可退款的。/);
+  assert.match(cli(['say', 'examples/refund.tract', '--in', 'logic']).out, /∀o:order {2}damaged\(o\) → refundable\(o\)/);
+  const w = cli(['words', 'examples/refund.tract']).out;
+  assert.match(w, /refundable +rules 2\.1, 2\.2, 2\.3/);
+});
+
+test('run：接上工具照着做', () => {
+  const r = cli(['run', 'examples/refund.tract', '--tools', 'examples/refund-tools.mjs']);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(r.out, /\[payments\] refund O1/);
+  assert.match(r.out, /\[payments\] refund O3/);
+  assert.doesNotMatch(r.out, /refund O2/);
+});
+
+test('run --dry：只说要做什么', () => {
+  const r = cli(['run', 'examples/refund.tract', '--dry']);
+  assert.match(r.out, /Refund O1\.\s+\(2\.5\)/);
+});
+
+test('几个文件连起来读，行号还是各自的', () => {
+  const r = cli(['check', 'examples/refund.tract', '-'], '\nIs O9 late?');
+  assert.equal(r.code, 1);
+  assert.match(r.out, /-:2/);
+});
+
+test('用错了，说清楚怎么用', () => {
+  assert.equal(cli(['nonsense']).code, 2);
+  assert.match(cli(['--help']).out, /tractatus check/);
+  assert.equal(cli(['check', 'nowhere.tract']).code, 2);
+});
