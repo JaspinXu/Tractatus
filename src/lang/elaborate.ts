@@ -70,6 +70,8 @@ interface Ref {
   kind: Id;
   noun: Noun;
   letter?: string;
+  /** 展开读法时起的字母（~~1）。原话里它就在前面，所以“该顾客”也能指它。 */
+  tag?: string;
   /** 还能不能指到：在“或”的一支里引入的东西，出了这一支就指不到了。 */
   live: boolean;
   /** 展开读法时提到前面来的量词。原话里它在后面，“该订单”不能指它。 */
@@ -136,7 +138,7 @@ class Elab {
   }
 
   private refer(noun: Noun | undefined, letter: string | undefined): Out {
-    const same = this.refs.filter((r) => (letter ? r.letter === letter : r.noun.kind === noun!.kind && r.noun.prop === noun!.prop));
+    const same = this.refs.filter((r) => (letter ? r.letter === letter || r.tag === letter : r.noun.kind === noun!.kind && r.noun.prop === noun!.prop));
     let live = same.filter((r) => r.live && !(r.hidden && !letter));
     // “该订单”叫的是没起字母的那个；起了字母的就用字母叫
     if (!letter && live.some((r) => !r.letter)) live = live.filter((r) => !r.letter);
@@ -380,7 +382,7 @@ class Elab {
     if (this.lex.kinds.get(noun.kind)?.value) throw new Fault('value-as-thing', { word: noun });
     if (this.refs.some((r) => r.letter === letter && r.live)) throw new Fault('letter-again', { letter });
     const v = this.fresh();
-    const ref: Ref = { v, kind: noun.kind, noun, letter, live: true, ...(letter.startsWith('~') && { hidden: true }) };
+    const ref: Ref = { v, kind: noun.kind, noun, ...(letter.startsWith('~~') ? { tag: letter } : { letter }), live: true, ...(/^~[^~]/.test(letter) && { hidden: true }) };
     if (ask) {
       if (!this.asking || this.free) throw new Fault('which-outside');
       this.free = { v, kind: noun.kind, noun, ...own(letter) };

@@ -46,8 +46,8 @@ export type NP =
   | { t: 'new'; noun: Noun; letter?: string; rel?: Cond; some?: 'there' | 'bare' }
   /** 指回已经引入的东西：the customer / 该顾客 / 甲。 */
   | { t: 'ref'; noun?: Noun; letter?: string }
-  /** whole：“the orders that Ann places”，把那些当一批来说。说它们的总额，可能是各自的，也可能是加在一起的。 */
-  | { t: 'each'; noun: Noun; rel?: Cond; whole?: true }
+  /** whole：“the orders that Ann places”，把那些当一批来说。说它们的总额，可能是各自的，也可能是加在一起的。all：后面有“都”。 */
+  | { t: 'each'; noun: Noun; rel?: Cond; whole?: true | 'all' }
   | { t: 'none'; noun: Noun; rel?: Cond }
   /** any / 任何：意思由它站的地方决定，读法展开（readings.ts）之后就没有它了。 */
   | { t: 'any'; noun: Noun; rel?: Cond }
@@ -66,8 +66,8 @@ export type NP =
   | { t: 'calc'; op: '+' | '-' | '*' | '/'; xs: NP[] }
   /** 10% of … / ……的 10%。by：“超过它 50%”没说清是它的 50%，还是比它多（+）、少（-）50%。 */
   | { t: 'part'; n: string; of: NP; by?: '+' | '-' }
-  /** such 和 letter：定语放不下时，“使得（……）的订单甲的数量”。 */
-  | { t: 'agg'; op: 'number' | 'sum' | 'max' | 'min'; attr?: Id; noun: Noun; rel?: Cond; letter?: string; such?: Cond };
+  /** such 和 letter：定语放不下时，“使得（……）的订单甲的数量”。per：“每个顾客提交的订单的数量都……”，每位顾客各算各的。 */
+  | { t: 'agg'; op: 'number' | 'sum' | 'max' | 'min'; attr?: Id; noun: Noun; rel?: Cond; letter?: string; such?: Cond; per?: true };
 
 /** 条件，或者一句话的主干。 */
 export type Cond = (

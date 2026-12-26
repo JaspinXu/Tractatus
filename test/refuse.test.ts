@@ -60,6 +60,17 @@ const READINGS: [text: string, readings: string[]][] = [
   // “每个”管的是顾客还是订单
   ['每个顾客提交的订单都是可退款的。', ['顾客提交的每个订单都是可退款的。', '每个顾客都提交的每个订单都是可退款的。']],
   ['每个顾客提交的每个订单都是可退款的。', ['每个顾客都提交的每个订单都是可退款的。', '顾客提交的每个订单都是可退款的。']],
+  ['Every order that every customer places is late.', ['For every order, if every customer places the order, then the order is late.', 'Every order that a customer places is late.']],
+  ['每个订单的买家提交的订单都延误。', ['每个订单的买家都提交的每个订单都延误。', '某订单的买家提交的每个订单都延误。']],
+  // 个数、合计：每位顾客各算各的，还是只算人人都提交过的
+  ['每个顾客提交的订单的数量不得超过 5。', ['每个顾客都提交的订单的数量必须不超过 5。', '对于每个顾客，该顾客提交的订单的数量必须不超过 5。']],
+  ['The number of orders that every customer places must be at most 5.', ['The number of orders A such that (for every customer B, B places A) must be at most 5.', 'For every customer, the number of orders that the customer places must be at most 5.']],
+  ['The number of orders placed by every customer must be at most 5.', ['The number of orders A such that (for every customer B, B places A) must be at most 5.', 'For every customer, the number of orders that the customer places must be at most 5.']],
+  ['每个顾客提交的订单的总额之和必须超过 100 新元。', ['每个顾客都提交的订单的总额之和必须超过 100 新元。', '对于每个顾客，该顾客提交的订单的总额之和必须超过 100 新元。']],
+  ['每个顾客提交的订单的总额都必须超过 100 新元。', ['顾客提交的每个订单的总额都必须超过 100 新元。', '每个顾客都提交的每个订单的总额都必须超过 100 新元。', '对于每个顾客，该顾客提交的订单的总额之和必须超过 100 新元。']],
+  ['任何顾客提交的订单的总额都不得低于 5 新元。', ['顾客提交的每个订单的总额都必须不低于 5 新元。', '对于每个顾客，该顾客提交的订单的总额之和必须不低于 5 新元。']],
+  ['如果每个顾客提交的至少 2 个订单延误，则为 O1 退款。', ['如果每个顾客都提交的至少 2 个订单延误，则为 O1 退款。', '如果对于每个顾客甲，有至少 2 个订单乙使得甲提交乙，且乙延误，则为 O1 退款。']],
+  ['Every order placed by Ann and Bob is late.', ['Every order that Ann places and that Bob places is late.', 'Every order that Ann places or that Bob places is late.']],
   ['如果每个顾客提交的订单都延误，则 O1 是可退款的。', ['如果顾客提交的每个订单都延误，则 O1 是可退款的。', '如果每个顾客都提交的每个订单都延误，则 O1 是可退款的。']],
   ['如果至少 2 个顾客提交的订单都延误，则 O1 是可退款的。', ['如果顾客提交的至少 2 个订单延误，则 O1 是可退款的。', '如果至少 2 个顾客提交的每个订单都延误，则 O1 是可退款的。']],
   ['The orders that Ann places are not refundable.', ['No order that Ann places is refundable.', 'Not every order that Ann places is refundable.']],
@@ -128,6 +139,13 @@ const FINE: [text: string, same: string][] = [
   ['不是每个订单都是可退款的吗？', 'Is not every order refundable?'],
   ['Ann places no order.', '小安没有提交任何订单。'],
   ['No order that is damaged is late.', '如果某订单是损坏的，则该订单没有延误。'],
+  // 有了“都”，说的就是每位顾客各自的
+  ['每个顾客提交的订单的数量都不得超过 5。', 'For every customer, the number of orders that the customer places must be at most 5.'],
+  ['任何顾客提交的订单的数量都不得超过 5。', 'For every customer, the number of orders that the customer places must be at most 5.'],
+  ['每个顾客都提交的订单的数量必须不超过 5。', 'The number of orders A such that (every customer places A) must be at most 5.'],
+  ['每个推荐小安的顾客提交的订单的数量都不得超过 5。', 'For every customer, if the customer refers Ann, then the number of orders that the customer places must be at most 5.'],
+  // “该顾客”只能是各自的那一位
+  ['每个顾客提交的订单的数量不得超过该顾客推荐的顾客的数量。', 'For every customer, the number of orders that the customer places must be at most the number of customers that the customer refers.'],
   // “没有……都……”不成话，所以只剩一种
   ['没有顾客提交的订单都是可退款的。', 'Every order that no customer places is refundable.'],
   ['顾客没有提交的订单都是可退款的。', 'Every order that no customer places is refundable.'],
@@ -248,6 +266,11 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['Do not refund late orders.', 'bare-noun', 'late orders'],
   ['Refund late orders.', 'bare-noun', 'late orders'],
   ['What is the total of O1 and O2?', 'one-value'],
+  ['What is the number of orders that every customer places?', 'one-value'],
+  ['How many orders does every customer place?', 'each-asks'],
+  ['Which orders does every customer place?', 'each-asks'],
+  ['每个顾客提交多少个订单？', 'each-asks'],
+  ['每个顾客提交的哪些订单延误？', 'each-asks'],
   ['O1 和 O2 的总额是多少？', 'one-value'],
   ['如果某订单延误，则该订单的总额是 O1 的总额加 10 新元的 3 倍。', 'mixed-sum'],
   ['如果某订单被提交，则为该订单退款。', 'trap', '被'],

@@ -1,5 +1,5 @@
 /** 中文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { anyOf, bullets, chain, definite, every, fill, isNeg, mention, names, negate, openGap, reroot, root, sameScope, scoped, spread, who } from './build.ts';
+import { anyOf, bullets, chain, definite, every, fill, isNeg, mention, names, negate, openGap, ownIn, reroot, root, sameScope, scoped, spread, who } from './build.ts';
 import { Unsayable } from './en.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type Hit, type P } from './grammar.ts';
@@ -122,16 +122,8 @@ const which: P<Det> = (() => {
     map(quantity, (q): Det => (n) => ({ t: 'count', ...q, ...n })),
   );
 })();
-/** 每个顾客提交的 → 顾客各自提交的 */
-const own = (c: Cond): Cond => (c.t === 'pred' && c.own ? { ...c, args: [{ ...(c.args[0] as Extract<NP, { t: 'each' }>), t: 'new', some: 'bare' }, ...c.args.slice(1)] } : c);
 /** 小安提交的每个订单：定语说在“每个”前面，和“每个小安提交的订单”是一回事。 */
-const fronted: P<NP> = (c, i) =>
-  seq([many(rel, (_c, j) => [{ v: '', i: j }]), which, N], (rs, det, n) => {
-    const say = (xs: Cond[]) => det({ noun: n.noun, rel: stack([...xs, ...(n.rel ? [n.rel] : [])]) });
-    const x = say(rs);
-    // 每个顾客提交的每个订单：顾客各自提交的，还是每个顾客都提交过的？
-    return (x.t === 'each' || x.t === 'any') && rs.some((r) => own(r) !== r) ? [x, say(rs.map(own))] : [x];
-  })(c, i).flatMap((h) => h.v.map((v) => ({ v, i: h.i })));
+const fronted: P<NP> = rule('zh.FRONTED', () => seq([many(rel, (_c, i) => [{ v: '', i }]), which, N], (rs, det, n) => det({ noun: n.noun, rel: stack([...rs, ...(n.rel ? [n.rel] : [])]) })));
 
 /** 使得（……）的订单甲 */
 const suchThat: P<{ such: Cond | undefined; noun: Noun; letter: string }> = seq([kw('使得'), kw('('), S_, kw(')'), kw('的'), noun, letter], (_, __, such, ___, ____, n, l) => ({ such, noun: n, letter: l }));
@@ -212,14 +204,21 @@ const several: P<NP> = rule('zh.SEVERAL', () => {
 });
 const np2: P<NP> = alt(np, several);
 
+/** 每个顾客提交的订单的数量都……：“都”说的是每位顾客。 */
+const perEach = (x: NP): boolean => x.t === 'agg' && !!ownIn(x.rel);
 /** “都”前面要不止一样东西：每个、任何、至少 2 个、小安和小博。 */
 const plural = (x: NP): boolean => {
   const r = root(x);
+  if (perEach(x)) return true;
   return (r.t === 'each' && !r.whole) || ['any', 'notall', 'count', 'which', 'howmany'].includes(r.t) || (r.t === 'list' && r.op === 'and');
 };
 const all = (s: NP): P<boolean> => (plural(s) ? map(opt(ALL), (x) => !!x) : (_c, i) => [{ v: false, i }]);
 /** 小安提交的订单都……：说了“都”，就是每一个。 */
-const those: P<NP> = seq([N, opt(seq([kw('的'), many(attrNoun, kw('的'))], (_, as) => as))], (n, as) => (as ?? []).reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'each', ...n }));
+const those: P<NP> = (c, i) => seq([N, opt(seq([kw('的'), many(attrNoun, kw('的'))], (_, as) => as))], (n, as = []): NP => {
+  // 每个顾客提交的订单的总额都……：每个订单的，还是每位顾客加在一起的？
+  const sum = as.length === 1 && c.lex.attrs.get(as[0])!.type.k === 'num' && !!ownIn(n.rel);
+  return as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'each', ...n, ...(sum && { whole: 'all' }) });
+})(c, i);
 const every1: P<NP> = seq([those, ALL], (x) => x);
 const subject = (s: NP) => s.t !== 'you';
 
@@ -382,7 +381,7 @@ const rel: P<Cond> = rule('zh.REL', () => {
     adjective,
     bind(doer, (s) => seq([all(s), gapped], (all, c): Cond => {
       if (c.t !== 'pred') return c;
-      const by = (x: NP): Cond => ({ ...c, args: openGap([x, ...c.args.slice(1)]), ...(!all && !c.neg && x.t === 'each' && { own: true }) });
+      const by = (x: NP): Cond => ({ ...c, args: openGap([x, ...c.args.slice(1)]), ...(!all && ['each', 'any'].includes(root(x).t) && { own: true }) });
       // 小安和小博都提交的订单
       return all && s.t === 'list' ? { t: 'and', xs: s.xs.map(by) } : by(all ? every(s) : s);
     })),
@@ -396,10 +395,10 @@ const rel: P<Cond> = rule('zh.REL', () => {
 
 /**
  * 主语配谓语。“任何顾客都……”就是“每个顾客都……”；“每个顾客都没有……”就是“没有一个顾客……”。
- * all：有“都”，或者有“必须”“不得”，说的一定是全体。
+ * all：有“都”，或者有“必须”“不得”，说的一定是全体。said：“都”是写出来的。
  */
-function attach(subj: NP, body: Cond, all: boolean): Cond {
-  const s = all ? every(subj) : subj;
+function attach(subj: NP, body: Cond, all: boolean, said = all): Cond {
+  const s = said && perEach(subj) ? ({ ...subj, per: true } as NP) : all ? every(subj) : subj;
   const r = root(s);
   if (r.t === 'each' && (('neg' in body && body.neg) || (body.t === 'cmp' && body.op === '!='))) {
     const yes = fill(negate(body)!, reroot(s, { ...r, t: 'none' }));
@@ -457,8 +456,8 @@ const order: P<Concl> = alt(
 );
 const must: P<Concl> = alt<Concl>(
   bind(only(np2, subject), (s) => alt<Concl>(
-    seq([all(s), MUST, vp], (_, __, c): Concl => ({ mode: 'must', c: attach(s, c, true) })),
-    seq([all(s), MUST_NOT, only(vp1, (c) => negate(c) !== null)], (_, __, c): Concl => ({ mode: 'must', c: attach(s, negate(c)!, true) })),
+    seq([all(s), MUST, vp], (a, __, c): Concl => ({ mode: 'must', c: attach(s, c, true, a) })),
+    seq([all(s), MUST_NOT, only(vp1, (c) => negate(c) !== null)], (a, __, c): Concl => ({ mode: 'must', c: attach(s, negate(c)!, true, a) })),
     // 不得（推荐小安且推荐小博）：不许两样都做
     ...(['any', 'each'].includes(root(s).t) ? [seq([all(s), MUST_NOT, OPEN, only(chain(vp1, conj), (c) => c.t === 'and' || c.t === 'or'), CLOSE], (_, __, ___, c): Concl => ({ mode: 'must', c: fill(c, reroot(s, { ...root(s), t: 'none' } as NP)) }))] : []),
   )),

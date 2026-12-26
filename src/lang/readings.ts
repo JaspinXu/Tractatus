@@ -8,7 +8,7 @@
  * 展开出来的每一种都必须搭得起来。搭不起来的会在后面被当成“读不通”丢掉，剩下的那种就成了偷偷选的。
  * 所以“有这么一个”一律起个字母，用“有……使得……”来说：它放在哪里都放得下。
  */
-import { mapNP, negate, overAll, reroot, root } from './build.ts';
+import { mapNP, negate, overAll, ownIn, reroot, root } from './build.ts';
 import { Fault } from './fault.ts';
 import { Rat } from './rational.ts';
 import type { AskAst, Ast, Cond, Mode, Noun, NP, RuleAst } from './types.ts';
@@ -101,8 +101,20 @@ function shares(x: Extract<NP, { t: 'attr' }>): NP[] {
     return [{ t: 'list', op: r.op, xs: own }, ...(r.op === 'and' ? [{ t: 'calc', op: '+', xs: own } as NP] : [])];
   }
   const n = plain(r as Full);
-  return [reroot(x, { t: 'each', ...n }), ...(x.of === r ? [{ t: 'agg', op: 'sum', attr: x.attr, ...n } as NP] : [])];
+  const all = r.t === 'each' && r.whole === 'all';
+  return [reroot(x, { t: 'each', ...n }), ...(x.of === r ? [{ t: 'agg', op: 'sum', attr: x.attr, ...n, ...(all && { per: true }) } as NP] : [])];
 }
+type Full1 = Extract<NP, { noun: Noun; rel?: Cond }>;
+/** 这个名词短语里，带着“每个顾客提交的”这种定语的那一个。“任何顾客提交的”另有办法（any），除非后面写了“都”。 */
+function apiece(x: NP): Full1 | undefined {
+  if (x.t === 'attr' || x.t === 'part') return apiece(x.of);
+  if (x.t === 'calc') return x.xs.map(apiece).find(Boolean);
+  const own = 'rel' in x ? ownIn(x.rel) : undefined;
+  return own && (root(own.args[0]).t === 'each' || (x.t === 'agg' && x.per)) ? (x as Full1) : undefined;
+}
+/** 换掉里面的某一个名词短语。 */
+const swap = (x: NP, from: NP, to: NP): NP =>
+  x === from ? to : x.t === 'attr' || x.t === 'part' ? { ...x, of: swap(x.of, from, to) } : x.t === 'calc' ? { ...x, xs: x.xs.map((y) => swap(y, from, to)) } : x;
 /** 只说了个数。 */
 const bare = (x: NP): boolean => { const r = root(x); return r.t === 'count' && !!r.bare; };
 const exactly = (x: NP): NP[] => {
@@ -173,6 +185,32 @@ class Expand {
   }
 
   /** 名词短语自己的定语从句里也可能有歧义。 */
+  /**
+   * 每个顾客提交的订单的数量：每位顾客各算各的，还是只算每个顾客都提交过的？
+   * put 把换过的名词短语放回原来的半句话里。
+   */
+  private apart(h: Full1, put: (y: NP) => Cond, pos: Pos): V<Cond>[] {
+    if (h.t === 'which' || h.t === 'howmany') throw new Fault('each-asks');
+    const own = ownIn(h.rel)!;
+    const { own: _, ...shared } = own;
+    const who = root(own.args[0]) as Full;
+    const from = (c: Cond): Cond => {
+      const { per: __, ...rest } = h as Extract<NP, { t: 'agg' }>;
+      return put({ ...rest, rel: h.rel === own ? c : { ...(h.rel as Many), xs: (h.rel as Many).xs.map((x) => (x === own ? c : x)) } });
+    };
+    const by = (x: NP): Cond => ({ ...shared, args: [reroot(own.args[0], x), ...own.args.slice(1)] });
+    const mine = (): Cond => {
+      // 每个顾客提交的每个订单都……：就是“任何顾客提交的任何订单都……”
+      if (h.t === 'each' && !own.neg) return from(by({ t: 'new', some: 'bare', ...plain(who) }));
+      const letter = `~${this.letter()}`;
+      const ref: NP = { t: 'ref', letter };
+      const when = about(who.rel, ref);
+      return { t: 'such', all: true, noun: who.noun, letter, ...(when && { when }), body: from(by(ref)), made: true };
+    };
+    const all = h.t === 'agg' && h.per;
+    return [...(all ? [] : [from(shared)]), mine()].flatMap((x) => this.cond(x, pos).map((y) => ({ ...y, ...(!all && { code: 'each-own' }) })));
+  }
+
   private np(x: NP, pos: Pos): V<NP>[] {
     if (x.t === 'attr' || x.t === 'part') return each(this.np(x.of, pos), (of) => ({ ...x, of }));
     if (x.t === 'calc') return each(product(x.xs.map((y) => this.np(y, pos))), (xs) => ({ ...x, xs }));
@@ -214,6 +252,8 @@ class Expand {
   private apply(c: Extract<Cond, { t: 'apply' }>, pos: Pos): V<Cond>[] {
     const r = root(c.subj);
     const put = (y: NP): Cond => ({ ...c, subj: reroot(c.subj, y) });
+    const mine = apiece(c.subj);
+    if (mine) return this.apart(mine, (y) => ({ ...c, subj: swap(c.subj, mine, y) }), pos);
     // 小安和小博是会员，且提交 O1
     if (r.t === 'list') return this.cond({ t: r.op, xs: r.xs.map((x) => put(x)), ...(r.op === 'and' && { apart: true }) } as Cond, pos);
     if (isWhole(c.subj)) return this.apply(put({ t: 'each', ...plain(r as Full) }) as typeof c, pos);
@@ -257,6 +297,11 @@ class Expand {
     if (sum >= 0) return again('each-or-sum', ...shares(xs[sum] as Extract<NP, { t: 'attr' }>).map((y) => refill(c, xs.map((x, m) => (m === sum ? y : x)))));
     const whole = xs.findIndex(isWhole);
     if (whole >= 0) return this.cond(put(whole, { t: 'each', ...plain(root(xs[whole]) as Full) }), pos);
+    // 每个顾客提交多少个订单？
+    const ask = xs.findIndex((x) => ['which', 'howmany'].includes(root(x).t));
+    if (ask > 0 && q.slice(0, ask).some((x) => x === 'each' || x === 'any')) throw new Fault('each-asks');
+    const k = xs.findIndex(apiece);
+    if (k >= 0) return this.apart(apiece(xs[k])!, (y) => refill(c, xs.map((x, m) => (m === k ? swap(x, apiece(x)!, y) : x))), pos);
     const l = xs.findIndex((x) => x.t === 'list');
     if (l >= 0) return this.list(c, pos, l, again);
 
@@ -328,6 +373,8 @@ class Expand {
       // 小安和小博提交的订单：两人都提交的，还是有一人提交就算？
       return xs.some((x, i) => i > 0 && x.t === 'gap') ? again('list-both', all('and'), all('or')) : this.cond(all('and'), pos);
     }
+    // Every order placed by Ann and Bob
+    if (op === 'and' && c.t === 'pred' && c.args[0] === xs[at] && xs.some((x) => x.t === 'gap')) return again('list-both', { t: 'and', xs: names.map((x) => put(x)) }, { t: 'or', xs: names.map((x) => put(x)) });
     const own = (x: NP) => !!kindOf(x) || ['new', 'which', 'howmany'].includes(root(x).t);
     if (xs.some((x, i) => i > 0 && i !== at && (own(x) || x.t === 'list'))) throw new Fault('list-mixed');
     // 主语引出来的东西只能引一次
@@ -474,7 +521,7 @@ export function readings(raw: Ast): Reading[] {
   const ast = recall(raw);
   const e = new Expand(ast);
   // O1 和 O2 的总额是多少？一次只能问一个数
-  if (ast.t === 'ask' && ast.np && (root(ast.np).t === 'list' || isWhole(ast.np))) throw new Fault('one-value');
+  if (ast.t === 'ask' && ast.np && (root(ast.np).t === 'list' || isWhole(ast.np) || apiece(ast.np))) throw new Fault('one-value');
   if (ast.t === 'ask') return ast.c ? e.cond(ast.c, 'intro').map((x) => ({ ast: { ...ast, c: x.v }, code: x.code })) : [{ ast }];
   const items: V<Item>[][] = [
     ...(ast.if ? [each(e.cond(ast.if, 'intro'), (c): Item => ({ k: 'if', c }))] : []),

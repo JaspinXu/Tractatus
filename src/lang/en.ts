@@ -290,7 +290,7 @@ const passive: P<Cond> = rule('en.PASSIVE', () => {
     if (isBe(v) || !('lit' in first) || !object || !('slot' in object)) return [];
     const [head, ...tail] = first.lit.split(' ');
     return past(head).map((w) => seq([pattern([{ lit: [w, ...tail].join(' ') }, object, ...rest], object.slot), by], (args, doer): Cond => ({
-      t: 'pred', pred: p.id, args: openGap([doer, ...args.slice(1)]), order: [object.slot, ...rest.flatMap((x) => ('slot' in x ? [x.slot] : [])), 0],
+      t: 'pred', pred: p.id, args: openGap([doer, ...args.slice(1)]), ...(root(doer).t === 'each' && { own: true }), order: [object.slot, ...rest.flatMap((x) => ('slot' in x ? [x.slot] : [])), 0],
     })));
   });
 });
@@ -358,7 +358,7 @@ const vp = (form: VForm): P<Cond> => rule(`en.VP.${form}`, () => alt(
 
 /** 宾语被挖空的从句：Ann places __。 */
 const gapped = (form: VForm): P<Cond> => rule(`en.GAP.${form}`, () => verb(form, 'one'));
-const withSubject = (c: Cond, subj: NP): Cond => (c.t === 'pred' ? { ...c, args: openGap([subj, ...c.args.slice(1)]) } : c);
+const withSubject = (c: Cond, subj: NP): Cond => (c.t === 'pred' ? { ...c, args: openGap([subj, ...c.args.slice(1)]), ...(root(subj).t === 'each' && { own: true }) } : c);
 
 function rel(n: 'sg' | 'pl'): P<Cond> {
   return rule(`en.REL.${n}`, () => {

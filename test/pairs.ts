@@ -227,6 +227,7 @@ then the order is refundable.`,
   ['If neither Ann nor Bob is a member, then refund O1.', '如果小安和 Bob 都不是会员，则为 O1 退款。'],
   // 谁
   ['Who places O1?', '谁提交 O1？'],
+  ['Which orders A are such that every customer places A?', '哪些订单是每个顾客都提交的？'],
   ['Which customers are members?', '谁是会员？'],
   // 说了 the … that …，就是那些的全部
   ['The orders that Ann places are refundable.', '小安提交的订单都是可退款的。'],

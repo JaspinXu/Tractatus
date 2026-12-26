@@ -81,6 +81,7 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   'list-not': { en: 'neither of them, or not both?', zh: '两个都不，还是不全？' },
   'list-both': { en: 'must both hold for each one, or is either enough?', zh: '两样都要，还是有一样就行？' },
   any: { en: 'every one of them, or some one?', zh: '每一个，还是随便哪一个？' },
+  'each-own': { en: 'each one’s own, or only what they all share?', zh: '各算各的，还是只算每个都有份的？' },
   'each-or-sum': { en: 'each one’s own, or all of them added up?', zh: '各自的，还是加在一起的？' },
   'over-by': { en: 'that share of it, or that much beyond it?', zh: '是它的这么多，还是比它多（少）这么多？' },
   'how-many': { en: 'exactly that many, or at least that many?', zh: '正好这么多，还是至少这么多？' },
@@ -388,10 +389,15 @@ const TEXTS: Record<string, Text> = {
     en: () => 'Does this follow from the same condition? Then write “, and …”. If it stands on its own, start a new sentence.',
     zh: () => '逗号后面的，也是这个条件下要成立的吗？是就写“，且……”；不是就另起一句。',
   },
+  'each-asks': {
+    ref: '6.5',
+    en: () => 'Each of them has an answer of its own. Ask about one at a time; for what all of them share, ask “Which orders A are such that every customer places A?”.',
+    zh: () => '每一个都有自己的答案。一次问一个；要问大家共有的，写成“哪些订单是每个顾客都提交的？”。',
+  },
   'one-value': {
     ref: '6.5',
-    en: () => 'That is more than one number. Ask for one at a time, or add them up: “the sum of the …”.',
-    zh: () => '这样问出来不止一个数。一次问一个；要加在一起，就问“……之和”。',
+    en: () => 'That has more than one answer. Ask for one at a time; to add them up, ask for “the sum of the …”.',
+    zh: () => '这样问，答案不止一个。一次问一个；要加在一起，就问“……之和”。',
   },
   'one-all': {
     ref: '4.002',
