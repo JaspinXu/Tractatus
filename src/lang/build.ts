@@ -1,7 +1,7 @@
 /** 两种语言的文法共用的 AST 小工具。 */
-import type { Hit, P } from './grammar.ts';
-import type { Part } from './lexicon.ts';
-import type { Cond, NP, Op } from './types.ts';
+import type { Ctx, Hit, P } from './grammar.ts';
+import { YOU, type Part } from './lexicon.ts';
+import type { AskAst, Cond, NP, Op } from './types.ts';
 
 export const NEGATED: Record<Op, Op> = { '=': '!=', '!=': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
 
@@ -17,6 +17,13 @@ export function fill(body: Cond, subj: NP): Cond {
     default: return { t: 'apply', subj, body };
   }
 }
+
+/** Who places O1 / 谁提交 O1：是哪一种，看动词的主语要什么。 */
+export const who = (c: Ctx, hits: Hit<Cond>[]): Hit<AskAst>[] => hits.flatMap(({ v, i }) => {
+  const p = (v.t === 'and' || v.t === 'or' ? v.xs : [v]).find((x) => x.t === 'pred');
+  const type = p?.t === 'pred' ? c.lex.preds.get(p.pred)!.places[p.args.findIndex((x) => x.t === 'gap')] : undefined;
+  return type?.k === 'obj' && type.kind !== YOU.kind ? [{ v: { t: 'ask', form: 'which', c: fill(v, { t: 'which', noun: { kind: type.kind } }) }, i }] : [];
+});
 
 /** 名词短语最里面的那个：“每个订单的总额”里的“每个订单”。 */
 export const root = (x: NP): NP => (x.t === 'attr' || x.t === 'part' ? root(x.of) : x);

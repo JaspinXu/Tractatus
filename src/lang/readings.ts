@@ -10,6 +10,7 @@
  */
 import { mapNP, negate, overAll, reroot, root } from './build.ts';
 import { Fault } from './fault.ts';
+import { Rat } from './rational.ts';
 import type { AskAst, Ast, Cond, Mode, Noun, NP, RuleAst } from './types.ts';
 
 export interface Reading {
@@ -92,6 +93,16 @@ const plain = (n: Full): { noun: Noun; rel?: Cond } => ({ noun: n.noun, ...(n.re
 const none = (n: Full): NP => ({ t: 'none', ...plain(n) });
 /** 至少一个。 */
 const one = (n: Full): NP => ({ t: 'count', op: '>=', n: '1', ...plain(n) });
+const isWhole = (x: NP): boolean => { const r = root(x); return r.t === 'each' && !!r.whole; };
+function shares(x: Extract<NP, { t: 'attr' }>): NP[] {
+  const r = root(x);
+  if (r.t === 'list') {
+    const own = r.xs.map((y) => reroot(x, y));
+    return [{ t: 'list', op: r.op, xs: own }, ...(r.op === 'and' ? [{ t: 'calc', op: '+', xs: own } as NP] : [])];
+  }
+  const n = plain(r as Full);
+  return [reroot(x, { t: 'each', ...n }), ...(x.of === r ? [{ t: 'agg', op: 'sum', attr: x.attr, ...n } as NP] : [])];
+}
 /** 只说了个数。 */
 const bare = (x: NP): boolean => { const r = root(x); return r.t === 'count' && !!r.bare; };
 const exactly = (x: NP): NP[] => {
@@ -205,6 +216,7 @@ class Expand {
     const put = (y: NP): Cond => ({ ...c, subj: reroot(c.subj, y) });
     // 小安和小博是会员，且提交 O1
     if (r.t === 'list') return this.cond({ t: r.op, xs: r.xs.map((x) => put(x)), ...(r.op === 'and' && { apart: true }) } as Cond, pos);
+    if (isWhole(c.subj)) return this.apply(put({ t: 'each', ...plain(r as Full) }) as typeof c, pos);
     if (bare(c.subj)) return exactly(r).flatMap((x) => this.apply(put(x) as typeof c, pos)).map((x) => ({ ...x, code: 'how-many' }));
     if (r.t === 'any') return this.apply(put(this.asking || pos === 'fixed' || pos === 'sum' ? one(r) : pos === 'concl' ? { ...r, t: 'each' } : { ...r, t: 'new' }) as typeof c, pos);
     if (pos === 'concl' && r.t === 'new' && r.some === 'there') return this.apply(put(one(r)) as typeof c, pos);
@@ -233,6 +245,18 @@ class Expand {
     const some = xs.findIndex(bare);
     if (some >= 0) return again('how-many', ...exactly(root(xs[some])).map((x) => put(some, x)));
     if (c.t === 'there') return each(this.np(c.np, pos), (np) => ({ ...c, np }));
+    // 超过它 50%
+    if (c.t === 'cmp' && c.b.t === 'part' && c.b.by) {
+      const { by, ...of } = c.b;
+      const n = Rat.of(of.n);
+      const beyond = by === '+' ? Rat.of(1).add(n) : Rat.of(1).sub(n);
+      return again('over-by', { ...c, b: of }, ...(beyond.cmp(Rat.of(0)) > 0 ? [{ ...c, b: { ...of, n: beyond.toString() } }] : []));
+    }
+    // O1 和 O2 的总额 / the total of the orders that Ann places：各自的，还是加在一起的？
+    const sum = xs.findIndex((x) => x.t === 'attr' && (root(x).t === 'list' || isWhole(x)));
+    if (sum >= 0) return again('each-or-sum', ...shares(xs[sum] as Extract<NP, { t: 'attr' }>).map((y) => refill(c, xs.map((x, m) => (m === sum ? y : x)))));
+    const whole = xs.findIndex(isWhole);
+    if (whole >= 0) return this.cond(put(whole, { t: 'each', ...plain(root(xs[whole]) as Full) }), pos);
     const l = xs.findIndex((x) => x.t === 'list');
     if (l >= 0) return this.list(c, pos, l, again);
 
@@ -449,6 +473,8 @@ export function readings(raw: Ast): Reading[] {
   if (raw.t !== 'rule' && raw.t !== 'ask') return [{ ast: raw }];
   const ast = recall(raw);
   const e = new Expand(ast);
+  // O1 和 O2 的总额是多少？一次只能问一个数
+  if (ast.t === 'ask' && ast.np && (root(ast.np).t === 'list' || isWhole(ast.np))) throw new Fault('one-value');
   if (ast.t === 'ask') return ast.c ? e.cond(ast.c, 'intro').map((x) => ({ ast: { ...ast, c: x.v }, code: x.code })) : [{ ast }];
   const items: V<Item>[][] = [
     ...(ast.if ? [each(e.cond(ast.if, 'intro'), (c): Item => ({ k: 'if', c }))] : []),

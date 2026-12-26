@@ -36,7 +36,7 @@ const QUOTES: Record<string, string> = { '"': '"', '“': '”', '「': '」', '
 
 /** isn't → is not。两个记号共用同一段原文。 */
 const CONTRACTIONS: Record<string, [string, string]> = {
-  "isn't": ['is', 'not'], "aren't": ['are', 'not'], "doesn't": ['does', 'not'], "don't": ['do', 'not'],
+  "isn't": ['is', 'not'], "aren't": ['are', 'not'], "doesn't": ['does', 'not'], "don't": ['do', 'not'], "mustn't": ['must', 'not'], "can't": ['can', 'not'],
 };
 
 function at(re: RegExp, s: string, i: number): string | null {

@@ -62,7 +62,24 @@ const READINGS: [text: string, readings: string[]][] = [
   ['每个顾客提交的每个订单都是可退款的。', ['每个顾客都提交的每个订单都是可退款的。', '顾客提交的每个订单都是可退款的。']],
   ['如果每个顾客提交的订单都延误，则 O1 是可退款的。', ['如果顾客提交的每个订单都延误，则 O1 是可退款的。', '如果每个顾客都提交的每个订单都延误，则 O1 是可退款的。']],
   ['如果至少 2 个顾客提交的订单都延误，则 O1 是可退款的。', ['如果顾客提交的至少 2 个订单延误，则 O1 是可退款的。', '如果至少 2 个顾客提交的每个订单都延误，则 O1 是可退款的。']],
+  ['The orders that Ann places are not refundable.', ['No order that Ann places is refundable.', 'Not every order that Ann places is refundable.']],
+  // 两样东西的总额：各自的，还是加在一起的
+  ['If the total of O1 and O2 is more than 100 SGD, then refund O1.', ["If O1's total is more than 100 SGD and O2's total is more than 100 SGD, then refund O1.", "If O1's total + O2's total is more than 100 SGD, then refund O1."]],
+  ['如果 O1 和 O2 的总额超过 100 新元，则为 O1 退款。', ['如果 O1 的总额超过 100 新元，且 O2 的总额超过 100 新元，则为 O1 退款。', '如果 O1 的总额 + O2 的总额超过 100 新元，则为 O1 退款。']],
+  ['如果小安提交的订单的总额超过 100 新元，则 O1 延误。', ['如果小安提交的每个订单的总额都超过 100 新元，则 O1 延误。', '如果小安提交的订单的总额之和超过 100 新元，则 O1 延误。']],
+  [
+    '如果某顾客提交的订单的总额超过 100 新元，则该顾客是会员。',
+    ['如果某顾客提交的某订单的总额超过 100 新元，则该顾客是会员。', '对于每个顾客，如果该顾客提交的每个订单的总额都超过 100 新元，则该顾客是会员。', '对于每个顾客，如果该顾客提交的订单的总额之和超过 100 新元，则该顾客是会员。'],
+  ],
+  [
+    'If the total of the orders that a customer places is more than 100 SGD, then the customer is a member.',
+    ['For every customer, if the total of every order that the customer places is more than 100 SGD, then the customer is a member.', 'For every customer, if the sum of the totals of the orders that the customer places is more than 100 SGD, then the customer is a member.'],
+  ],
+  // 超过它 50%：是它的一半，还是它的一倍半
+  ['如果某订单的总额超过 O1 的总额 50%，则该订单延误。', ['如果某订单的总额超过 O1 的总额的 50%，则该订单延误。', '如果某订单的总额超过 O1 的总额的 150%，则该订单延误。']],
+  ['任何订单的总额都不得低于 O1 的总额 20%。', ['每个订单的总额都必须不低于 O1 的总额的 20%。', '每个订单的总额都必须不低于 O1 的总额的 80%。']],
   // 顿号：两样都有的，还是两种都算
+  ['每个损坏、延误的订单都是可退款的。', ['每个损坏的且延误的订单都是可退款的。', '每个损坏的或延误的订单都是可退款的。']],
   ['每个损坏的、延误的订单都是可退款的。', ['每个损坏的且延误的订单都是可退款的。', '每个损坏的或延误的订单都是可退款的。']],
   // 中文的“不是 A 或 B”
   ['如果某订单不是损坏的或可退款的，则为该订单退款。', ['如果某订单不是损坏的且不是可退款的，则为该订单退款。', '如果某订单不是损坏的或不是可退款的，则为该订单退款。']],
@@ -204,7 +221,30 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['O1 损坏。', 'say-is', '损坏'],
   // 被动句藏起了是谁
   ['If an order is not placed, then refund the order.', 'passive', 'placed'],
-  ['If O1 is placed by Ann, then refund O1.', 'passive', 'placed'],
+  // 时态：这里的句子不说是什么时候的事
+  ['If a customer placed O1, then the customer is a member.', 'tense', 'placed'],
+  ['If a customer has placed O1, then the customer is a member.', 'tense', 'has placed'],
+  ['小安提交了 O1。', 'trap', '了'],
+  ['小安已提交 O1。', 'trap', '已'],
+  ['You cannot refund O1.', 'trap', 'cannot'],
+  ['If a customer places one order, then the customer is a member.', 'trap', 'one'],
+  ['If an order is late, then refund that order.', 'trap', 'that'],
+  // 顾客的订单：两者是什么关系
+  ["If a customer's order is damaged, then the customer is a member.", 'of-what', 'order'],
+  ['如果某顾客的订单是损坏的，则该顾客是会员。', 'of-what', '订单'],
+  // 一句话说一件事
+  ['如果某订单延误，则为该订单退款；该订单是损坏的。', 'one-sentence', '；'],
+  ['如果某订单延误，则为该订单退款，把该订单的收据发给小安。', 'comma-and'],
+  ['If an order is late, then refund the order, send the receipt of the order to Ann.', 'comma-and'],
+  // 订单不是数
+  ['每个超过 100 新元的订单都延误。', 'not-comparable'],
+  ['任何顾客都不得提交超过 100 新元的订单。', 'bare-noun', '超过 100 新元的订单'],
+  ['如果某订单的总额比 O1 的总额多 10 新元，则该订单延误。', 'trap', '比'],
+  ['Do not refund late orders.', 'bare-noun', 'late orders'],
+  ['Refund late orders.', 'bare-noun', 'late orders'],
+  ['What is the total of O1 and O2?', 'one-value'],
+  ['O1 和 O2 的总额是多少？', 'one-value'],
+  ['如果某订单延误，则该订单的总额是 O1 的总额加 10 新元的 3 倍。', 'mixed-sum'],
   ['如果某订单被提交，则为该订单退款。', 'trap', '被'],
   // 没说死，不能断言
   ['There is an order that is late.', 'needs-name'],
@@ -275,6 +315,15 @@ test('不光列出读法，还说清分歧在哪里', () => {
   assert.match(said('每个顾客都必须提交 1 个订单。', 'zh'), /正好这么多，还是至少这么多？/);
   // 分歧不止一类，或者说不出是哪一类，就只报有几种
   assert.match(said('If a customer refers customer B who places O1 and is a member, then B refers Ann.', 'en'), /^This sentence has 2 readings\. Say/);
+});
+
+test('拒绝时说得出该怎么写', () => {
+  const said = (text: string) => ['en', 'zh'].map((ui) => one(text, ui as 'en').problem.text).join(' ');
+  assert.match(said('每个超过 100 新元的订单都延误。'), /its total\?.*说的是它的总额吗？写出来：“总额超过……的订单”/);
+  assert.match(said("If a customer's order is damaged, then the customer is a member."), /“order that the customer places”/);
+  assert.match(said('如果某顾客的订单是损坏的，则该顾客是会员。'), /“该顾客提交的订单”/);
+  assert.match(said('If a customer placed O1, then the customer is a member.'), /when it happened.*“a customer places an order”.*用现在时/);
+  assert.match(said('小安提交了 O1。'), /不说是什么时候的事/);
 });
 
 test('好几处都说不清：只列几种，请作者一处一处写清楚', () => {

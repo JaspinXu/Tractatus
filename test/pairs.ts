@@ -199,6 +199,38 @@ then the order is refundable.`,
   ['Every order is a damaged order.', '每个订单都是损坏的订单。'],
   ['Is O1 a damaged order?', 'O1 是损坏的订单吗？'],
 
+  // 被动句，只要说了是谁做的
+  ['Every order placed by Ann is refundable.', '小安提交的每个订单都是可退款的。'],
+  ['Every order that is placed by Ann is refundable.', '每个被小安提交的订单都是可退款的。'],
+  ['If an order is placed by a member, then refund the order.', '如果某订单被会员提交，则为该订单退款。'],
+  ['If an order is not placed by any member, then refund the order.', '如果某订单没有被任何会员提交，则为该订单退款。'],
+  ['O1 is placed by Ann.', 'O1 被小安提交。'],
+  ['Every order sent to Home by Marina is late.', 'Marina 寄到家的每个订单都延误。'],
+  ['Is O1 placed by Ann?', 'O1 是小安提交的吗？'],
+  // 比较的几种说法
+  ["If an order's total exceeds 100 SGD, then refund the order.", '如果某订单的总额超过 100 新元，则为该订单退款。'],
+  ["If an order's total does not exceed 100 SGD, then refund the order.", '如果某订单的总额不超过 100 新元，则为该订单退款。'],
+  ["No order's total may exceed 100 SGD.", '任何订单的总额都不得超过 100 新元。'],
+  ["If an order's total is greater than 100 SGD, then refund the order.", '如果某订单的总额大于 100 新元，则为该订单退款。'],
+  ["If an order's total is lower than 100 SGD, then refund the order.", '如果某订单的总额低于 100 新元，则为该订单退款。'],
+  ["If an order's total is no more than 100 SGD, then refund the order.", '如果某订单的总额至多为 100 新元，则为该订单退款。'],
+  ["If an order's total equals 100 SGD, then refund the order.", '如果某订单的总额等于 100 新元，则为该订单退款。'],
+  ["If an order's total is equal to 100 SGD, then refund the order.", '如果某订单的总额是 100 新元，则为该订单退款。'],
+  ['No customer may place more than 5 orders.', '任何顾客都不得提交超过 5 个订单。'],
+  ['Every customer must place no more than 5 orders.', '每个顾客都必须提交不超过 5 个订单。'],
+  // 两样都、两样都不
+  ['If an order is both damaged and late, then refund the order.', '如果某订单既是损坏的，又延误，则为该订单退款。'],
+  ['If an order is neither damaged nor late, then refund the order.', '如果某订单既不是损坏的，也没有延误，则为该订单退款。'],
+  ['If neither Ann nor Bob is a member, then refund O1.', '如果小安和 Bob 都不是会员，则为 O1 退款。'],
+  // 谁
+  ['Who places O1?', '谁提交 O1？'],
+  ['Which customers are members?', '谁是会员？'],
+  // 说了 the … that …，就是那些的全部
+  ['The orders that Ann places are refundable.', '小安提交的订单都是可退款的。'],
+  ['Refund the orders that Ann places.', '为小安提交的每个订单退款。'],
+  ['Every non-member refers Ann.', '每个非会员都推荐小安。'],
+  ['Every non-member customer refers Ann.', '每个非会员顾客都推荐小安。'],
+  ['If an order is late: refund the order.', '如果某订单延误：为该订单退款。'],
   // 常见的几种写法
   ['If order A is damaged, then refund order A.', '如果某订单甲是损坏的，则为订单甲退款。'],
   ["If an order's total is more than O1's total plus 10 SGD, then the order is late.", '如果某订单的总额超过 O1 的总额加上 10 新元，则该订单延误。'],

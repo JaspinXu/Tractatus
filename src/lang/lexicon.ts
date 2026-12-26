@@ -83,7 +83,7 @@ export type Draft =
   | { d: 'look' | 'judge'; id: Id };
 
 export const THING = 'k:thing';
-export const YOU: Type = { k: 'obj', kind: 'k:#you' };
+export const YOU = { k: 'obj', kind: 'k:#you' } as const satisfies Type;
 export const DAY = 'u:day';
 
 const slug = (s: string) => s.trim().replace(/\s+/g, ' ');

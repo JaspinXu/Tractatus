@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { anyOf, bullets, chain, definite, fill, mapNP, mention, names, negate, openGap, root, sameScope } from './build.ts';
+import { anyOf, bullets, chain, definite, fill, mapNP, mention, names, negate, openGap, root, sameScope, who } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -67,6 +67,20 @@ const AFTER_BE = { sg: 'be', pl: 'bes', base: 'be', bases: 'bes' } as const;
 /** 说的是几个：are members。 */
 const isPlural = (form: VForm) => form === 'pl' || form === 'bes' || form === 'bases';
 const NOT: Record<'sg' | 'pl', { be: string; do: string }> = { sg: { be: 'is not', do: 'does not' }, pl: { be: 'are not', do: 'do not' } };
+
+const PAST: Record<string, string> = {
+  send: 'sent', pay: 'paid', make: 'made', give: 'given gave', buy: 'bought', sell: 'sold', take: 'taken took', write: 'written wrote', show: 'shown showed', keep: 'kept', hold: 'held', lend: 'lent',
+  build: 'built', bring: 'brought', get: 'got gotten', find: 'found', lose: 'lost', leave: 'left', meet: 'met', win: 'won', choose: 'chosen chose', know: 'known knew', see: 'seen saw', do: 'done did',
+  begin: 'begun began', break: 'broken broke', draw: 'drawn drew', drive: 'driven drove', forget: 'forgotten forgot', hide: 'hidden hid', withdraw: 'withdrawn withdrew', teach: 'taught', tell: 'told',
+  think: 'thought', catch: 'caught', feed: 'fed', lead: 'led', read: 'read', put: 'put', set: 'set', cut: 'cut', hit: 'hit', let: 'let', undertake: 'undertaken undertook', oversee: 'overseen oversaw',
+};
+/** placed、sent、submitted：动词的过去式和过去分词，拿不准要不要双写时两种都认。 */
+export function past(v: string): string[] {
+  if (PAST[v]) return PAST[v].split(' ');
+  if (/e$/.test(v)) return [`${v}d`];
+  if (/[^aeiou]y$/.test(v)) return [`${v.slice(0, -1)}ied`];
+  return /[^aeiou][aeiou][^aeiouwxy]$/.test(v) ? [`${v}${v.at(-1)}ed`, `${v}ed`] : [`${v}ed`];
+}
 
 /** 一个动词在句子里会出现的各种样子。 */
 export const inflections = (f: VerbForm): string[] => (['sg', 'pl', 'base'] as const).flatMap((x) => (inflect(f, x) ?? []).flatMap((p) => ('lit' in p ? pieces(p.lit) : [])));
@@ -150,8 +164,8 @@ export const literal: P<Lit> = alt<Lit>(
 const quantity: P<{ op: Op; n: string }> = seq(
   [
     alt(
-      map(kw('at least'), (): Op => '>='),
-      map(kw('at most'), (): Op => '<='),
+      map(words('at least', 'no fewer than', 'no less than'), (): Op => '>='),
+      map(words('at most', 'no more than'), (): Op => '<='),
       map(kw('exactly'), (): Op => '='),
       map(kw('more than'), (): Op => '>'),
       map(words('fewer than', 'less than'), (): Op => '<'),
@@ -165,16 +179,28 @@ const eachPred = <T>(f: (p: Pred, v: VerbForm) => P<T>[]): P<T> => (c, i) =>
   [...c.lex.preds.values()].flatMap((p) => f(p, c.lex.verb(p, 'en')).flatMap((q) => q(c, i)));
 
 /** damaged、over-limit：说一个词的性质，可以直接放在名词前面。 */
-const adjective: P<Cond> = eachPred((_, v) => {
-  const word = v.parts.length === 1 && 'lit' in v.parts[0] ? /^be ([\w-]+)$/.exec(v.parts[0].lit)?.[1] : undefined;
-  return word ? [(c, i) => (match(c.toks, i, pieces(word)) > i ? [{ v: { t: 'pred', pred: _.id, args: [{ t: 'gap' }] }, i: match(c.toks, i, pieces(word)) }] : [])] : [];
+const adjective: P<Cond> = eachPred((p, v) => {
+  const word = v.parts.length === 1 && 'lit' in v.parts[0] ? /^be (?:an? )?([\w-]+)$/.exec(v.parts[0].lit)?.[1].toLowerCase() : undefined;
+  const quality: Cond = { t: 'pred', pred: p.id, args: [{ t: 'gap' }] };
+  // non-member customers
+  return word ? [(c, i) => (c.toks[i]?.s === `non-${word}` ? [{ v: { ...quality, neg: true } as Cond, i: i + 1 }] : !v.noun && c.toks[i]?.s === word ? [{ v: quality, i: i + 1 }] : [])] : [];
 });
+/** every non-member：不是会员的顾客。 */
+const non = (n: 'sg' | 'pl'): P<NounPhrase> => (c, i) => {
+  const t = c.toks[i];
+  if (t?.k !== 'word' || !t.s.startsWith('non-')) return [];
+  const rest = { ...t, s: t.s.slice(4), raw: t.raw.slice(4) };
+  return c.lex.nouns('en', n, [rest], 0).filter((h) => h.i === 1 && h.v.prop).map((h) => ({ v: { noun: { kind: h.v.kind }, rel: { t: 'pred', pred: h.v.prop!, args: [{ t: 'gap' }], neg: true } }, i: i + 1 }));
+};
 const adjectives: P<Cond> = alt(
   map(many(adjective, alt((_c, i) => [{ v: '', i }], kw(','))), (xs): Cond => (xs.length > 1 ? { t: 'and', xs } : xs[0])),
   only(chain(adjective, conj), (c) => c.t === 'and' || c.t === 'or'),
 );
 const both = (a?: Cond, b?: Cond): { rel?: Cond } => (a && b ? { rel: { t: 'and', xs: [a, b] } } : a || b ? { rel: a ?? b } : {});
-const N = (n: 'sg' | 'pl'): P<NounPhrase> => rule(`en.N.${n}`, () => seq([opt(adjectives), noun(n), opt(rel(n))], (adj, noun, rel) => ({ noun, ...both(adj, rel) })));
+const N = (n: 'sg' | 'pl'): P<NounPhrase> => rule(`en.N.${n}`, () => alt<NounPhrase>(
+  seq([opt(adjectives), noun(n), opt(rel(n))], (adj, noun, rel) => ({ noun, ...both(adj, rel) })),
+  seq([opt(adjectives), non(n), opt(rel(n))], (adj, x, rel) => ({ noun: x.noun, ...both(both(adj, x.rel).rel, rel) })),
+));
 
 /** 是一个什么样的东西。当名词用的性质（a member who …）也是它的样子。 */
 const described = (n: NounPhrase): Cond => {
@@ -186,6 +212,8 @@ const agg: P<NP> = rule('en.AGG', () => alt<NP>(
   seq([kw('the number of'), noun('pl'), letter, suchThat], (_, noun, letter, such) => ({ t: 'agg', op: 'number', noun, letter, such })),
   seq([alt<{ op: 'sum' | 'max' | 'min'; attr: Id }>(seq([kw('the sum of the'), attrNoun('pl')], (_, attr) => ({ op: 'sum', attr })), seq([kw('the largest'), attrNoun('sg')], (_, attr) => ({ op: 'max', attr })), seq([kw('the smallest'), attrNoun('sg')], (_, attr) => ({ op: 'min', attr }))), kw('of the'), noun('pl'), letter, suchThat], (a, _, noun, letter, such) => ({ t: 'agg', ...a, noun, letter, such })),
   seq([kw('the number of'), N('pl')], (_, n) => ({ t: 'agg', op: 'number', ...n })),
+  // the sum of the totals of O1 and O2
+  seq([kw('the sum of the'), attrNoun('pl'), kw('of'), only(several, (s) => s.pl)], (_, attr, __, s) => ({ t: 'calc', op: '+', xs: (s.np as Extract<NP, { t: 'list' }>).xs.map((of) => ({ t: 'attr', attr, of })) })),
   seq([kw('the sum of the'), attrNoun('pl'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'sum', attr, ...n })),
   seq([kw('the largest'), attrNoun('sg'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'max', attr, ...n })),
   seq([kw('the smallest'), attrNoun('sg'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'min', attr, ...n })),
@@ -203,6 +231,8 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   seq([A, N('sg')], (_, n) => sg({ t: 'new', ...n })),
   seq([opt(A), opt(adjectives), noun('sg'), letter, opt(rel('sg'))], (_, adj, noun, letter, rel) => sg({ t: 'new', noun, letter, ...both(adj, rel) })),
   seq([THE, attrNoun('sg')], (_, attr) => sg({ t: 'role', attr })),
+  // the orders that Ann places：说的是那些的全部
+  seq([THE, only(N('pl'), (n) => !!n.rel)], (_, n) => ({ np: { t: 'each', whole: true, ...n }, pl: true })),
   seq([kw('every'), N('sg')], (_, n) => sg({ t: 'each', ...n })),
   seq([kw('not every'), N('sg')], (_, n) => sg({ t: 'notall', ...n })),
   seq([kw('no'), N('sg')], (_, n) => sg({ t: 'none', ...n })),
@@ -218,7 +248,7 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   seq([number, N('pl')], (n, x) => ({ np: { t: 'count', op: '=', n: exact(n), bare: true, ...x }, pl: true })),
   map(literal, (v) => sg({ t: 'lit', v })),
   map(agg, sg),
-  seq([THE, attrNoun('sg'), kw('of'), np0], (_, attr, __, of) => sg({ t: 'attr', attr, of: of.np })),
+  seq([THE, attrNoun('sg'), kw('of'), alt(np0, several)], (_, attr, __, of) => sg({ t: 'attr', attr, of: of.np })),
 ));
 
 /** Ann's … 's …，每个长度都算。 */
@@ -251,7 +281,8 @@ const several: P<Sub> = rule('en.SEVERAL', () => {
     (c, i) => c.lex.constWords('en', c.toks, i).map((h) => ({ v: { t: 'const', id: h.v }, i: h.i })),
     map(only(literal, (v) => v.t !== 'num'), (v) => ({ t: 'lit', v })),
   );
-  return map(names(one, conj), (x) => ({ np: x, pl: x.t === 'list' && x.op === 'and' }));
+  const list = map(names(one, conj), (x): Sub => ({ np: x, pl: x.t === 'list' && x.op === 'and' }));
+  return alt(list, seq([kw('both'), only(list, (s) => s.pl)], (_, s) => s));
 });
 const np2: P<Sub> = alt(np, several);
 
@@ -299,8 +330,22 @@ const verb = (form: VForm, skip?: 'one'): P<Cond> => eachPred((p, v) => {
 
 const COMPARE: [string, Op][] = [
   ['at most', '<='], ['at least', '>='], ['more than', '>'], ['less than', '<'], ['fewer than', '<'], ['exactly', '='],
-  ['on or before', '<='], ['on or after', '>='], ['before', '<'], ['after', '>'],
+  ['greater than', '>'], ['higher than', '>'], ['lower than', '<'], ['smaller than', '<'], ['no more than', '<='], ['no less than', '>='], ['equal to', '='],
+  ['on or before', '<='], ['on or after', '>='], ['before', '<'], ['after', '>'], ['later than', '>'], ['earlier than', '<'], ['no later than', '<='], ['no earlier than', '>='],
 ];
+
+/** placed by Ann：被动句说出了是谁，就和 Ann places 是一回事。先说的是订单，后说的是她。 */
+const passive: P<Cond> = rule('en.PASSIVE', () => {
+  const by = seq([kw('by'), alt(np1, several)], (_, s) => s.np);
+  return eachPred((p, v) => {
+    const [first, object, ...rest] = v.parts;
+    if (isBe(v) || !('lit' in first) || !object || !('slot' in object)) return [];
+    const [head, ...tail] = first.lit.split(' ');
+    return past(head).map((w) => seq([pattern([{ lit: [w, ...tail].join(' ') }, object, ...rest], object.slot), by], (args, doer): Cond => ({
+      t: 'pred', pred: p.id, args: openGap([doer, ...args.slice(1)]), order: [object.slot, ...rest.flatMap((x) => ('slot' in x ? [x.slot] : [])), 0],
+    })));
+  });
+});
 
 /** 系词句：比较、相等、属于某一种。 */
 const copula = (form: VForm): P<Cond> => {
@@ -312,6 +357,7 @@ const copula = (form: VForm): P<Cond> => {
     isPlural(form)
       ? map(only(noun('pl'), (n) => !n.prop), (n): Cond => ({ t: 'isa', a: { t: 'gap' }, kind: n.kind }))
       : seq([A, only(noun('sg'), (n) => !n.prop)], (_, n): Cond => ({ t: 'isa', a: { t: 'gap' }, kind: n.kind })),
+    passive,
     // is a damaged order / are customers who refer Ann
     isPlural(form) ? map(only(N('pl'), (n) => !!n.rel), described) : seq([A, only(N('sg'), (n) => !!n.rel)], (_, n) => described(n)),
   );
@@ -331,16 +377,34 @@ const having = (form: VForm): P<Cond> => {
   );
 };
 
-const vp1 = (form: VForm): P<Cond> => rule(`en.VP1.${form}`, () => alt(verb(form), copula(form), having(form)));
+/** exceeds / equals：不用系词的比较。 */
+const exceeding = (form: VForm): P<Cond> => {
+  if (form === 'be' || form === 'bes') return () => [];
+  const say = (w: string, op: Op) => seq([kw(form === 'sg' ? `${w}s` : w), np], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b: b.np }));
+  const no = (w: string, op: Op) => (form === 'sg' || form === 'pl' ? [seq([kw(`${NOT[form].do} ${w}`), np], (_, b): Cond => ({ ...negate({ t: 'cmp', op, a: { t: 'gap' }, b: b.np })!, loose: true }))] : []);
+  return alt(say('exceed', '>'), say('equal', '='), ...no('exceed', '>'), ...no('equal', '='));
+};
+
+const vp1 = (form: VForm): P<Cond> => rule(`en.VP1.${form}`, () => alt(verb(form), copula(form), having(form), exceeding(form)));
 /** does not place O1 or refer Bob / is not damaged or late：后面的动词没有自己的 not，前面那个管不管得到，有两说。 */
 const parallel = (form: VForm): P<Cond> => only(chain(vp1(form), conj), (c) => c.t === 'and' || c.t === 'or');
 const under = (form: 'sg' | 'pl', aux: 'be' | 'do'): P<Cond> =>
   seq([kw(NOT[form][aux]), parallel(aux === 'be' ? AFTER_BE[form] : 'do')], (_, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : negate(x)!)), spread: true }) as Cond);
 /** is late and refundable：系词说一次就够。 */
 const together = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => seq([kw(BE[form]!), parallel(AFTER_BE[form])], (_, c) => c);
+/** is both damaged and late / is neither damaged nor late / neither places O1 nor refers Ann */
+const pairs = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
+  const after = AFTER_BE[form];
+  const neither = (f: VForm) => seq([kw('neither'), many(only(vp1(f), (c) => !!negate(c)), kw('nor'))], (_, xs): Cond => ({ t: 'and', xs: xs.map((x) => negate(x)!) }));
+  return alt(
+    seq([kw(BE[form]!), kw('both'), only(parallel(after), (c) => c.t === 'and')], (_, __, c) => c),
+    seq([kw(BE[form]!), neither(after)], (_, c) => c),
+    neither(form),
+  );
+};
 const vp = (form: VForm): P<Cond> => rule(`en.VP.${form}`, () => alt(
   chain(vp1(form), conj),
-  ...(form === 'sg' || form === 'pl' || form === 'base' || form === 'bases' ? [together(form)] : []),
+  ...(form === 'sg' || form === 'pl' || form === 'base' || form === 'bases' ? [together(form), pairs(form)] : []),
   ...(form === 'sg' || form === 'pl' ? [under(form, 'be'), under(form, 'do')] : []),
 ));
 
@@ -356,6 +420,7 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       seq([who, vp(n)], (_, c) => c),
       seq([who, bind(alt(np1, several), (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)))], (_, c) => c),
       seq([kw('whose'), chainOf, vp1('sg')], (_, of, c) => fill(c, of({ t: 'gap' }))),
+      passive,
     );
     // “every order Ann places”：that 可以不说，但只能说一项，不然接到哪里就看不清了
     const bare = bind(alt(np1, several), (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)));
@@ -364,8 +429,14 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
 }
 
 const subject = (s: Sub) => s.np.t !== 'you';
-const clause: P<Cond> = rule('en.CLAUSE', () =>
-  bind(only(np2, subject), (s) => map(vp(s.pl ? 'pl' : 'sg'), (c) => fill(c, s.np))));
+const clause: P<Cond> = rule('en.CLAUSE', () => {
+  const name = only(np1, (s) => s.np.t === 'name');
+  return alt(
+    bind(only(np2, subject), (s) => map(vp(s.pl ? 'pl' : 'sg'), (c) => fill(c, s.np))),
+    // Neither Ann nor Bob is a member
+    seq([kw('neither'), only(many(name, kw('nor')), (xs) => xs.length > 1), only(vp1('sg'), (c) => !!negate(c))], (_, xs, c): Cond => ({ t: 'and', xs: xs.map((s) => fill(negate(c)!, s.np)), apart: true })),
+  );
+});
 
 function S_(c: Ctx, i: number) { return S(c, i); }
 const some = (s: Sub) => s.np.t === 'new' || s.np.t === 'none' || s.np.t === 'count';
@@ -426,7 +497,7 @@ const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond; unless?: Cond }> = (() =>
   const done: P<Cond> = (c, i) => act('base')(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { ...fill(h.v, you), done: true } as Cond, i: h.i }));
   const after = seq([kw('after you'), many(done, kw('and')), kw(',')], (_, xs) => xs);
   // “除非”也可以说在前面：If A, unless B, then C / Unless B, C
-  const ifs = seq([kw('if'), S, opt(seq([kw(','), kw('unless'), S], (_, __, c) => c)), alt(kw(', then'), kw('then'), kw(','))], (_, c, u) => ({ c, u }));
+  const ifs = seq([kw('if'), S, opt(seq([kw(','), kw('unless'), S], (_, __, c) => c)), words(', then', 'then', ',', ':')], (_, c, u) => ({ c, u }));
   const but = seq([opt(kw(',')), kw('unless'), S, kw(',')], (_, __, c) => c);
   return map(only(seq([opt(all), opt(after), opt(ifs), opt(but)], (all, after, i, u) => ({ all, after, i, u })), (x) => !(x.i?.u && x.u)), ({ all, after, i, u }) => {
     const no = i?.u ?? u;
@@ -495,6 +566,7 @@ const question: P<AskAst> = (() => {
     wide('how many', 'howmany'),
     map(inverted, (c) => ({ t: 'ask', form: 'whether', c })),
     seq([kw('why'), inverted], (_, c) => ({ t: 'ask', form: 'why', c })),
+    (c, i) => who(c, seq([kw('who'), vp('sg')], (_, x) => x)(c, i)),
     seq([words('what is', 'who is'), only(np, (s) => definite(s.np))], (_, s) => ({ t: 'ask', form: 'value', np: s.np })),
     bind(alt(wh('which', 'which', 'pl'), wh('which', 'which', 'sg')), (q) => open(q, 'which')),
     bind(wh('how many', 'howmany', 'pl'), (q) => open(q, 'howmany')),

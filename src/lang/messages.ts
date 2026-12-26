@@ -3,7 +3,7 @@
  * ref 是《逻辑哲学论》里对应的命题。
  */
 import type { Fault } from './fault.ts';
-import type { Lexicon } from './lexicon.ts';
+import { sameType, type Lexicon } from './lexicon.ts';
 import { TRAPS, type Trap } from './traps.ts';
 import type { Id, Lang, Noun, NP, Type } from './types.ts';
 import { pangu, SayZh } from './zh.ts';
@@ -36,6 +36,10 @@ class Show {
       return this.lang === 'en' ? `a number of ${u.pl ?? u.sg}${per && ` per ${per}`}` : `以${per && `每${per}多少`}${u.sg}计的数`;
     }
     return this.lang === 'en' ? { text: 'a text', date: 'a date' }[t.k] : { text: '文本', date: '日期' }[t.k];
+  }
+  /** 这种东西有哪些数可以拿来和 b 比。 */
+  numbers(a: Type, b: Type): string[] {
+    return a.k === 'obj' && b.k === 'num' ? [...this.lex.attrs.values()].filter((x) => this.lex.isa(a.kind, x.of) && sameType(x.type, b)).map((x) => this.attr(x.id)) : [];
   }
   unit(id: Id): string {
     const u = this.lex.noun(this.lex.units.get(id)!, this.lang);
@@ -77,6 +81,8 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   'list-not': { en: 'neither of them, or not both?', zh: '两个都不，还是不全？' },
   'list-both': { en: 'must both hold for each one, or is either enough?', zh: '两样都要，还是有一样就行？' },
   any: { en: 'every one of them, or some one?', zh: '每一个，还是随便哪一个？' },
+  'each-or-sum': { en: 'each one’s own, or all of them added up?', zh: '各自的，还是加在一起的？' },
+  'over-by': { en: 'that share of it, or that much beyond it?', zh: '是它的这么多，还是比它多（少）这么多？' },
   'how-many': { en: 'exactly that many, or at least that many?', zh: '正好这么多，还是至少这么多？' },
   spread: { en: 'does “not” cover all of these, or only the first?', zh: '“不”管着后面每一项，还是只管第一项？' },
   'and-or': { en: 'which goes first, “and” or “or”?', zh: '“且”和“或”哪个先算？' },
@@ -240,8 +246,8 @@ const TEXTS: Record<string, Text> = {
   },
   'not-comparable': {
     ref: '5.5303',
-    en: (a, s) => `${cap(s.type(a.a))} is never ${s.type(a.b)}; comparing them says nothing.`,
-    zh: (a, s) => `${s.type(a.a)}不会是${s.type(a.b)}，拿来比较什么也没说。`,
+    en: (a, s) => `${cap(s.type(a.a))} is never ${s.type(a.b)}; comparing them says nothing.${s.numbers(a.a, a.b).length ? ` Do you mean its ${each(s.numbers(a.a, a.b), 'or')}?` : ''}`,
+    zh: (a, s) => `${s.type(a.a)}不会是${s.type(a.b)}，拿来比较什么也没说。${s.numbers(a.a, a.b).length ? `说的是它的${s.numbers(a.a, a.b).join('，还是')}吗？写出来：“${s.numbers(a.a, a.b)[0]}超过……的${s.type(a.a)}”。` : ''}`,
   },
   'no-order': {
     ref: '2.0141',
@@ -361,6 +367,31 @@ const TEXTS: Record<string, Text> = {
     ref: '3.25',
     en: (a) => `“${a.word}”: whole ones only, or in proportion? In proportion is written as a rate, “5 SGD per week × …”; for a number of things, write “1 SGD × the number of …”.`,
     zh: (a) => `“${a.word}”：满一个才算，还是按比例算？按比例就写成“5 SGD per week × …”；按件数算，就写“1 SGD × the number of …”。`,
+  },
+  tense: {
+    ref: '1.13',
+    en: (a, s) => `“${a.word}” says when it happened. Sentences here only say what is the case: “${s.example(a.pred)}”. If the time matters, make it an attribute, such as a date or an age.`,
+    zh: (a, s) => `“${a.word}”说的是什么时候的事。这里的句子只说事情是什么样，用现在时：“${s.example(a.pred)}”。时间要紧的话，写成属性，例如日期、天数。`,
+  },
+  'of-what': {
+    ref: '4.002',
+    en: (a) => `Whose “${a.word}”, and in what way? Say how the two are related${a.example ? `, for example “${a.example}”` : ''}.`,
+    zh: (a) => `谁的“${a.word}”，两者是什么关系？写明白${a.example ? `，例如“${a.example}”` : ''}。`,
+  },
+  'one-sentence': {
+    ref: '4.002',
+    en: (a) => `One sentence says one thing. End it with a full stop instead of “${a.word}” and start another.`,
+    zh: (a) => `一句话说一件事。把“${a.word}”换成句号，另起一句。`,
+  },
+  'comma-and': {
+    ref: '4.002',
+    en: () => 'Does this follow from the same condition? Then write “, and …”. If it stands on its own, start a new sentence.',
+    zh: () => '逗号后面的，也是这个条件下要成立的吗？是就写“，且……”；不是就另起一句。',
+  },
+  'one-value': {
+    ref: '6.5',
+    en: () => 'That is more than one number. Ask for one at a time, or add them up: “the sum of the …”.',
+    zh: () => '这样问出来不止一个数。一次问一个；要加在一起，就问“……之和”。',
   },
   'one-all': {
     ref: '4.002',
