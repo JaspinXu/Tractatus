@@ -5,7 +5,7 @@ import { Fault } from './fault.ts';
 import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type Hit, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type Part, type Pred, type VerbForm } from './lexicon.ts';
 import { Rat } from './rational.ts';
-import { pieces, type Tok } from './text.ts';
+import { join, pieces, type Tok } from './text.ts';
 import type { AnswerAst, AskAst, Ast, Cond, DefAst, Id, Lit, Mode, Noun, NP, Op, RuleAst, Type } from './types.ts';
 
 const STEMS = '甲乙丙丁戊己庚辛壬癸';
@@ -390,11 +390,6 @@ export function parse(c: Ctx, end: '.' | '?', afterAsk: boolean): Ast[] {
 
 /** 句法骨架用的词，不能是新词的开头或整个新词。 */
 const RESERVED = ['如果', '每个', '任何', '该', '某', '没有', '必须', '不得', '除非', '哪些', '多少', '以下'];
-
-/** 汉字之间不加空格，拉丁词之间加。 */
-function join(ts: Tok[]): string {
-  return ts.reduce((s, t, i) => s + (i && t.k !== 'han' && ts[i - 1].k !== 'han' ? ' ' : '') + (t.k === 'text' ? t.s : t.raw), '');
-}
 
 function define(t: Tok[], lex: Lexicon): Draft | null {
   const is = (i: number, s: string) => match(t, i, pieces(s)) >= 0;

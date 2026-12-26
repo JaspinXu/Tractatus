@@ -154,6 +154,12 @@ export class Lexicon {
   }
   word(e: { forms: Forms<string> }, lang: Lang): string { return e.forms[lang] ?? e.forms[other(lang)]!; }
 
+  /** 动词各位置的规范次序：照英文句式里说出来的先后（没有英文就照中文），和定义先用哪种语言写无关。 */
+  seats(id: Id): number[] {
+    const p = this.preds.get(id)!;
+    return [0, ...(p.forms.en ?? p.forms.zh)!.parts.flatMap((x) => ('slot' in x ? [x.slot] : []))];
+  }
+
   /** 与语言无关的叫法：有英文用英文。两篇互为译文的文字因此得到同样的指纹。 */
   key(id: Id): string {
     const e = this.kinds.get(id) ?? this.attrs.get(id) ?? this.units.get(id);

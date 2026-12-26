@@ -1,0 +1,37 @@
+# Words = 词语
+
+A change is a kind of thing. = 改动是一种事物。
+A file is a kind of thing. = 文件是一种事物。
+A person is a kind of thing. = 人员是一种事物。
+A line is a unit. = 行是一种单位。
+
+A change has an author, which is a person. = 改动有作者，是人员。
+A change has a size in lines. = 改动有规模，以行计。
+A change can touch a file. = 改动可以涉及文件。
+A change can pass the tests. = 改动可以通过测试。
+A change can be ready. = 改动可以是就绪的。
+A person can approve a change. = 人员可以批准改动。
+A file can be a secret. = 文件可以是机密。
+> It holds a key, a password or a customer's data.
+
+You can judge whether a file is a secret. = 你可以判断文件是否机密。
+You can look up the size of a change. = 你可以查询改动的规模。
+You can merge a change. = 你可以合并改动。
+You can ask a person about a change. = 你可以就改动询问人员。
+
+# Rules = 规则
+
+If a person approves a change and the change passes the tests, then the change is ready, unless the change touches at least 1 file that is a secret.
+If a change's size is at most 20 lines and the change passes the tests, then the change is ready, unless the change touches at least 1 file that is a secret.
+If a change touches a file and the file is a secret, then the change is not ready.
+If a change is ready, then merge the change.
+If a change passes the tests and the change is not ready, then ask the change's author about the change.
+
+# Cases = 情形
+
+Mei, Omar and Lin are people. = 小梅、小欧、小林是人员。
+C1, C2 and C3 are changes.
+Readme, Keys and Parser are files.
+C1's author is Mei. C1 touches Readme. C1 passes the tests.
+C2's author is Omar. C2 touches Keys. C2 passes the tests. Lin approves C2.
+C3's author is Lin. C3 touches Parser.

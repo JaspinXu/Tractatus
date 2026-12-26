@@ -46,7 +46,7 @@ class Key {
   form(f: Form, at: Label, depth: number): string {
     switch (f.t) {
       case 'true': return 'true';
-      case 'pred': return `${f.done ? 'done ' : ''}<${this.lex.key(f.p)}>(${f.xs.map((x) => this.term(x, at, depth)).join(',')})`;
+      case 'pred': return `${f.done ? 'done ' : ''}<${this.lex.key(f.p)}>(${this.lex.seats(f.p).map((i) => this.term(f.xs[i], at, depth)).join(',')})`;
       case 'isa': return `${this.lex.key(f.kind)}(${this.term(f.x, at, depth)})`;
       case 'has': return `has ${this.lex.key(f.f)}(${this.term(f.x, at, depth)})`;
       case 'cmp': {

@@ -1,0 +1,23 @@
+/** examples/ 里的每一篇：草稿（-draft）里有矛盾，定稿一处也没有；译成另一种语言再译回来，一字不差。 */
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { compile, conflicts, judge, render } from '../src/index.ts';
+
+for (const f of readdirSync('examples').filter((x) => x.endsWith('.tract'))) {
+  test(f, () => {
+    const p = compile(readFileSync(`examples/${f}`, 'utf8'));
+    assert.deepEqual(p.problems.map((x) => x.text), []);
+    const cs = conflicts(p);
+    if (f.includes('-draft')) assert.ok(cs.length > 0, '草稿里应当有矛盾');
+    else assert.deepEqual(cs.map((c) => `${c.scene} ${c.text}`), []);
+    const r = judge(p);
+    assert.deepEqual([...r.clashes, ...r.broken, ...r.failed, ...r.missing].map((x) => x.text), []);
+    for (const lang of ['en', 'zh'] as const) {
+      const q = compile(render(p, lang));
+      assert.deepEqual(q.problems.map((x) => x.text), [], `译成 ${lang} 之后读不懂`);
+      assert.deepEqual(q.items.map((x) => x.id), p.items.map((x) => x.id));
+      assert.equal(render(q, lang), render(p, lang));
+    }
+  });
+}

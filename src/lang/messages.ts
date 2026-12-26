@@ -277,6 +277,11 @@ export const TEXTS: Record<string, Text> = {
     en: (a, s) => `This says that there is some ${s.noun(a.noun)}, without saying which. Name it; or, if it is a requirement, write “must”.`,
     zh: (a, s) => `这话说有那么一个${s.noun(a.noun)}，却没说是哪一个。叫出名字；如果是要求，就写“必须”。`,
   },
+  'names-settle': {
+    ref: '5.61',
+    en: (a, s) => `Which ${s.noun(a.noun)} there is, is settled by the names given, not by a sentence. For a requirement, write “There must be …”.`,
+    zh: (a, s) => `有没有${s.noun(a.noun)}，看给哪些${s.noun(a.noun)}起了名字，不由一句话来定。如果是要求，就写“必须……”。`,
+  },
   'or-claim': {
     ref: '4.023',
     en: () => 'This says that one of several things is so, without saying which. Say which, or, if it is a requirement, write “must”.',

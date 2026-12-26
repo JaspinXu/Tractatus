@@ -116,6 +116,11 @@ export function lex(s: string): Tok[] {
   return out;
 }
 
+/** 几个记号拼回一个词：汉字之间不加空格，拉丁词之间加。 */
+export function join(ts: Tok[]): string {
+  return ts.reduce((s, t, i) => s + (i && !(t.k === 'han' && ts[i - 1].k === 'han') ? (t.k === 'han' || ts[i - 1].k === 'han' ? '' : ' ') : '') + (t.k === 'text' ? t.s : t.raw), '');
+}
+
 const cache = new Map<string, string[]>();
 /** 一个词或短语由哪些记号组成。 */
 export function pieces(s: string): string[] {

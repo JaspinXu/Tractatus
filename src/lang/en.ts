@@ -4,7 +4,7 @@ import { Fault } from './fault.ts';
 import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
 import { Rat } from './rational.ts';
-import { pieces, type Tok } from './text.ts';
+import { join, pieces, type Tok } from './text.ts';
 import type { AnswerAst, AskAst, Ast, Cond, DefAst, Id, Lit, Mode, Noun, NP, Op, RuleAst, Type } from './types.ts';
 
 // ── 词形变化 ───────────────────────────────────────────────────────────
@@ -449,7 +449,7 @@ const RESERVED = new Set('a an the every no not if then unless and or that who w
 function define(t: Tok[], lex: Lexicon): Draft | null {
   const is = (i: number, s: string) => match(t, i, pieces(s)) >= 0;
   const find = (s: string) => t.findIndex((_, i) => is(i, s));
-  const raw = (a: number, b: number) => t.slice(a, b).map((x) => x.raw).join(' ');
+  const raw = (a: number, b: number) => join(t.slice(a, b));
   const art = (i: number) => t[i]?.k === 'word' && (t[i].s === 'a' || t[i].s === 'an');
   const isArt = art(0);
 

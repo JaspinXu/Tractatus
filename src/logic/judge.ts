@@ -36,9 +36,11 @@ export interface Report {
   broken: Finding[];
   /** 按定义总该有、却没给的属性。 */
   missing: (Finding & { f: Id; x: V })[];
+  /** 还有要去查、去判断的事时，这些答案只是到目前为止的。 */
   answers: Answer[];
   /** 写在问题后面的答案，和算出来的不一样。 */
   failed: Finding[];
+  /** 该做的事。还有不知道的事时是空的：没弄清楚之前不动手。 */
   todo: Todo[];
   /** 还需要知道什么：文字里写明“你可以查询 / 判断”的那些，而且确实用得着。 */
   needs: { need: Need; text: string }[];
@@ -133,6 +135,7 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
 
   const ui = at(Math.max(0, p.items.findIndex((x) => x.sense)));
   const needs = [...world.needs.values()].map((need) => ({ need, text: ui.question(need) }));
+  if (needs.length) todo.length = 0;
   const ok = !problems.some((x) => x.level === 'error') && !clashes.length && !broken.length && !failed.length;
   return { program: p, world, clashes, broken, missing, answers, failed, todo, needs, problems, ok };
 }

@@ -1,0 +1,28 @@
+# 词语 = Words
+
+申请人是一种事物。 = An applicant is a kind of thing.
+贷款是一种事物。 = A loan is a kind of thing.
+新元是一种单位。 = SGD is a unit.
+
+申请人可以是本地居民。 = An applicant can be a resident.
+申请人有月收入，以新元计。 = An applicant has a monthly income in SGD.
+申请人有月还款，以新元计。 = An applicant has a monthly repayment in SGD.
+贷款有申请人。 = A loan has an applicant.
+贷款有金额，以新元计。 = A loan has an amount in SGD.
+贷款可以有担保人，是申请人。 = A loan can have a guarantor, which is an applicant.
+贷款可以是稳妥的。 = A loan can be sound.
+贷款可以是获批的。 = A loan can be approved.
+你可以发放贷款。 = You can pay out a loan.
+你可以把贷款转交人工。 = You can hand over a loan.
+
+负债上限是 55%。 = The debt ceiling is 55%.
+
+# 规则 = Rules
+
+> 月还款不超过月收入的 55%，借款不超过 6 个月的收入，就算稳妥。
+如果某贷款的申请人的月还款不超过负债上限 × 该贷款的申请人的月收入，且该贷款的金额不超过 6 × 该贷款的申请人的月收入，则该贷款是稳妥的。
+如果某贷款是稳妥的，且该贷款的申请人是本地居民，则该贷款是获批的。
+如果某贷款是稳妥的，且该贷款有担保人，且该贷款的担保人是本地居民，则该贷款是获批的。
+任何金额超过 30000 新元的贷款都不是获批的。
+如果某贷款是获批的，则发放该贷款。
+如果某贷款是稳妥的，且该贷款不是获批的，则把该贷款转交人工。

@@ -267,17 +267,19 @@ class Elab {
     switch (c.t) {
       case 'pred': {
         const p = this.lex.preds.get(c.pred)!;
-        const args = c.args.map((x) => this.np(x, cx));
+        // 按说出来的先后落实：先说“某订单”，后说的“该订单”才有着落
+        const order = c.order ?? c.args.map((_, i) => i);
+        const args: Out[] = [];
+        for (const i of order) args[i] = this.np(c.args[i], cx);
         args.forEach((a, i) => {
           if (!this.lex.fits(a.type, p.places[i])) throw new Fault('wrong-kind', { pred: c.pred, place: i, want: p.places[i], got: a.type });
         });
-        const order = c.order ?? args.map((_, i) => i);
         const apart = this.apart(order.map((i) => args[i]));
         let f: Form = { t: 'pred', p: c.pred, xs: args.map((a) => a.x), ...(c.done && { done: true }) };
         for (const i of order.slice(1).reverse()) f = this.wrap(args[i].q, f);
         if (c.neg) f = not(f);
         f = this.wrap(args[0].q, f);
-        return and(...args.flatMap((a) => a.pre), ...apart, f);
+        return and(...order.flatMap((i) => args[i].pre), ...apart, f);
       }
       case 'cmp': {
         const a = this.np(c.a, cx);
@@ -386,7 +388,7 @@ class Elab {
           vars.push(this.lift(f.v, f.kind, c));
           body.push(f.when);
           f = f.f;
-        } else if (f.t === 'num' && f.op === '<=' && f.n === '0') {
+        } else if (f.t === 'num' && f.op === '<=' && f.n === '0' && !(f.when.t === 'true' && f.f.t === 'true')) {
           vars.push(this.lift(f.v, f.kind, c));
           body.push(f.when);
           f = not(f.f);

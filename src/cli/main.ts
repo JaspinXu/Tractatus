@@ -76,7 +76,9 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
 
   for (const x of r.problems) {
     const at = src.at(x.a);
-    out.push(`${red('✗')} ${bold(p.items[x.item]?.no ?? '')}  ${dim(`${at.file}:${at.line}:${at.col}`)}  ${dim(x.ref)}\n     ${indent(p.items[x.item]?.text ?? '', '     ')}\n     ${red(x.text)}${(x.readings ?? []).map((y, i) => `\n       ${bold(String(i + 1))}  ${indent(y.text, '          ')}`).join('')}`);
+    const it = p.items[x.item];
+    const said = it?.link && x.a >= it.link.a ? it.link.text : it?.text ?? '';
+    out.push(`${red('✗')} ${bold(it?.no ?? '')}  ${dim(`${at.file}:${at.line}:${at.col}`)}  ${dim(x.ref)}\n     ${indent(said, '     ')}\n     ${red(x.text)}${(x.readings ?? []).map((y, i) => `\n       ${bold(String(i + 1))}  ${indent(y.text, '          ')}`).join('')}`);
   }
   for (const c of cs) {
     if (c.kind === 'never') {
@@ -103,8 +105,8 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
     });
     out.push(rows.join('\n'));
   }
-  if (r.needs.length) out.push(`${say(lang, 'Still to find out', '还需要知道')}\n${r.needs.map((n) => `  · ${n.text}`).join('\n')}`);
-  if (r.todo.length) out.push(`${say(lang, r.needs.length ? 'To do, so far' : 'To do', r.needs.length ? '目前要做的' : '要做的')}\n${r.todo.map((t) => `  → ${t.text}  ${dim(`(${p.items[t.item].no})`)}`).join('\n')}`);
+  if (r.needs.length) out.push(`${say(lang, 'To find out first', '要先弄清楚')}\n${r.needs.map((n) => `  · ${n.text}`).join('\n')}`);
+  if (r.todo.length) out.push(`${say(lang, 'To do', '要做的')}\n${r.todo.map((t) => `  → ${t.text}  ${dim(`(${p.items[t.item].no})`)}`).join('\n')}`);
 
   const said = p.items.filter((x) => x.id).length;
   const rules = new Set(lawsOf(p).filter((l) => l.rule.vars.length).map((l) => l.item)).size;

@@ -49,6 +49,20 @@ No order that is a final sale is refundable.`);
   const r = conflicts(p);
   assert.deepEqual(r.map((c) => c.items.map((i) => p.items[i].no).join('×')), ['16×19', '17×19', '18×19']);
   assert.match(r[1].scene, /buyer is|is a member/);
+  // 每处的情形都只由指出来的那条规则造成：第二处要避开第一条（30 天以内），否则说不清是谁和谁撞
+  assert.deepEqual(r.map((c) => c.sides!.map((i) => p.items[i].no).join('×')), ['16×19', '17×19', '18×19']);
+  const age = Number(/age is (\d+) days/.exec(r[1].scene)![1]);
+  assert.ok(age > 30 && age <= 60, r[1].scene);
+});
+
+test('属性的属性：贷款的申请人的收入', () => {
+  const p = compile(`
+An applicant is a kind of thing. A loan is a kind of thing. SGD is a unit.
+A loan has an applicant. A loan has an amount in SGD. An applicant has an income in SGD. A loan can be approved.
+If a loan's amount is at most 6 × the loan's applicant's income, then the loan is approved.
+No loan whose amount is more than 30000 SGD is approved.`);
+  const [c] = conflicts(p);
+  assert.match(c.scene, /applicant's income is \d+ SGD/);
 });
 
 test('加上 unless，就不再撞', () => {

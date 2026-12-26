@@ -127,6 +127,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   // 没说死，不能断言
   ['There is an order that is late.', 'needs-name'],
   ['Ann places at least 1 order.', 'needs-name'],
+  ['There is no shop.', 'names-settle'],
   ['O1 is late or O1 is damaged.', 'or-claim'],
   ["O1's total is at most 5 SGD.", 'bound-claim'],
   ['Refund an order that is late.', 'which-one'],
@@ -140,7 +141,7 @@ for (const [text, code, word] of REFUSED) {
       assert.equal(problem.code, code, problem.text);
       assert.ok(problem.text.length > 10);
       if (word) assert.equal(p.src.slice(problem.a, problem.b).toLowerCase().startsWith(word.slice(0, 1).toLowerCase()) && problem.text.includes(word), true, `${problem.text} @${p.src.slice(problem.a, problem.b)}`);
-      if (code !== 'needs-name' && code !== 'or-claim' && code !== 'bound-claim' && code !== 'kind-claim') assert.equal(mine.id, undefined);
+      if (code !== 'needs-name' && code !== 'names-settle' && code !== 'or-claim' && code !== 'bound-claim' && code !== 'kind-claim') assert.equal(mine.id, undefined);
       assert.equal(mine.rules, undefined);
     }
   });

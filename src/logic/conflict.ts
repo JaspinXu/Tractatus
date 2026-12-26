@@ -30,6 +30,8 @@ export interface Conflict {
   text: string;
   /** 情形里的事实，一条一句。 */
   facts: string[];
+  /** 直接相撞的两句：说“是”的，说“不”的。 */
+  sides?: [yes: number, no: number];
 }
 
 interface State {
@@ -45,6 +47,9 @@ interface State {
   /** 已经安排好会成立的关系，再要求一次就不用重来。 */
   known: { p: Id; xs: Term[]; done?: boolean }[];
 }
+
+/** 目标可以指定由哪条规则推出（via），或者要求别的规则都推不出（bar）。 */
+type Goal = Form | (Extract<Form, { t: 'pred' }> & { via: Law }) | { t: 'bar'; g: Extract<Form, { t: 'pred' }>; but: Law };
 
 const MAX_STEPS = 1500;
 const MAX_RULES = 6;
@@ -110,7 +115,7 @@ class Search {
   }
 
   /** 把目标一个个化掉；全部化完就交给 done，done 说行就停。 */
-  go(goals: Form[], s: State, done: (s: State) => boolean): boolean {
+  go(goals: Goal[], s: State, done: (s: State) => boolean): boolean {
     if (++this.steps > MAX_STEPS) {
       this.gaveUp = true;
       return false;
@@ -118,6 +123,7 @@ class Search {
     if (!goals.length) return done(s);
     const [g, ...rest] = goals;
     switch (g.t) {
+      case 'bar': return this.deny(this.by(g.g.p, !!g.g.done).filter((l) => l !== g.but), g.g, rest, s, done);
       case 'true': return this.go(rest, s, done);
       case 'and': return this.go([...g.fs, ...rest], s, done);
       case 'or': return g.fs.some((x) => this.go([x, ...rest], clone(s), done));
@@ -158,7 +164,7 @@ class Search {
         t = clone(t);
         xs = xs.map((x) => (x.t === 'attr' ? this.valueOf(x, t) : x));
         t.known.push({ p: g.p, xs, ...(g.done && { done: true }) });
-        const heads = this.by(g.p, !!g.done);
+        const heads = 'via' in g ? [g.via] : this.by(g.p, !!g.done);
         for (const law of heads) {
           const u = clone(t);
           const r = this.use(law, u);
@@ -166,7 +172,7 @@ class Search {
           const h = r.head as Extract<Head, { t: 'pred' }>;
           if (this.meet(h.xs, xs, u, extra2 => this.go([...extra2, r.body, ...extra, ...rest], u, done))) return true;
         }
-        if (heads.length && !this.given(g.p)) return false;
+        if ('via' in g || (heads.length && !this.given(g.p))) return false;
         const u = clone(t);
         u.atoms.push({ p: g.p, xs, ...(g.done && { done: true }) });
         return this.go([...extra, ...rest], u, done);
@@ -189,7 +195,7 @@ class Search {
         return this.each([g.a, g.b], s, ([a, b], t, extra) => {
           const u = clone(t);
           if (this.isNumber(a, u) || this.isNumber(b, u)) {
-            u.nums.push({ op: g.op, a, b });
+            u.nums.push({ op: g.op, a: this.flat(a, u), b: this.flat(b, u) });
             return this.go([...extra, ...rest], u, done);
           }
           const [x, y] = [a, b].map((z) => (z.t === 'attr' ? this.valueOf(z, u) : z));
@@ -206,7 +212,7 @@ class Search {
    * 要让“不是 g”成立，会推出 g 的每条规则都得落空。
    * 先赌它们自己就不成立（缺条件）；引擎不认，再逐条想办法：让它的某个比较反过来，让它的某个“不”变成“是”。
    */
-  private deny(laws: Law[], g: Extract<Form, { t: 'pred' }>, rest: Form[], s: State, done: (s: State) => boolean): boolean {
+  private deny(laws: Law[], g: Extract<Form, { t: 'pred' }>, rest: Goal[], s: State, done: (s: State) => boolean): boolean {
     if (!laws.length) return this.go(rest, s, done);
     const [law, ...others] = laws;
     if (this.deny(others, g, rest, s, done)) return true;
@@ -258,6 +264,12 @@ class Search {
     }
     if (!this.given(spot.f)) return false;
     return then(ts, s, []);
+  }
+
+  /** “该贷款的申请人的月收入”：先把“该贷款的申请人”定成一个人。 */
+  private flat(t: Term, s: State): Term {
+    if (t.t === 'attr') return t.x.t === 'attr' ? { ...t, x: this.valueOf(t.x, s) } : t;
+    return t.t === 'calc' ? { ...t, a: this.flat(t.a, s), b: this.flat(t.b, s) } : t;
   }
 
   /** 属性此刻的值；还没有就给它一个新变量。 */
@@ -441,7 +453,7 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
   const seen = new Set<string>();
   const covered = (items: number[]) => out.some((c) => c.items.every((i) => items.includes(i)));
 
-  const attempt = (kind: 'clash' | 'broken', no: Law, goals: (kinds: Map<string, Id>, q: Search) => Form[], hits: (w: World) => { text: (t: Teller) => string } | null, from: Law[] = []) => {
+  const attempt = (kind: 'clash' | 'broken', no: Law, goals: (kinds: Map<string, Id>, q: Search) => Goal[], hits: (w: World) => { yes?: number; text: (t: Teller) => string } | null, from: Law[] = []) => {
     const q = new Search(p.lex, laws, (id) => stated.has(id));
     const kinds = new Map<string, Id>();
     const start: State = { kinds, same: new Map(), atoms: [], vals: [], nums: [], apart: [], used: from.map((l) => laws.indexOf(l)), known: [] };
@@ -464,6 +476,9 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
         again = false;
         const roots = [...new Set([...s.kinds.keys()].map((v) => q.root({ t: 'var', v }, s)).flatMap((t) => (t.t === 'var' && s.kinds.get(t.v) !== '#text' ? [t.v] : [])))];
         for (let i = 0; i < roots.length && !again; i++) for (let j = 0; j < i && !again; j++) {
+          // 担保人和申请人各有各的角色，合成一个人反而难懂
+          const role = (v: string) => s.vals.find((x) => JSON.stringify(q.root(x.v, s)).includes(`"${v}"`))?.f;
+          if (role(roots[i]) && role(roots[j]) && role(roots[i]) !== role(roots[j])) continue;
           const one = clone(s);
           if (!q.unify({ t: 'var', v: roots[i] }, { t: 'var', v: roots[j] }, one)) continue;
           const got = run(one);
@@ -471,14 +486,46 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
         }
       }
       const { b, w, hit } = best;
-      out.push({ kind, items: [...items.filter((i) => i !== no.item), no.item], ...describe(p, w, b, tongue ?? p.ui ?? p.items[no.item].lang, hit.text) });
+      out.push({ kind, ...(hit.yes !== undefined && { sides: [hit.yes, no.item] as [number, number] }), items: [...items.filter((i) => i !== no.item), no.item], ...describe(p, w, b, tongue ?? p.ui ?? p.items[no.item].lang, hit.text) });
       return false;
     });
+  };
+
+  /**
+   * 某关系被规则推出来，可是有话说不行。对每条推得出它的规则各找一个情形，
+   * 先要求别的规则都推不出，这样情形就只怪得着这一条；实在分不开，再放宽。
+   */
+  const against = (kind: 'clash' | 'broken', law: Law, target: (h: Head) => Extract<Form, { t: 'pred' }> | null, find: (w: World) => { yes?: Law; xs: V[]; text: (t: Teller) => string } | null) => {
+    const p0 = target(law.rule.head)?.p;
+    const done = !!target(law.rule.head)?.done;
+    const makers = laws.filter(({ rule: { head: h } }) => h.t === 'pred' && !h.neg && h.p === p0 && !!h.done === done);
+    for (const strict of [true, false]) for (const via of makers) {
+      attempt(kind, law, (kinds, q) => {
+        const r = q.fresh(law.rule, kinds);
+        const g = target(r.head)!;
+        return [{ ...g, via }, r.body, ...(strict ? [{ t: 'bar' as const, g, but: via }] : [])];
+      }, (w) => {
+        const hit = find(w);
+        // 放宽之后也得是这条规则自己推得出来的，不能把别人的账算到它头上
+        return hit && (hit.yes === via || (!strict && fires(w, via, hit.xs))) ? { yes: via.item, text: hit.text } : null;
+      });
+    }
   };
 
   for (const law of laws) {
     const { head } = law.rule;
     if (head.t === 'need') {
+      const no = p.items[law.item].no;
+      const text = (b: World['broken'][number]) => (t: Teller) => `${t.state(head.f, b.env)}${t.lang === 'en' ? `, against sentence ${no}.` : `，违反第 ${no} 句。`}`;
+      if (head.f.t === 'not' && head.f.f.t === 'pred') {
+        const g = head.f.f;
+        against('broken', law, (h) => (h.t === 'need' && h.f.t === 'not' && h.f.f.t === 'pred' ? h.f.f : null), (w) => {
+          const b = w.broken.find((x) => x.law === law);
+          const xs = b && w.values(g.xs, b.env);
+          return b && xs ? { yes: w.tuple(g.p, xs, g.done)?.why.law, xs, text: text(b) } : null;
+        });
+        continue;
+      }
       attempt('broken', law, (kinds, q) => {
         const r = q.fresh(law.rule, kinds);
         const bad = not((r.head as Extract<Head, { t: 'need' }>).f);
@@ -486,20 +533,25 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
         return hasAbsence(bad) ? [{ t: 'or', fs: [] }] : [bad, r.body];
       }, (w) => {
         const b = w.broken.find((x) => x.law === law);
-        const no = p.items[law.item].no;
-        return b ? { text: (t) => `${t.state((law.rule.head as Extract<Head, { t: 'need' }>).f, b.env)}${t.lang === 'en' ? `, against sentence ${no}.` : `，违反第 ${no} 句。`}` } : null;
+        return b ? { text: text(b) } : null;
+      });
+      continue;
+    }
+    if (head.neg && head.t === 'pred') {
+      against('clash', law, (h) => (h.t === 'pred' ? { t: 'pred', p: h.p, xs: h.xs, ...(h.done && { done: true }) } : null), (w) => {
+        const c = w.clashes.find((x) => x.no.law === law && x.yes.why.law);
+        return c && 'xs' in c.yes ? { yes: c.yes.why.law, xs: c.yes.xs, text: (t) => both(t, c) } : null;
       });
       continue;
     }
     if (head.neg) {
       attempt('clash', law, (kinds, q) => {
-        const r = q.fresh(law.rule, kinds);
-        const h = r.head as Extract<Head, { t: 'pred' | 'attr' }>;
-        const yes: Form = h.t === 'pred' ? { t: 'pred', p: h.p, xs: h.xs, ...(h.done && { done: true }) } : h.val ? { t: 'cmp', op: '=', a: { t: 'attr', f: h.f, x: h.x }, b: h.val } : { t: 'has', f: h.f, x: h.x };
-        return [yes, r.body];
+        const h = q.fresh(law.rule, kinds);
+        const a = h.head as Extract<Head, { t: 'attr' }>;
+        return [a.val ? { t: 'cmp', op: '=', a: { t: 'attr', f: a.f, x: a.x }, b: a.val } : { t: 'has', f: a.f, x: a.x }, h.body];
       }, (w) => {
         const c = w.clashes.find((x) => x.no.law === law && x.yes.why.law);
-        return c ? { text: (t) => both(t, c) } : null;
+        return c ? { yes: c.yes.why.law!.item, text: (t) => both(t, c) } : null;
       });
       continue;
     }
@@ -514,7 +566,7 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
         return [{ t: 'cmp', op: '=', a: a.x, b: b.x }, r1.body, r2.body, { t: 'cmp', op: '!=', a: a.val!, b: b.val! }];
       }, (w) => {
         const c = w.clashes.find((x) => x.val2 !== undefined && [x.no.law, x.yes.why.law].includes(law) && [x.no.law, x.yes.why.law].includes(other));
-        return c ? { text: (t) => both(t, c) } : null;
+        return c ? { yes: other.item, text: (t) => both(t, c) } : null;
       }, [other, law]);
     }
   }
@@ -534,6 +586,15 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
     }
   }
   return out.sort((a, b) => a.items.at(-1)! - b.items.at(-1)! || a.items[0] - b.items[0]);
+}
+
+/** 在这个世界里，这条规则自己推得出这件事吗。 */
+function fires(w: World, law: Law, xs: V[]): boolean {
+  const { head } = law.rule;
+  if (head.t !== 'pred') return false;
+  let yes = false;
+  w.bindings(law.rule, (env) => (yes = w.values(head.xs, env)?.join() === xs.join()));
+  return yes;
 }
 
 /** 造不出例子有两种可能：真的不可能，或者只是式子不是线性的、算不了。后一种不下结论。 */

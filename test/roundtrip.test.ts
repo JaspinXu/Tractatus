@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as fc from 'fast-check';
-import { compile } from '../src/index.ts';
+import { compile, render } from '../src/index.ts';
 import { elaborate } from '../src/lang/elaborate.ts';
 import { Fault } from '../src/lang/fault.ts';
 import { identify } from '../src/lang/identity.ts';
@@ -17,6 +17,35 @@ import { Maker } from './generate.ts';
 import { WORDS } from './words.ts';
 
 const numRuns = Number(process.env.FUZZ ?? 4000);
+
+test('词典也换一种语言写，意思仍然不变', async () => {
+  // 定义先用中文写、英文放在“=”后面：动词里各个位置的编号会不同，指纹不能跟着变
+  const here = compile(WORDS);
+  const there = compile(render(here, 'zh'));
+  assert.deepEqual(there.problems.map((x) => x.text), []);
+  assert.deepEqual(there.items.map((x) => x.id), here.items.map((x) => x.id));
+  let said = 0;
+  await fc.assert(
+    fc.property(fc.gen(), (g) => {
+      const ast = new Maker(g).rule();
+      for (const r of readings(ast)) {
+        let sense: Sense;
+        try {
+          sense = elaborate(r.ast, here.lex);
+        } catch (e) {
+          if (e instanceof Fault) return;
+          throw e;
+        }
+        if (r.code) return;
+        const { key } = identify(sense, here.lex);
+        for (const lang of ['en', 'zh'] as const) assert.equal(there.means(here.say({ ast: r.ast, sense }, lang)), key);
+        said++;
+      }
+    }),
+    { numRuns: Math.ceil(numRuns / 4) },
+  );
+  assert.ok(said > 100);
+});
 
 test(`随机的 ${numRuns} 个句子，换一种语言说，意思不变`, async () => {
   const p = compile(WORDS);

@@ -1,0 +1,547 @@
+/** 网页版：左扇英文，右扇中文，改哪一边都行，另一边跟着变；中间是两边共同的意思。 */
+import refund from '../examples/refund-draft.tract' with { type: 'text' };
+import release from '../examples/release.tract' with { type: 'text' };
+import loan from '../examples/loan-draft.tract' with { type: 'text' };
+import family from '../examples/family.tract' with { type: 'text' };
+import { compile, complete, conflicts, judge, suggest, type Conflict, type Program, type Report } from '../src/index.ts';
+import { needKey, type Told } from '../src/logic/world.ts';
+import { literal as enLiteral } from '../src/lang/en.ts';
+import { literal as zhLiteral } from '../src/lang/zh.ts';
+import { Ctx } from '../src/lang/grammar.ts';
+import { Rat } from '../src/lang/rational.ts';
+import { lex } from '../src/lang/text.ts';
+import type { Lang } from '../src/lang/types.ts';
+import { settle } from '../src/logic/settle.ts';
+import { glyph, picture } from './glyph.ts';
+
+const $ = <T extends Element = HTMLElement>(q: string, from: ParentNode = document) => from.querySelector<T>(q)!;
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const LANGS: Lang[] = ['en', 'zh'];
+const other = (l: Lang): Lang => (l === 'en' ? 'zh' : 'en');
+const tag = { en: 'en', zh: 'zh-Hans' };
+type Both = Record<Lang, string>;
+
+/** 三格一行：左、门梃、右。 */
+const pair = (cls: string, text: Both, mid = '', el = 'div') =>
+  `<${el} class="${cls}">${LANGS.map((l) => `<div class="cell ${l}" lang="${tag[l]}">${text[l]}</div>`).join(`<div class="mark">${mid}</div>`)}</${el}>`;
+
+// ── 开场 ───────────────────────────────────────────────────────────────
+
+const HERO = `A customer is a kind of thing. = 顾客是一种事物。
+A product is a kind of thing. = 商品是一种事物。
+A customer can like a product. = 顾客可以喜欢商品。
+`;
+const ASKED: Both = { en: 'Every customer likes a product.', zh: '每个顾客都喜欢某个商品。' };
+
+function hero(chosen?: number): void {
+  const box = $('.hero');
+  const p = compile(HERO + ASKED.en);
+  const readings = p.problems[0].readings!;
+  const pics = [picture([[0, 1], [1, 0], [2, 2]]), picture([[0, 1], [1, 1], [2, 1]])];
+  if (chosen === undefined) {
+    box.innerHTML = [
+      pair('pair', { en: `<p class="big">${ASKED.en}</p><p class="why">The same product, or one each? The sentence does not say. Pick what you mean.</p>`, zh: `<p class="big" lang="zh-Hans">${ASKED.zh}</p><p class="why">是同一个商品，还是各有各的？这句话没有说。请选你要说的那一种。</p>` }, `<div class="unsettled">${readings.map((r) => glyph(r.id)).join('')}</div>`),
+      ...readings.map((r, i) => pair('pair choice" type="button" data-pick="' + i, { en: esc(r.en), zh: esc(r.zh) }, pics[i], 'button')),
+    ].join('');
+    return;
+  }
+  const r = readings[chosen];
+  const same = chosen === 1;
+  box.innerHTML = [
+    pair('pair', {
+      en: `<p class="big">${esc(r.en)}</p><p class="why">${same ? 'One product, liked by all of them.' : 'Each has one; it need not be the same.'} Two languages, one meaning: the mark in the middle belongs to both.</p>`,
+      zh: `<p class="big" lang="zh-Hans">${esc(r.zh)}</p><p class="why">${same ? '同一个商品，人人都喜欢。' : '各有各喜欢的，不必是同一个。'}两种语言，一个意思：中间这枚记号是两边共有的。</p>`,
+    }, glyph(r.id)),
+    pair('pair again', { en: '<button type="button" class="key" data-again>Ask it again</button>', zh: '<button type="button" class="key" data-again>再问一次</button>' }, pics[chosen]),
+  ].join('');
+}
+
+// ── 文字 ───────────────────────────────────────────────────────────────
+
+interface Row {
+  id: number;
+  kind: 'text' | 'head' | 'note';
+  text: Both;
+  /** 哪一边是作者写的；另一边跟着它变。 */
+  src: Lang;
+  /** 两边都是写好的：定义的对照、双语的标题。 */
+  both: boolean;
+  el: HTMLElement;
+  /** 展开了骨架。 */
+  open?: boolean;
+}
+
+const SAMPLES: { key: string; name: Both; text: string }[] = [
+  { key: 'refund', name: { en: 'Refund desk', zh: '退款台' }, text: refund },
+  { key: 'loan', name: { en: 'Loan desk', zh: '贷款预审' }, text: loan },
+  { key: 'release', name: { en: 'Agent rules', zh: '给 agent 的规则' }, text: release },
+  { key: 'family', name: { en: 'Family', zh: '家谱' }, text: family },
+  { key: 'blank', name: { en: 'Blank', zh: '空白' }, text: '' },
+];
+
+let rows: Row[] = [];
+let ids = 0;
+let told: Told[] = [];
+let no = new Set<string>();
+let program: Program;
+let active: { row: Row; lang: Lang } | undefined;
+const doc = $('.doc');
+const hasHan = (s: string) => /\p{Script=Han}/u.test(s);
+
+function newRow(init: Partial<Row> = {}): Row {
+  const row: Row = { id: ++ids, kind: 'text', text: { en: '', zh: '' }, src: 'en', both: false, el: document.createElement('section'), ...init };
+  row.el.className = 'row pair';
+  row.el.innerHTML = `<div class="cell en"><textarea rows="1" lang="en" spellcheck="false" autocapitalize="off"></textarea></div><div class="mark"><span class="no"></span><button type="button" class="glyph-button" aria-label="Meaning"></button></div><div class="cell zh"><textarea rows="1" lang="zh-Hans" spellcheck="false"></textarea></div><div class="under"></div>`;
+  for (const l of LANGS) {
+    const t = field(row, l);
+    t.addEventListener('input', () => typed(row, l));
+    t.addEventListener('keydown', (e) => keys(e, row, l));
+    t.addEventListener('focus', () => ((active = { row, lang: l }), tiles()));
+    t.addEventListener('paste', (e) => pasted(e, row));
+    t.closest('.cell')!.addEventListener('pointerdown', (e) => {
+      if (e.target !== t) (e.preventDefault(), t.focus());
+    });
+  }
+  $('.glyph-button', row.el).addEventListener('click', () => ((row.open = !row.open), paint()));
+  return row;
+}
+const field = (row: Row, l: Lang) => $<HTMLTextAreaElement>(`.cell.${l} textarea`, row.el);
+
+/** 一篇文字拆成一行一句。 */
+function split(text: string): Row[] {
+  const p = compile(text);
+  const parts = [
+    ...p.heads.map((h) => ({ a: h.a, row: twoSided('head', h.text) })),
+    ...p.notes.map((n) => ({ a: n.a, row: twoSided('note', n.text) })),
+    ...p.items.map((x) => {
+      const src: Lang = x.lang;
+      const row = newRow({ src, both: !!x.link && x.ast?.t === 'def' });
+      row.text[src] = x.text + (/[.。?？]$/.test(x.text) ? '' : '');
+      if (x.link) row.text[x.link.lang] = x.link.text;
+      return { a: x.a, row };
+    }),
+  ].sort((x, y) => x.a - y.a);
+  return parts.map((x) => x.row);
+}
+function twoSided(kind: 'head' | 'note', text: string): Row {
+  const parts = text.split(/\s+=\s+/);
+  const row = newRow({ kind, src: hasHan(parts[0]) ? 'zh' : 'en', both: parts.length === 2 });
+  if (parts.length === 2) {
+    const zh = parts.findIndex(hasHan);
+    row.text = { zh: parts[zh < 0 ? 1 : zh], en: parts[zh === 0 ? 1 : 0] };
+  } else row.text[row.src] = text;
+  return row;
+}
+
+/** 行拼回一篇文字，并记住每一行从哪里开始。 */
+function join(): { text: string; at: { row: Row; a: number }[] } {
+  let text = '';
+  const at: { row: Row; a: number }[] = [];
+  for (const row of rows) {
+    const mine = row.text[row.src].trim();
+    const its = row.both ? row.text[other(row.src)].trim() : '';
+    if (!mine && !its) continue;
+    at.push({ row, a: text.length });
+    const line = [mine, its].filter(Boolean).join(' = ');
+    text += `${row.kind === 'head' ? '# ' : row.kind === 'note' ? '> ' : ''}${line}\n${row.kind === 'head' ? '\n' : ''}`;
+  }
+  return { text, at };
+}
+
+function typed(row: Row, l: Lang): void {
+  const t = field(row, l);
+  let v = t.value;
+  const mark = /^(#+|>)\s/.exec(v);
+  if (mark && row.kind === 'text') {
+    row.kind = mark[1] === '>' ? 'note' : 'head';
+    v = v.slice(mark[0].length);
+    t.value = v;
+  }
+  row.text[l] = v;
+  const def = row.kind !== 'text' || isDef(row);
+  // 定义和标题两边各写各的；别的句子，动了哪边哪边就是原文
+  if (def && l !== row.src && row.text[row.src].trim()) row.both = !!v.trim();
+  else if (!(def && l === row.src)) (row.src = l), (row.both = false);
+  update();
+}
+const itemOf = new Map<Row, number>();
+const isDef = (row: Row) => program?.items[itemOf.get(row) ?? -1]?.ast?.t === 'def';
+
+function keys(e: KeyboardEvent, row: Row, l: Lang): void {
+  const t = field(row, l);
+  if (e.isComposing || e.keyCode === 229) return;
+  const i = rows.indexOf(row);
+  const line = t.value.slice(0, t.selectionStart).split('\n').at(-1)!;
+  if (e.key === 'Tab' && !e.shiftKey && active) {
+    const first = $<HTMLButtonElement>('.tiles button', row.el);
+    if (first) (e.preventDefault(), first.click());
+    return;
+  }
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    const bullet = /^(\s*)- /.exec(line);
+    if (/[:：]\s*$/.test(line)) return insert(t, `\n${bullet ? `${bullet[1]}  ` : ''}- `);
+    if (bullet) {
+      if (line.trim() !== '-') return insert(t, `\n${bullet[1]}- `);
+      t.setSelectionRange(t.selectionStart - line.length, t.selectionStart);
+      return insert(t, bullet[1].length >= 2 ? `${bullet[1].slice(2)}- ` : '');
+    }
+    const rest = t.value.slice(t.selectionEnd).trim();
+    if (rest) {
+      row.text[l] = t.value = t.value.slice(0, t.selectionStart).trimEnd();
+      row.src = l;
+    }
+    const next = newRow({ src: l });
+    next.text[l] = rest;
+    rows.splice(i + 1, 0, next);
+    row.el.after(next.el);
+    update();
+    field(next, l).focus();
+    field(next, l).setSelectionRange(0, 0);
+  } else if (e.key === 'Backspace' && !t.value && rows.length > 1) {
+    e.preventDefault();
+    if (row.kind !== 'text') row.kind = 'text';
+    else {
+      rows.splice(i, 1);
+      row.el.remove();
+      const to = field(rows[Math.max(0, i - 1)], l);
+      to.focus();
+      to.setSelectionRange(to.value.length, to.value.length);
+    }
+    update();
+  } else if ((e.key === 'ArrowUp' && !t.value.slice(0, t.selectionStart).includes('\n')) || (e.key === 'ArrowDown' && !t.value.slice(t.selectionEnd).includes('\n'))) {
+    // 一行里折成几行时，先让光标在里面走
+    const pos = t.selectionStart;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== t || t.selectionStart !== pos) return;
+      const to = rows[i + (e.key === 'ArrowUp' ? -1 : 1)];
+      if (to) field(to, l).focus();
+    });
+  }
+}
+function insert(t: HTMLTextAreaElement, s: string): void {
+  t.setRangeText(s, t.selectionStart, t.selectionEnd, 'end');
+  t.dispatchEvent(new Event('input'));
+}
+function pasted(e: ClipboardEvent, row: Row): void {
+  const text = e.clipboardData?.getData('text/plain') ?? '';
+  const more = split(text);
+  if (more.length < 2) return;
+  e.preventDefault();
+  const i = rows.indexOf(row);
+  const empty = !row.text.en.trim() && !row.text.zh.trim();
+  rows.splice(empty ? i : i + 1, empty ? 1 : 0, ...more);
+  load(rows);
+}
+
+// ── 重算与呈现 ─────────────────────────────────────────────────────────
+
+let reports: Record<Lang, Report>;
+let clashes: Record<Lang, Conflict[]>;
+let last = { text: '', at: [] as { row: Row; a: number }[] };
+
+function update(): void {
+  if (rows.at(-1)?.text.en || rows.at(-1)?.text.zh || rows.at(-1)?.kind !== 'text') {
+    const extra = newRow({ src: rows.at(-1)?.src ?? 'en' });
+    rows.push(extra);
+    doc.append(extra.el);
+  }
+  last = join();
+  program = compile(last.text);
+  itemOf.clear();
+  program.items.forEach((x, i) => {
+    const row = last.at.findLast((y) => y.a <= x.a)?.row;
+    if (row && !itemOf.has(row)) itemOf.set(row, i);
+  });
+  reports = { en: judge(program, { lang: 'en', told, no }), zh: judge(program, { lang: 'zh', told, no }) };
+  clashes = { en: conflicts(program, 'en'), zh: conflicts(program, 'zh') };
+  paint();
+  try {
+    localStorage.setItem('tractatus', last.text);
+  } catch {
+    // 本地文件或隐私模式下可能不让存，那就不存
+  }
+}
+
+function paint(): void {
+  const rowOf = new Map([...itemOf].map(([r, i]) => [i, r]));
+  const heads = program.heads;
+  let section = 0;
+  for (const row of rows) {
+    const i = itemOf.get(row);
+    const x = i === undefined ? undefined : program.items[i];
+    const problem = i === undefined ? undefined : program.problems.find((p) => p.item === i);
+    const paradox = i === undefined ? undefined : reports.en.problems.find((p) => p.item === i && p.code === 'paradox');
+    const blank = !row.text.en.trim() && !row.text.zh.trim();
+    const mine = clashes.en.flatMap((c, k) => (i !== undefined && c.items.includes(i) ? [k] : []));
+
+    // 另一边
+    for (const l of LANGS) {
+      const t = field(row, l);
+      if (row.kind === 'text' && x?.id && l !== row.src && !row.both && x.ast) {
+        let text = '';
+        if (x.ast.t === 'def') t.placeholder = l === 'en' ? 'Say it in English' : '用中文怎么说';
+        else {
+          try {
+            text = program.say(x, l);
+          } catch {
+            text = '';
+          }
+        }
+        row.text[l] = text;
+      } else if (blank) t.placeholder = rows.length === 1 || row === rows.at(-1) ? (l === 'en' ? 'Write a sentence, or ask a question' : '写一句话，或者问一个问题') : '';
+      if (t.value !== row.text[l]) t.value = row.text[l];
+      t.closest('.cell')!.classList.toggle('src', l === row.src || row.both);
+      if (!CSS.supports('field-sizing', 'content')) (t.style.height = 'auto'), (t.style.height = `${t.scrollHeight}px`);
+      t.setAttribute('aria-label', `${x ? `${x.no} ` : ''}${l === 'en' ? 'English' : '中文'}`);
+    }
+
+    row.el.classList.toggle('head', row.kind === 'head');
+    row.el.classList.toggle('note', row.kind === 'note');
+    row.el.classList.toggle('broken', !!(problem || paradox));
+    row.el.classList.toggle('stale', !!problem);
+    row.el.classList.toggle('clash', mine.length > 0 && !problem);
+    if (row.kind === 'head' && !blank) section++;
+    $('.no', row.el).textContent = row.kind === 'head' ? (blank ? '' : heads[section - 1]?.no ?? '') : x?.no ?? '';
+    const g = $<HTMLButtonElement>('.glyph-button', row.el);
+    g.hidden = row.kind !== 'text' || !x;
+    const want = problem ? '' : x?.id ?? '';
+    if (g.dataset.id !== want) (g.innerHTML = glyph(want || undefined)), (g.dataset.id = want);
+    g.setAttribute('aria-label', `Meaning of ${x?.no ?? ''}`);
+    g.setAttribute('aria-expanded', String(!!row.open));
+
+    // 下面接着说的
+    const lines: string[] = [];
+    if (row.open && x?.id) {
+      const f = x.logic || (x.key ?? '');
+      lines.push(pair('line bones', { en: `${esc(f)}`, zh: `两种语言共用的指纹：${x.id}` }));
+    }
+    if (problem || paradox) {
+      const p = (problem ?? paradox)!;
+      lines.push(pair('line trouble', { en: esc(program.tell(p, 'en')), zh: esc(program.tell(p, 'zh')) }));
+      for (const [k, r] of (p.readings ?? []).entries()) lines.push(pair(`reading" type="button" data-row="${row.id}" data-read="${k}`, { en: esc(r.en), zh: esc(r.zh) }, glyph(r.id), 'button'));
+    }
+    const answer = i === undefined ? -1 : reports.en.answers.findIndex((a) => a.item === i);
+    if (answer >= 0) lines.push(pair('line answer', { en: esc(reports.en.answers[answer].text), zh: esc(reports.zh.answers[answer].text) }));
+    reports.en.failed.forEach((f, k) => f.items[1] === i && lines.push(pair('line trouble', { en: esc(f.text), zh: esc(reports.zh.failed[k].text) })));
+    reports.en.clashes.forEach((c, k) => Math.max(...c.items) === i && lines.push(pair('line trouble', { en: esc(c.text), zh: esc(reports.zh.clashes[k].text) })));
+    reports.en.broken.forEach((b, k) => b.items[0] === i && lines.push(pair('line trouble', { en: `Not as required: ${esc(b.text)}`, zh: `要求没有做到：${esc(reports.zh.broken[k].text)}` })));
+    clashes.en.forEach((c, k) => Math.max(...c.items) === i && lines.push(scene(k)));
+    const under = $('.under', row.el);
+    const html = lines.join('');
+    if (under.dataset.html !== html) (under.innerHTML = html), (under.dataset.html = html);
+  }
+  tiles();
+  status();
+  after();
+  wires(rowOf);
+}
+
+const lower = (s: string) => (/^(A|An|The|There)\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+
+/** 会撞上的一处：和谁撞、什么情形、结果，以及怎么了结。 */
+function scene(k: number): string {
+  const c = { en: clashes.en[k], zh: clashes.zh[k] };
+  const at = Math.max(...c.en.items);
+  const nos = [...c.en.items].sort((a, b) => a - b).filter((i) => i !== at).map((i) => program.items[i].no);
+  if (c.en.kind === 'never') return pair('line trouble', { en: esc(c.en.text), zh: esc(c.zh.text) });
+  const ways = settle(program, c.en);
+  const keysOf = (l: Lang) => (ways.length ? `<div class="keys">${ways.map((w, i) => `<button type="button" class="key" data-settle="${k}" data-way="${i}">${l === 'en' ? `Let ${program.items[w.wins].no} win` : `以 ${program.items[w.wins].no} 为准`}</button>`).join('')}</div>` : '');
+  return pair('line scene', {
+    en: `<p><b>Clashes with ${nos.join(' and ')}</b> when ${esc(lower(c.en.scene))}</p><p class="out">${esc(c.en.text)}</p>${keysOf('en')}`,
+    zh: `<p><b>和 ${nos.join('、')} 会撞上</b>，比如${esc(c.zh.scene)}</p><p class="out">${esc(c.zh.text)}</p>${keysOf('zh')}`,
+  });
+}
+
+function status(): void {
+  const r = reports.en;
+  const said = program.items.filter((x) => x.id).length;
+  const bad = { read: program.problems.length + r.problems.filter((x) => x.code === 'paradox').length, clash: clashes.en.length + r.clashes.length, rest: r.broken.length + r.failed.length };
+  const en: string[] = [];
+  const zh: string[] = [];
+  if (bad.read) en.push(`${bad.read} not clear yet`), zh.push(`${bad.read} 句还没说清楚`);
+  if (bad.clash) en.push(`${bad.clash} ${bad.clash > 1 ? 'clashes' : 'clash'} to settle`), zh.push(`${bad.clash} 处会撞上`);
+  if (bad.rest) en.push(`${bad.rest} not as expected`), zh.push(`${bad.rest} 处不合要求`);
+  const text: Both = en.length ? { en: `${en.join(', ')}.`, zh: `${zh.join('，')}。` } : said ? { en: 'Every sentence has one meaning, and no two clash.', zh: '每句话只有一个意思，彼此没有矛盾。' } : { en: 'Start with a kind of thing: “A customer is a kind of thing.”', zh: '先说有什么事物：“顾客是一种事物。”' };
+  const box = $('.status');
+  box.classList.toggle('bad', en.length > 0);
+  box.classList.toggle('good', !en.length);
+  for (const l of LANGS) {
+    const cell = $(`.cell.${l}`, box);
+    if (cell.textContent !== text[l]) cell.textContent = text[l];
+  }
+}
+
+/** 文字之后：要先弄清楚的事，和要做的事。 */
+function after(): void {
+  const { needs } = reports.en;
+  const out: string[] = [];
+  if (needs.length) {
+    out.push(pair('pair title', { en: '<h2>To find out first</h2>', zh: '<h2 lang="zh-Hans">要先弄清楚</h2>' }));
+    needs.forEach((n, i) => {
+      const ctl = (l: Lang) => (n.need.t === 'judge'
+        ? `<div class="keys"><button type="button" class="key" data-need="${i}" data-say="yes">${l === 'en' ? 'Yes' : '是'}</button> <button type="button" class="key" data-need="${i}" data-say="no">${l === 'en' ? 'No' : '不是'}</button></div>`
+        : `<form class="keys" data-need="${i}"><input aria-label="${esc(reports[l].needs[i].text)}" placeholder="${l === 'en' ? 'e.g. 12' : '例如 12'}"> <button class="key">${l === 'en' ? 'Tell it' : '告诉它'}</button></form>`);
+      out.push(pair('pair', { en: esc(needs[i].text) + ctl('en'), zh: esc(reports.zh.needs[i].text) + ctl('zh') }));
+    });
+  }
+  const { todo } = reports.en;
+  if (todo.length) {
+    const sound = !clashes.en.length && reports.en.ok;
+    out.push(pair('pair title', { en: `<h2>${sound ? 'What it tells you to do' : 'What it would do, once settled'}</h2>`, zh: `<h2 lang="zh-Hans">${sound ? '它要你做的事' : '理清之后要做的事'}</h2>` }));
+    todo.forEach((t, i) => out.push(pair('pair', { en: `${esc(t.text)} <span class="because">(${program.items[t.item].no})</span>`, zh: `${esc(reports.zh.todo[i].text)} <span class="because">（${program.items[t.item].no}）</span>` })));
+  }
+  const box = $('.after');
+  const html = out.join('');
+  if (box.dataset.html !== html) (box.innerHTML = html), (box.dataset.html = html);
+}
+
+/** 从一句到另一句的红线：它们会撞上。 */
+function wires(rowOf: Map<number, Row>): void {
+  $('.wires')?.remove();
+  if (!clashes.en.length) return;
+  const base = doc.getBoundingClientRect();
+  const y = (i: number) => {
+    const r = $('.mark', rowOf.get(i)!.el).getBoundingClientRect();
+    return r.top - base.top + 21;
+  };
+  const m = $('.mark', rows[0].el).getBoundingClientRect();
+  const left = m.left - base.left;
+  const right = m.right - base.left;
+  const paths = clashes.en.map((c, k) => {
+    const ys = c.items.filter((i) => rowOf.has(i)).map(y).sort((a, b) => a - b);
+    if (ys.length < 2) return '';
+    // 几处冲突分在门梃两侧，错开一点，线不叠在一起
+    const side = k % 2 ? right : left;
+    const out = side + (k % 2 ? 1 : -1) * (5 + 5 * Math.floor(k / 2));
+    return `<path d="M${out} ${ys[0]}V${ys.at(-1)}${ys.map((v) => `M${side} ${v}H${out}`).join('')}"/>`;
+  });
+  doc.insertAdjacentHTML('beforeend', `<svg class="wires" aria-hidden="true">${paths.join('')}</svg>`);
+}
+
+/** 接下来能写的词，摆成一排牌子，点一下就接上。 */
+function tiles(): void {
+  for (const old of document.querySelectorAll('.tiles')) if (!active || !active.row.el.contains(old) || !old.closest(`.cell.${active.lang}`)) old.remove();
+  if (!active || active.row.kind !== 'text' || document.activeElement !== field(active.row, active.lang)) return;
+  const { row, lang } = active;
+  const t = field(row, lang);
+  const cell = t.closest('.cell')!;
+  const before = t.value.slice(0, t.selectionStart);
+  const ended = /[.。?？]\s*$/.test(before) || t.selectionStart < t.value.trimEnd().length;
+  const next = ended ? [] : suggest(program, before.replace(/^[\s\S]*\n\s*- /, ''), lang).slice(0, lang === 'zh' ? 12 : 10);
+  const html = next.map((w) => `<button type="button" tabindex="-1">${esc(w)}</button>`).join('');
+  let box = $('.tiles', cell);
+  if (!html) return box?.remove();
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'tiles';
+    box.addEventListener('pointerdown', (e) => e.preventDefault());
+    box.addEventListener('click', (e) => {
+      const b = (e.target as Element).closest('button');
+      if (!b) return;
+      const f = field(row, lang);
+      const head = f.value.slice(0, f.selectionStart);
+      const line = /[\s\S]*\n\s*- /.exec(head)?.[0] ?? '';
+      const done = line + complete(head.slice(line.length), b.textContent!, lang) + (lang === 'en' ? ' ' : '');
+      f.value = done + f.value.slice(f.selectionStart);
+      f.setSelectionRange(done.length, done.length);
+      typed(row, lang);
+    });
+    cell.append(box);
+  }
+  if (box.dataset.html !== html) (box.innerHTML = html), (box.dataset.html = html);
+}
+
+// ── 动作 ───────────────────────────────────────────────────────────────
+
+function load(next: Row[]): void {
+  rows = next.length ? next : [newRow()];
+  doc.replaceChildren(...rows.map((r) => r.el));
+  update();
+}
+function open(text: string, key?: string): void {
+  told = [];
+  no = new Set();
+  active = undefined;
+  load(split(text));
+  for (const b of document.querySelectorAll<HTMLElement>('.samples button')) b.setAttribute('aria-pressed', String(b.dataset.key === key));
+}
+const smooth = (f: () => void) => ('startViewTransition' in document && !matchMedia('(prefers-reduced-motion: reduce)').matches ? void document.startViewTransition(f) : f());
+
+document.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLElement>('button');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.pick !== undefined) smooth(() => hero(+d.pick!));
+  if (d.again !== undefined) smooth(() => hero());
+  if (d.key) open(SAMPLES.find((s) => s.key === d.key)!.text, d.key);
+  if (d.read !== undefined) {
+    const row = rows.find((r) => r.id === +d.row!)!;
+    const p = program.problems.find((x) => x.item === itemOf.get(row))!;
+    row.text[row.src] = p.readings![+d.read][row.src];
+    row.both = false;
+    update();
+    field(row, row.src).focus();
+  }
+  if (d.settle !== undefined) {
+    const way = settle(program, clashes.en[+d.settle])[+d.way!];
+    const row = [...itemOf].find(([, i]) => i === way.item)![0];
+    row.text[row.src] = way.text[row.src];
+    row.both = false;
+    update();
+    row.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  if (d.need !== undefined && d.say) {
+    const n = reports.en.needs[+d.need].need;
+    if (n.t !== 'judge') return;
+    if (d.say === 'yes') told.push({ p: n.p, xs: n.xs });
+    else no.add(needKey(n));
+    update();
+  }
+  if (d.do === 'save') {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([last.text], { type: 'text/plain' }));
+    a.download = 'text.tract';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  if (d.do === 'open') $('input[type=file]').click();
+  if (b.classList.contains('handle')) smooth(() => (document.body.classList.toggle('swap'), paint()));
+});
+
+document.addEventListener('submit', (e) => {
+  const f = e.target as HTMLFormElement;
+  e.preventDefault();
+  const n = reports.en.needs[+f.dataset.need!].need;
+  const box = $<HTMLInputElement>('input', f);
+  const raw = box.value.trim();
+  if (n.t !== 'look' || !raw) return;
+  const a = program.lex.attrs.get(n.f)!;
+  const toks = lex(raw);
+  const v = [enLiteral, zhLiteral].flatMap((read) => read(new Ctx(toks, program.lex), 0).filter((h) => h.i === toks.length).map((h) => h.v))[0];
+  let val: string | undefined;
+  if (a.type.k === 'text') val = `=${raw}`;
+  else if (a.type.k === 'num' && v?.t === 'num') {
+    const u = v.unit ?? a.unit;
+    val = `#${Rat.of(v.n).mul(Rat.of(u ? program.lex.units.get(u)!.factor : 1))}`;
+  } else if (a.type.k === 'obj') val = [...program.lex.names.values()].find((x) => Object.values(x.forms).includes(raw))?.id;
+  if (!val) return box.select();
+  told.push({ f: n.f, x: n.x, val });
+  update();
+});
+
+$<HTMLInputElement>('input[type=file]').addEventListener('change', async (e) => {
+  const input = e.target as HTMLInputElement;
+  if (input.files?.[0]) open(await input.files[0].text());
+  input.value = '';
+});
+document.addEventListener('selectionchange', () => active && document.activeElement === field(active.row, active.lang) && tiles());
+document.addEventListener('focusin', (e) => {
+  for (const r of rows) r.el.classList.remove('lit');
+  void e;
+});
+new ResizeObserver(() => program && wires(new Map([...itemOf].map(([r, i]) => [i, r])))).observe(doc);
+
+$('.samples').innerHTML = LANGS.map((l) => `<div class="cell ${l}" lang="${tag[l]}">${SAMPLES.map((s) => `<button type="button" data-key="${s.key}">${s.name[l]}</button>`).join('')}</div>`).join('<div class="mark"></div>');
+hero();
+open(refund, 'refund');

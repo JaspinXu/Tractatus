@@ -196,7 +196,8 @@ export class Teller {
     if (f.op === '=' && only && (f.a.t === 'attr' || f.b.t === 'attr')) return this.fact(this.slotText(only), only.why);
     const text = `${this.phrase(f, env)}${this.actual(f, env)}`;
     if (only) return this.fact(text, only.why);
-    return { text, kids: slots.map((s) => this.fact(this.slotText(s), s.why)) };
+    const kids = slots.map((s) => ({ s, text: this.slotText(s) })).filter((x, i, all) => all.findIndex((y) => y.text === x.text) === i);
+    return { text, kids: kids.map(({ s, text: said }) => this.fact(said, s.why)) };
   }
   /** 比较两边实际是多少。 */
   private actual(f: Extract<Form, { t: 'cmp' }>, env: Env): string {
@@ -205,7 +206,7 @@ export class Teller {
     const b = show(f.b);
     const vals = [a !== undefined ? this.value(a, f.a) : '', b !== undefined ? this.value(b, f.b.t === 'agg' || f.b.t === 'calc' ? f.b : f.b) : ''].filter(Boolean);
     if (!vals.length) return '';
-    return vals.length === 1 ? this.t(`: it is ${vals[0]}`, `：是 ${vals[0]}`) : this.t(`: ${vals[0]} and ${vals[1]}`, `：分别是 ${vals[0]} 和 ${vals[1]}`);
+    return vals.length === 1 ? this.t(`: it is ${vals[0]}`, `：是 ${vals[0]}`) : this.t(`: ${vals[0]} and ${vals[1]}`, `：分别是 ${vals[0]}和 ${vals[1]}`);
   }
 
   /** “Ann 提交 2 个订单：O1、O2”。 */
@@ -234,8 +235,13 @@ export class Teller {
         }
         const [a, b] = f.a.t === 'attr' || f.a.t === 'agg' || f.a.t === 'calc' ? [f.a, f.b] : [f.b, f.a];
         const v = w.term(a, env);
-        void b;
-        return v === undefined ? '' : this.phrase({ t: 'cmp', op: '=', a, b: { t: 'raw', v } }, env).replace(/^/, '') && this.clause(this.valued(a, v, env));
+        if (v === undefined) return '';
+        const one = this.clause(this.valued(a, v, env));
+        // 另一边也是算出来的，把它的值也说出来
+        const u = b.t === 'attr' || b.t === 'calc' || b.t === 'agg' || b.t === 'const' ? w.term(b, env) : undefined;
+        if (u === undefined || f.op === '=') return one;
+        const two = this.clause(this.valued(b, u, env));
+        return `${one}${this.t(', and ', '，')}${two}`;
       }
       case 'num': {
         const line = this.counted(f, env);

@@ -12,7 +12,9 @@
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.ts\"",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "node scripts/build.mjs",
+    "prepare": "node scripts/build.mjs"
   },
   "engines": {
     "node": ">=22.18"

@@ -1,0 +1,25 @@
+# Words = 词语
+
+A person is a kind of thing. = 人员是一种事物。
+A person can be a parent of a person. = 人员可以是人员的家长。
+A person can be an ancestor of a person. = 人员可以是人员的祖先。
+A person can be a sibling of a person. = 人员可以是人员的手足。
+A person can be a cousin of a person. = 人员可以是人员的表亲。
+
+# Rules = 规则
+
+If person A is a parent of person B, then A is an ancestor of B.
+If person A is a parent of person B and B is an ancestor of person C, then A is an ancestor of C.
+If person A is a parent of person B and A is a parent of person C, then B is a sibling of C.
+If person A is a sibling of person B and A is a parent of person C and B is a parent of person D, then C is a cousin of D.
+
+# Cases = 情形
+
+Ada, Ben, Cleo, Dan and Eve are people.
+Ada is a parent of Ben. Ada is a parent of Cleo.
+Ben is a parent of Dan. Cleo is a parent of Eve.
+
+Which people is Ada an ancestor of? Ben, Cleo, Dan and Eve.
+Is Ben a sibling of Ben? No.
+Which people are cousins of Eve? Dan.
+Why is Ada an ancestor of Dan?
