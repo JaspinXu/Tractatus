@@ -11,7 +11,7 @@ export interface Trap {
 }
 
 const EN: Trap[] = [
-  { words: ['any'], why: { en: '“any” means “every” in one sentence and “some” in the next', zh: 'any 有时是“每个”，有时是“某个”' }, say: { en: '“every order …”, “no order …”, or “an order” in a condition', zh: '“every order …”“no order …”，条件里写 “an order”' } },
+  { words: ['anyone', 'anybody', 'anything', 'someone', 'somebody', 'something', 'everyone', 'everybody', 'everything', 'nobody', 'nothing'], why: { en: 'a customer, an employee, a file: which kind is meant?', zh: '指的是顾客、员工，还是文件？' }, say: { en: 'the kind by name: “every customer …”, “no order …”', zh: '写明是哪一种：“every customer …”“no order …”' } },
   { words: ['all', 'both'], why: { en: '“all” can mean each one by itself or all of them together', zh: 'all 可以是一个一个地说，也可以是合在一起说' }, say: { en: '“every order …”; for a total, “the sum of the …”', zh: '“every order …”；要说合计就写 “the sum of the …”' } },
   { words: ['each'], why: { en: 'there is one word for this here', zh: '这个意思只留一个词' }, say: { en: '“every”', zh: '“every”' } },
   { words: ['some', 'certain'], why: { en: '“some” does not say how many, or whether you know which', zh: 'some 没说几个，也没说是不是知道哪一个' }, say: { en: '“at least 1 …”, or name the one you mean', zh: '“at least 1 …”，或者直接叫出名字' } },

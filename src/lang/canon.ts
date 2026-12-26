@@ -5,7 +5,7 @@
  * 三个地方要用：列出一句话的几种读法、把证明写成话、描述会出矛盾的情形。
  */
 import { NEGATED } from './build.ts';
-import { not } from './elaborate.ts';
+import { isAuto, not } from './elaborate.ts';
 import { Unsayable } from './en.ts';
 import type { AskAst, Cond, Form, Id, Noun, NP, Op, RuleAst, Sense, Term, Var } from './types.ts';
 
@@ -52,7 +52,6 @@ function termToNP(t: Term, names: Names): NP {
 }
 
 const parts = (f: Form): Form[] => (f.t === 'and' ? f.fs : f.t === 'true' ? [] : [f]);
-const isAuto = (f: Form) => f.t === 'cmp' && !!f.auto;
 
 /** 关于 v 的几个条件 → 定语。 */
 function rel(f: Form, v: string, names: Names): { rel?: Cond } {
@@ -208,6 +207,10 @@ export function plainAst(s: Sense, overlap: (a: Id, b: Id) => boolean, list = fa
         }, toCond(f, ref)),
       }))),
     };
+  }
+  if (s.t === 'ask' && s.x) {
+    const names: Names = { style, letters: [...LETTERS], of: () => { throw new Unsayable(); } };
+    return { t: 'ask', form: 'value', np: termToNP(s.x, names) };
   }
   if (s.t === 'ask' && s.f && !s.vars.length) {
     const letters = [...LETTERS];

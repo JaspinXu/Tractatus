@@ -20,7 +20,28 @@ const READINGS: [text: string, readings: string[]][] = [
   ['每个顾客都提交某订单。', ['每个顾客都提交至少 1 个订单。', '有一个每个顾客都提交的订单。']],
   ['Ann does not place an order.', ['Ann places no order.', 'There is an order that Ann does not place.']],
   ['An order is refundable.', ['Every order is refundable.', 'There is an order that is refundable.']],
-  ['At least 2 customers place every order.', ['There are at least 2 customers who place every order.', 'There is no order that fewer than 2 customers place.']],
+  ['At least 2 customers place every order.', ['There are at least 2 customers who place every order.', 'For every order, at least 2 customers place the order.']],
+  // 一种读法里“每个”在否定之下：漏了几个，还是一个都没有
+  ['If a customer who does not place every order is a member, then the customer refers Ann.', ['For every customer, if there is at least 1 order that the customer does not place and the customer is a member, then the customer refers Ann.', 'If a customer who places no order is a member, then the customer refers Ann.']],
+  ['每个顾客都不得提交每个订单。', ['对于每个顾客，必须有至少 1 个该顾客没有提交的订单。', '任何顾客都不得提交任何订单。']],
+  // 引出来的东西，定语里又指回别的东西
+  ['If a customer does not refer a customer who places O1, then the customer is a member.', ['If a customer refers no customer who places O1, then the customer is a member.', 'For every customer A and every customer B, if A places O1 and B does not refer A, then B is a member.']],
+  ['If a customer is a member and does not place an order that Ann places, then the customer refers Ann.', ['If a customer is a member and places no order that Ann places, then the customer refers Ann.', 'If a customer is a member and Ann places an order and the customer does not place the order, then the customer refers Ann.']],
+  // 定语里的“某”：没有顾客提交的，还是有哪位顾客没提交的
+  ['If a customer does not place an order whose buyer is the customer, then the customer is a member.', ['If a customer places no order whose buyer is the customer, then the customer is a member.', "For every order and every customer, if the customer does not place the order and the order's buyer is the customer, then the customer is a member."]],
+  ['Every order that a customer does not place is late.', ['Every order that no customer places is late.', 'For every customer and every order, if the customer does not place the order, then the order is late.']],
+  // 问句也一样
+  ['Does Ann not place an order that Bob places?', ['Does Ann place no order that Bob places?', 'Is it so that there is an order that Bob places and that Ann does not place?']],
+  ['Which customers do not place an order?', ['Which customers place no order?', 'Which customers A are such that there is at least 1 order that A does not place?']],
+  // “任何”在比较里
+  ['如果某订单的总额超过任何损坏的订单的总额，则该订单延误。', ['如果某订单的总额超过每个损坏的订单的总额，则该订单延误。', '如果某订单的总额超过至少 1 个损坏的订单的总额，则该订单延误。']],
+  ['Refund any order that is late.', ['Refund every order that is late.', 'Refund at least 1 order that is late.']],
+  // 一个“不”管着几项
+  ['If an order is not damaged or late, then the order is refundable.', ['If an order is not damaged or is late, then the order is refundable.', 'If an order is not damaged and is not late, then the order is refundable.']],
+  ['If a customer does not place O1 or refer Ann, then the customer is a member.', ['If a customer does not place O1 or refers Ann, then the customer is a member.', 'If a customer does not place O1 and does not refer Ann, then the customer is a member.']],
+  ['If a customer does not place O1 and refer Ann, then the customer is a member.', ['If a customer does not place O1 and refers Ann, then the customer is a member.', 'If a customer does not place O1 or does not refer Ann, then the customer is a member.']],
+  ['如果某顾客没有提交 O1 或推荐小安，则该顾客是会员。', ['如果某顾客推荐小安或没有提交 O1，则该顾客是会员。', '如果某顾客没有提交 O1 且没有推荐小安，则该顾客是会员。']],
+  ['每个不是损坏的或延误的订单都是可退款的。', ['每个延误的或不是损坏的订单都是可退款的。', '每个不是损坏的且没有延误的订单都是可退款的。']],
   [
     'If an order is damaged or is late and is refundable, then refund the order.',
     [
@@ -79,7 +100,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['All orders are refundable.', 'trap', 'All'],
   ['Only members are refundable.', 'trap', 'Only'],
   ['If an order is late, then refund it.', 'trap', 'it'],
-  ['Any order is refundable.', 'trap', 'Any'],
+  ['Anyone who places O1 is a member.', 'trap', 'Anyone'],
   ['Every order should be refundable.', 'trap', 'should'],
   ["If an order's age is within 30 days, then the order is refundable.", 'trap', 'within'],
   ["If an order's age is at most 1 month, then the order is refundable.", 'trap', 'month'],
@@ -128,8 +149,26 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['O1 is late or O1 is damaged.', 'or-claim'],
   ["O1's total is at most 5 SGD.", 'bound-claim'],
   ['Refund an order that is late.', 'which-one'],
+  // 有两说，而另一种说法这里用不着
+  ['Do not refund every order that is late.', 'not-every-do'],
+  ['不要为每个延误的订单退款。', 'not-every-do'],
+  ['Not every order must be damaged.', 'not-must'],
+  ['不是每个订单都必须是损坏的。', 'not-must'],
+  ['If an order is damaged, then the order is refundable and refund the order, unless Ann is a member.', 'unless-two'],
+  ['如果某订单是损坏的，则该订单是可退款的，且该订单延误，除非小安是会员。', 'unless-two'],
+  // 说了多少，没说哪几个
+  ['No customer places more than 2 orders.', 'bound-count'],
+  ['没有顾客提交超过 2 个订单。', 'bound-count'],
+  ['At least 1 customer who places the order refers at most 1 customer.', 'no-referent'],
+  ['At least 2 customers who place the order place at most 1 order.', 'no-referent'],
+  // “该顾客”也可能是那位黄金顾客、那位会员
+  ['If a gold customer refers a customer, then the customer is a member.', 'two-referents'],
+  ['If a member refers a customer, then the customer places O1.', 'two-referents'],
+  ['If customer A refers Ann and order A is late, then refund O1.', 'letter-again'],
   ['Ann places O1', 'unfinished'],
 ];
+/** 意思是清楚的，只是不能这样断言。 */
+const CLAIMS = new Set(['needs-name', 'names-settle', 'or-claim', 'bound-claim', 'bound-count', 'kind-claim']);
 for (const [text, code, word] of REFUSED) {
   test(`拒绝 ${code}：${text}`, () => {
     for (const ui of ['en', 'zh'] as const) {
@@ -138,7 +177,7 @@ for (const [text, code, word] of REFUSED) {
       assert.equal(problem.code, code, problem.text);
       assert.ok(problem.text.length > 10);
       if (word) assert.equal(p.src.slice(problem.a, problem.b).toLowerCase().startsWith(word.slice(0, 1).toLowerCase()) && problem.text.includes(word), true, `${problem.text} @${p.src.slice(problem.a, problem.b)}`);
-      if (code !== 'needs-name' && code !== 'names-settle' && code !== 'or-claim' && code !== 'bound-claim' && code !== 'kind-claim') assert.equal(mine.id, undefined);
+      if (!CLAIMS.has(code)) assert.equal(mine.id, undefined);
       assert.equal(mine.rules, undefined);
     }
   });
@@ -161,6 +200,6 @@ test('好几处都说不清：只列几种，请作者一处一处写清楚', ()
   const { problem } = one('If customer A does not place an order and A does not refer a customer and Marina does not send an order to an address, then A is a member.');
   assert.equal(problem.code, 'many-senses');
   assert.equal(problem.readings!.length, 4);
-  assert.match(problem.text, /12 readings or more/);
+  assert.match(problem.text, /16 readings or more/);
   assert.match(problem.text, /one part at a time/);
 });

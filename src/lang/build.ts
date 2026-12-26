@@ -17,6 +17,22 @@ export function fill(body: Cond, subj: NP): Cond {
   }
 }
 
+/** 名词短语最里面的那个：“每个订单的总额”里的“每个订单”。 */
+export const root = (x: NP): NP => (x.t === 'attr' || x.t === 'part' ? root(x.of) : x);
+/** 换掉最里面的那个，外面的“……的总额”保留。 */
+export const reroot = (x: NP, y: NP): NP => (x.t === 'attr' || x.t === 'part' ? { ...x, of: reroot(x.of, y) } : y);
+/** “任何订单”换成“每个订单”；别的不动。 */
+export const every = (x: NP): NP => {
+  const r = root(x);
+  return r.t === 'any' ? reroot(x, { ...r, t: 'each' }) : x;
+};
+
+/** 在否定的管辖之下，“至少 1 个订单”就是“任何订单”。 */
+export const anyOf = (x: NP): NP => {
+  const r = root(x);
+  return r.t === 'count' && r.op === '>=' && r.n === '1' ? reroot(x, { t: 'any', noun: r.noun, ...(r.rel && { rel: r.rel }) }) : x;
+};
+
 /** 否定一个简单谓语；并列的谓语不能直接加“不”。 */
 export function negate(c: Cond): Cond | null {
   switch (c.t) {
@@ -26,9 +42,28 @@ export function negate(c: Cond): Cond | null {
       const { neg, ...rest } = c;
       return neg ? rest : { ...c, neg: true };
     }
-    case 'cmp': return { ...c, op: NEGATED[c.op] };
+    // “不比任何订单多”就是“至多和每个订单一样多”
+    case 'cmp': return { ...c, op: NEGATED[c.op], b: every(c.b) };
     default: return null;
   }
+}
+
+export const isNeg = (c: Cond): boolean => ('neg' in c && !!c.neg) || (c.t === 'cmp' && c.op === '!=');
+/** “没有提交 O1 或推荐小安”：后面几项没有自己的“没有”，前面那个管不管得到，记下来。 */
+export function spread(c: Cond): Cond {
+  if (c.t !== 'and' && c.t !== 'or') return c;
+  const first = c.xs.findIndex(isNeg);
+  return first >= 0 && c.xs.slice(first).some((x) => !isNeg(x) && negate(x)) ? { ...c, spread: true } : c;
+}
+/** 否定管着后面几项：不（A 或 B）＝ 不 A 且 不 B。 */
+export function overAll(c: Cond & { t: 'and' | 'or' }): Cond {
+  const { spread: _, ...rest } = c;
+  const from = c.xs.findIndex(isNeg);
+  let to = from + 1;
+  while (to < c.xs.length && !isNeg(c.xs[to])) to++;
+  const inner: Cond = { t: c.t === 'and' ? 'or' : 'and', xs: [c.xs[from], ...c.xs.slice(from + 1, to).map((x) => negate(x)!)] };
+  const xs = [...c.xs.slice(0, from), inner, ...c.xs.slice(to)];
+  return xs.length > 1 ? ({ ...rest, xs } as Cond) : inner;
 }
 
 /** 句式里各位置说出来的先后；和编号一致就不写。 */

@@ -4,9 +4,13 @@
  * 有些句子只有一棵语法树，读的人却会分成两派：“Every order is not refundable” 是一个都不能退，还是不都能退？
  * 别的受控语言在这里立一条规矩，替作者选一种；不知道这条规矩的人就被误导了。
  * 这里把每一种读法都展开成单独的 AST，交给后面去数：读得通的不止一种，就退回给作者选。
+ *
+ * 展开出来的每一种都必须搭得起来。搭不起来的会在后面被当成“读不通”丢掉，剩下的那种就成了偷偷选的。
+ * 所以“有这么一个”一律起个字母，用“有……使得……”来说：它放在哪里都放得下。
  */
-import { mapNP, NEGATED, negate } from './build.ts';
-import type { Ast, Cond, Mode, Noun, NP, RuleAst } from './types.ts';
+import { mapNP, negate, overAll, reroot, root } from './build.ts';
+import { Fault } from './fault.ts';
+import type { AskAst, Ast, Cond, Mode, Noun, NP, RuleAst } from './types.ts';
 
 export interface Reading {
   ast: Ast;
@@ -14,45 +18,47 @@ export interface Reading {
   code?: string;
 }
 
-/** 一处改写的结果。hoist：要提到句首（For every …）的东西。 */
+/** 一处改写的结果。 */
 interface V<T> {
   v: T;
   code?: string;
-  hoist?: NP[];
+  /** 要在外面先引入的东西：“某顾客提交的订单的数量”里的“某顾客”，说的是每一位顾客。 */
+  ahead?: Cond[];
+  /** 它的定语。放在后面说，因为里面可能指回这半句话里才引出来的东西：“某顾客没有退回该顾客提交的某订单”。 */
+  after?: Cond[];
 }
 /**
- * new（a / 某）站在哪里：
- *   intro  条件里，可以引入一样东西，整句话都能指回它；
+ * 这半句话站在哪里：
+ *   intro  条件里：“某订单”可以引入一样东西，整句话都能指回它；
+ *   rel    条件里的定语，也能引入；
  *   concl  结论里；
- *   fixed  在否定、量词、计数的管辖之下，引入谁说不清。
+ *   fixed  在否定、量词、计数的管辖之下：“某订单”只能是“有这么一个”。
  */
-type Pos = 'intro' | 'concl' | 'fixed';
+type Pos = 'intro' | 'rel' | 'concl' | 'fixed';
 
 type Many = Extract<Cond, { t: 'and' }> | Extract<Cond, { t: 'or' }>;
+type Concl = { mode: Mode; c: Cond };
+type Item = ({ k: 'if' | 'unless'; c: Cond }) | ({ k: 'then' } & Concl);
+/** 能带定语的名词短语。 */
+type Full = { noun: Noun; rel?: Cond; letter?: string };
 
+/** 读法太多时不必都展开：已经足够说明这句话说不清了。 */
 const MAX = 24;
 
 function product<T>(xs: V<T>[][]): V<T[]>[] {
   let out: V<T[]>[] = [{ v: [] }];
   for (const x of xs) {
-    out = out.flatMap((a) => x.map((b) => join(a, b, [...a.v, b.v])));
+    out = out.flatMap((a) => x.map((b) => ({ v: [...a.v, b.v], code: a.code ?? b.code, ahead: [...(a.ahead ?? []), ...(b.ahead ?? [])], after: [...(a.after ?? []), ...(b.after ?? [])] })));
     if (out.length > MAX) out.length = MAX;
   }
   return out;
 }
-function join<T>(a: V<unknown>, b: V<unknown>, v: T): V<T> {
-  const hoist = [...(a.hoist ?? []), ...(b.hoist ?? [])];
-  return { v, code: a.code ?? b.code, ...(hoist.length && { hoist }) };
-}
 const each = <T, R>(xs: V<T>[], f: (x: T) => R): V<R>[] => xs.map((x) => ({ ...x, v: f(x.v) }));
 
-export const root = (x: NP): NP => (x.t === 'attr' || x.t === 'part' ? root(x.of) : x);
-/** 换掉最里面的那个名词短语，外面的“……的总额”保留。 */
-const reroot = (x: NP, y: NP): NP => (x.t === 'attr' || x.t === 'part' ? { ...x, of: reroot(x.of, y) } : y);
-
-const quantified = (x: NP) => {
-  const r = root(x);
-  return r.t === 'each' || r.t === 'none' || r.t === 'notall' || r.t === 'count' ? r.t : undefined;
+/** 有管辖范围的词组是哪一种。 */
+const kindOf = (x: NP) => {
+  const { t } = root(x);
+  return t === 'each' || t === 'none' || t === 'notall' || t === 'count' || t === 'any' ? t : undefined;
 };
 
 /** 一个条件里直接出现的名词短语，按说出来的先后。 */
@@ -81,29 +87,71 @@ function refill(c: Cond, xs: NP[]): Cond {
   }
 }
 
-const plain = (n: { noun: Noun; rel?: Cond }) => ({ noun: n.noun, ...(n.rel && { rel: n.rel }) });
-const both = (a: Cond | undefined, b: Cond): Cond => (a ? { t: 'and', xs: [...(a.t === 'and' ? a.xs : [a]), b] } : b);
-/** 有一个 N，使得 c（c 里第 i 个位置就是它）。 */
-const thereIs = (n: { noun: Noun; rel?: Cond }, c: Cond, i: number, count?: { op: '>='; n: string }): Cond => {
-  const hole = refill(c, fields(c).map((x, k) => (k === i ? reroot(x, { t: 'gap' }) : x)));
-  const rel = both(n.rel, hole);
-  return { t: 'there', np: count ? { t: 'count', ...count, noun: n.noun, rel } : { t: 'new', noun: n.noun, rel } };
-};
+const plain = (n: Full) => ({ noun: n.noun, ...(n.rel && { rel: n.rel }) });
+const none = (n: Full): NP => ({ t: 'none', ...plain(n) });
+/** 至少一个。 */
+const one = (n: Full): NP => ({ t: 'count', op: '>=', n: '1', ...plain(n) });
+const denies = (c: Cond): boolean => 'neg' in c && !!c.neg;
 const tight = (c: Cond): Cond => {
   const { loose: _, ...rest } = c;
   return rest as Cond;
 };
+const all = (...xs: (Cond | undefined)[]): Cond => {
+  const ys = xs.flatMap((x) => (x ? (x.t === 'and' && !x.spread ? x.xs : [x]) : []));
+  return ys.length > 1 ? { t: 'and', xs: ys } : ys[0];
+};
+/** 定语里的空位换成这个称呼：“小安提交的 __” → “小安提交甲”。里面更小的定语有自己的空位，不动。 */
+function about(rel: Cond | undefined, who: NP): Cond | undefined {
+  const np = (x: NP): NP => {
+    if (x.t === 'gap') return who;
+    if (x.t === 'attr' || x.t === 'part') return { ...x, of: np(x.of) };
+    if (x.t === 'calc') return { ...x, xs: x.xs.map(np) };
+    return x.t === 'agg' && x.such ? { ...x, such: go(x.such) } : x;
+  };
+  const go = (c: Cond): Cond => {
+    switch (c.t) {
+      case 'and':
+      case 'or':
+      case 'nor':
+      case 'mixed': return { ...c, xs: c.xs.map(go) };
+      case 'apply': return { ...c, subj: np(c.subj) };
+      case 'such': return { ...c, ...(c.when && { when: go(c.when) }), body: go(c.body) };
+      default: return refill(c, fields(c).map(np));
+    }
+  };
+  return rel && go(rel);
+}
 
-export class Expand {
-  private letters = [...'ABCDEFGH'];
-  constructor(used: string) { this.letters = this.letters.filter((l) => !used.includes(`"letter":"${l}"`)); }
+class Expand {
+  private readonly asking: boolean;
+  private n = 0;
+  constructor(ast: Ast) { this.asking = ast.t === 'ask'; }
+  /** 临时的字母，和作者写的不会撞上；呈现时不用它。 */
+  private letter(): string { return `~${++this.n}`; }
 
-  /** 提到句首：For every order A, … the order … */
-  private wide(x: Extract<NP, { t: 'new' }>, taken: (n: Noun) => boolean): { ref: NP; hoist: NP } {
-    if (x.letter) return { ref: { t: 'ref', letter: x.letter }, hoist: x };
-    if (!taken(x.noun)) return { ref: { t: 'ref', noun: x.noun }, hoist: { t: 'each', ...plain(x) } };
-    const letter = this.letters.shift() ?? 'Z';
-    return { ref: { t: 'ref', letter }, hoist: { t: 'new', letter, ...plain(x) } };
+  /** 有这么一个（或这么几个）N，使得 c；c 里第 k 个位置就是它。 */
+  private such(n: Full, c: Cond, k: number, how: { all: true } | { op: '>=' | '<=' | '=' | '<' | '>' | '!='; n: string } = { op: '>=', n: '1' }): Cond {
+    const letter = this.letter();
+    const who: NP = { t: 'ref', letter };
+    const body = refill(c, fields(c).map((x, i) => (i === k ? reroot(x, who) : x)));
+    const rel = about(n.rel, who);
+    if ('all' in how) return { t: 'such', all: true, noun: n.noun, letter, ...(rel && { when: rel }), body, made: true };
+    return { t: 'such', ...how, noun: n.noun, letter, body: all(rel, body), made: true };
+  }
+
+  /** 先引入它，再说 c：有某订单，该顾客没有提交该订单。 */
+  private first(n: Full, c: Cond, k: number, pos: Pos, code: string): V<Cond>[] {
+    const letter = n.letter ?? this.letter();
+    const who: NP = { t: 'ref', letter };
+    const rel = about(n.rel, who);
+    // 定语里指着别的东西，就等这半句话把它引出来再说
+    const later = rel && JSON.stringify(rel).replaceAll(`{"t":"ref","letter":"${letter}"}`, '').includes('"t":"ref"');
+    const rest = refill(c, fields(c).map((x, i) => (i === k ? reroot(x, who) : x)));
+    return this.expand(rest, pos).map((y) => ({
+      v: y.v, code,
+      ahead: [{ t: 'there', np: { t: 'new', noun: n.noun, letter }, made: true }, ...(rel && !later ? [rel] : []), ...(y.ahead ?? [])],
+      after: [...(rel && later ? [rel] : []), ...(y.after ?? [])],
+    }));
   }
 
   /** 名词短语自己的定语从句里也可能有歧义。 */
@@ -112,114 +160,155 @@ export class Expand {
     if (x.t === 'calc') return each(product(x.xs.map((y) => this.np(y, pos))), (xs) => ({ ...x, xs }));
     if (x.t === 'agg' && x.such) return each(this.cond(x.such, 'fixed'), (such) => ({ ...x, such }));
     if (!('rel' in x) || !x.rel) return [{ v: x }];
-    const inner: Pos =
-      x.t === 'new' ? (pos === 'concl' ? 'intro' : pos) : (x.t === 'each' || x.t === 'none') && pos === 'concl' ? 'intro' : x.t === 'which' || x.t === 'howmany' ? 'intro' : 'fixed';
-    return each(this.cond(x.rel, inner), (rel) => ({ ...x, rel }));
+    const free = x.t === 'new' ? pos !== 'fixed' : x.t === 'which' || x.t === 'howmany' || ((x.t === 'each' || x.t === 'none') && pos === 'concl');
+    return each(this.cond(x.rel, free ? 'rel' : 'fixed'), (rel) => ({ ...x, rel }));
   }
 
   cond(c: Cond, pos: Pos): V<Cond>[] {
+    const out = this.expand(c, pos);
+    // 这里能引入东西，里面托出来的就在这里引入
+    return pos === 'intro' || pos === 'rel' ? out.map((x) => (x.ahead?.length ? { v: all(...x.ahead, x.v, ...(x.after ?? [])), code: x.code } : x)) : out;
+  }
+
+  private expand(c: Cond, pos: Pos): V<Cond>[] {
+    const again = (code: string, ...cs: Cond[]) => cs.flatMap((x) => this.cond(x, pos).map((y) => ({ ...y, code })));
     switch (c.t) {
       case 'and':
       case 'or': {
+        if (c.spread) {
+          const { spread: _, ...apart } = c;
+          return again('spread', apart as Cond, overAll(c));
+        }
         const flat = this.crossed(c);
-        if (flat) return flat.flatMap((v) => each(this.cond(v.v, pos), (x) => x).map((y) => join(v, y, y.v)));
+        if (flat) return again('and-or', ...flat);
         return each(product(c.xs.map((x) => this.cond(x, pos))), (xs) => ({ ...c, xs }));
       }
-      case 'such': return each(product([c.when ? this.cond(c.when, 'fixed') : [{ v: null }], this.cond(c.body, 'fixed')] as V<Cond | null>[][]), ([when, body]) => ({ ...c, ...(when && { when }), body: body! }));
+      case 'such': return each(product<Cond | null>([c.when ? this.cond(c.when, 'fixed') : [{ v: null }], this.cond(c.body, 'fixed')]), ([when, body]) => ({ ...c, ...(when && { when }), body: body! }));
       case 'nor': return each(product(c.xs.map((x) => this.cond(x, pos))), (xs) => ({ ...c, xs }));
-      case 'mixed': return groupings(c.xs, c.ops).flatMap((g) => this.cond(g, pos).map((y) => ({ ...y, code: 'and-or' })));
-      case 'apply': {
-        const subj = pos === 'concl' && root(c.subj).t === 'new'
-          ? [{ v: reroot(c.subj, { t: 'each', ...plain(root(c.subj) as Extract<NP, { t: 'new' }>) }), code: 'bare-a' }]
-          : this.np(c.subj, pos);
-        return product<NP | Cond>([subj, this.cond(c.body, pos === 'concl' ? 'fixed' : pos)]).map((x) => ({ ...x, v: { ...c, subj: x.v[0] as NP, body: x.v[1] as Cond } }));
-      }
+      case 'mixed': return again('and-or', ...groupings(c.xs, c.ops));
+      case 'apply': return this.apply(c, pos);
       default: return this.clause(c, pos);
     }
   }
 
+  /** 一个主语，几个谓语。 */
+  private apply(c: Extract<Cond, { t: 'apply' }>, pos: Pos): V<Cond>[] {
+    const r = root(c.subj);
+    const put = (y: NP): Cond => ({ ...c, subj: reroot(c.subj, y) });
+    if (r.t === 'any') return this.apply(put(this.asking || pos === 'fixed' ? one(r) : pos === 'concl' ? { ...r, t: 'each' } : { ...r, t: 'new' }) as typeof c, pos);
+    const subj: V<NP>[] = pos === 'concl' && r.t === 'new' ? [{ v: reroot(c.subj, { t: 'each', ...plain(r) }), code: 'bare-a' }] : this.np(c.subj, pos);
+    return each(product<NP | Cond>([subj, this.cond(c.body, pos === 'concl' ? 'fixed' : pos)]), ([s, body]) => ({ ...c, subj: s as NP, body: body as Cond }));
+  }
+
   private clause(c: Cond, pos: Pos): V<Cond>[] {
     const xs = fields(c);
-    const q = xs.map(quantified);
+    const q = xs.map(kindOf);
+    const neg = denies(c);
     const again = (code: string, ...cs: Cond[]) => cs.flatMap((x) => this.cond(x, pos).map((y) => ({ ...y, code })));
+    const put = (k: number, y: NP) => refill(c, xs.map((x, m) => (m === k ? reroot(x, y) : x)));
+    /** 第 k 个位置“一个都没有”：否定由它来说，动词就不再否定。 */
+    const zero = (k: number) => tight(neg ? negate(put(k, none(root(xs[k]) as Full)))! : put(k, none(root(xs[k]) as Full)));
+    if (c.t === 'there') return each(this.np(c.np, pos), (np) => ({ ...c, np }));
 
     // Every … not …：一个都不，还是不都？
     if (c.loose && q[0] === 'each') {
-      const e = root(xs[0]) as Extract<NP, { t: 'each' }>;
-      const yes = tight(c.t === 'cmp' ? { ...c, op: NEGATED[c.op] } : negate(c)!);
-      const put = (t: 'none' | 'notall') => refill(yes, [reroot(xs[0], { t, ...plain(e) }), ...xs.slice(1)]);
-      return again('every-not', put('none'), put('notall'));
+      const yes = tight(negate(c)!);
+      const as = (t: 'none' | 'notall') => refill(yes, [reroot(xs[0], { t, ...plain(root(xs[0]) as Full) }), ...xs.slice(1)]);
+      return again('every-not', as('none'), as('notall'));
     }
 
+    const a = q.indexOf('any');
+    if (a >= 0) return this.any(c, pos, a, { again, put, zero, q });
+
     // 双重否定：Ann does not place no order，有人当肯定，有人当加强的否定
-    const neg = 'neg' in c && !!c.neg;
     const first = q.indexOf('none');
-    const no = neg ? q.findIndex((x, k) => x === 'none' && k > 0) : q.findIndex((x, k) => x === 'none' && k > first);
-    if (c.t !== 'there' && no > 0) {
-      const obj = root(xs[no]) as Extract<NP, { t: 'none' }>;
-      const some: NP = { t: 'count', op: '>=', n: '1', ...plain(obj) };
-      const put = (o: NP, s?: 'each' | 'none') => tight(refill(neg ? negate(c)! : c, xs.map((x, m) => (m === no ? reroot(x, o) : m === first && s ? reroot(x, { t: s, ...plain(root(x) as typeof obj) }) : x))));
-      return again('double-not', ...(neg ? [put(some), put(obj)] : [put(some, 'each'), put(some, 'none')]));
+    const no = q.findIndex((x, k) => x === 'none' && k > (neg ? 0 : first));
+    if (no > 0) {
+      const n = root(xs[no]) as Full;
+      const same = (y: NP, s?: 'each' | 'none') => tight(refill(neg ? negate(c)! : c, xs.map((x, m) => (m === no ? reroot(x, y) : m === first && s ? reroot(x, { t: s, ...plain(root(x) as Full) }) : x))));
+      return again('double-not', ...(neg ? [same(one(n)), same(none(n))] : [same(one(n), 'each'), same(one(n), 'none')]));
     }
 
     // Ann does not place every order：漏了几个，还是一个都没有？
-    const every = q.findIndex((x, k) => x === 'each' && k > 0);
-    if (c.t === 'pred' && c.neg && every > 0) {
-      const e = root(xs[every]) as Extract<NP, { t: 'each' }>;
-      const some = thereIs(e, tight(c), every, { op: '>=', n: '1' });
-      return again('not-every', some, tight(refill(negate(c)!, xs.map((x, m) => (m === every ? reroot(x, { t: 'none', ...plain(e) }) : x)))));
-    }
+    const e = q.findIndex((x, k) => x === 'each' && k > 0);
+    if (c.t === 'pred' && neg && e > 0) return again('not-every', this.such(root(xs[e]) as Full, tight(c), e), zero(e));
+    // 每个员工都不得批准每个订单：说的是“不全批准”，还是“一个都不批准”？
+    if (c.loose && q[0] === 'none' && e > 0) return again('not-every', tight(c), tight(put(e, one(root(xs[e]) as Full))));
 
     // At least 2 judges score every entry：先数人，还是先看每一篇？
     const i = q.findIndex((x) => x === 'count');
     const j = q.findIndex((x, k) => k > i && (x === 'each' || x === 'count'));
-    if (c.t !== 'there' && i >= 0 && j > i && !q.slice(0, i).some(Boolean)) {
-      const a = root(xs[i]) as Extract<NP, { t: 'count' }>;
-      const b = root(xs[j]) as Extract<NP, { t: 'each' }> | Extract<NP, { t: 'count' }>;
-      const swap = (k: number, y: NP) => refill(c, xs.map((x, m) => (m === k ? reroot(x, y) : x)));
-      const linear: Cond = { t: 'there', np: { ...a, rel: both(a.rel, swap(i, { t: 'gap' })) } };
-      const other: Cond = b.t === 'count' ? { t: 'there', np: { ...b, rel: both(b.rel, swap(j, { t: 'gap' })) } } : { t: 'there', np: { t: 'none', ...plain(b), rel: both(b.rel, flipCount(swap(j, { t: 'gap' }), i, a)) } };
-      return again('scope', linear, other);
+    if (i >= 0 && j > i && !q.slice(0, i).some(Boolean)) {
+      const x = root(xs[i]) as Extract<NP, { t: 'count' }>;
+      const y = root(xs[j]) as Extract<NP, { t: 'each' }> | Extract<NP, { t: 'count' }>;
+      return again('scope', this.such(x, c, i, { op: x.op, n: x.n }), this.such(y, c, j, y.t === 'count' ? { op: y.op, n: y.n } : { all: true }));
     }
 
-    // a / 某 出现在不能引入东西的地方
+    // a / 某
     for (let k = 0; k < xs.length; k++) {
       const r = root(xs[k]);
-      if (r.t !== 'new' || c.t === 'there') continue;
-      const under = pos === 'fixed' || ('neg' in c && c.neg && k > 0) || q.slice(0, k).some(Boolean);
-      if (pos === 'concl' && k === 0) return again('bare-a', refill(c, [reroot(xs[0], { t: 'each', ...plain(r) }), ...xs.slice(1)]), thereIs(r, c, 0));
+      if (r.t !== 'new') continue;
+      if (pos === 'concl' && k === 0) return again('bare-a', put(0, { t: 'each', ...plain(r) }), this.such(r, c, 0));
+      const under = pos === 'fixed' || q.slice(0, k).some(Boolean) || (neg && (k > 0 || pos === 'rel'));
       if (pos !== 'concl' && !under) continue;
-      const put = (y: NP, neg?: boolean) => {
-        const d = refill(c, xs.map((x, m) => (m === k ? reroot(x, y) : x)));
-        return neg ? tight(negate(d)!) : d;
-      };
-      // 否定句里的 “a”：一个都没有
-      const narrow = 'neg' in c && c.neg && k > 0 ? put({ t: 'none', ...plain(r) }, true) : put({ t: 'count', op: '>=', n: '1', ...plain(r) });
+      const narrow = neg ? zero(k) : put(k, one(r));
+      if (!under) return this.cond(narrow, pos);
       const code = q.slice(0, k).includes('each') ? 'scope-each' : 'scope-a';
-      if (pos === 'concl') return under ? again(code, narrow, thereIs(r, c, k)) : this.cond(narrow, pos);
-      const w = this.wide(r, (n) => xs.some((x, m) => m !== k && 'noun' in root(x) && JSON.stringify((root(x) as { noun: Noun }).noun) === JSON.stringify(n)));
-      return [
-        ...again(code, narrow),
-        ...this.cond(put(w.ref), pos).map((y) => ({ ...y, code, hoist: [w.hoist, ...(y.hoist ?? [])] })),
-      ];
+      if (pos === 'concl') return again(code, narrow, this.such(r, c, k));
+      return [...again(code, narrow), ...(pos === 'fixed' && neg ? again(code, this.such(r, c, k)) : []), ...this.first(r, c, k, pos, code)];
     }
     return each(product(xs.map((x) => this.np(x, pos))), (ys) => refill(c, ys));
   }
 
+  /**
+   * any / 任何。在否定里是“一个都没有”，在条件和问题里是“有这么一个”，在一句话的开头是“每一个”；
+   * 别处（宾语、比较）有人当“每一个”，有人当“随便哪一个”，就列出两种。
+   */
+  private any(c: Cond, pos: Pos, a: number, { again, put, zero, q }: { again: (code: string, ...cs: Cond[]) => V<Cond>[]; put: (k: number, y: NP) => Cond; zero: (k: number) => Cond; q: (string | undefined)[] }): V<Cond>[] {
+    const r = root(fields(c)[a]) as Full;
+    const before = q.slice(0, a);
+    const some = (): Cond => put(a, this.asking || pos === 'fixed' || pos === 'concl' ? one(r) : { t: 'new', ...plain(r) });
+    // No customer places any order
+    if (before.includes('none') || before.includes('notall')) return this.cond(put(a, one(r)), pos);
+    if (a === 0) return this.cond(pos !== 'concl' ? some() : denies(c) ? zero(0) : put(0, { t: 'each', ...plain(r) }), pos);
+    // Ann does not place any order；前面还有别的量词时，否定管着整个谓语
+    if (denies(c)) return this.cond(before.slice(1).some(Boolean) ? put(a, one(r)) : zero(a), pos);
+    if (c.t === 'cmp' || pos === 'concl') return again('any', put(a, { t: 'each', ...plain(r) }), put(a, one(r)));
+    return this.cond(some(), pos);
+  }
+
+  /** 吩咐。不要退任何一个是清楚的；退“一个”是哪一个，说不清（留给后面报错）。 */
+  commands(c: Cond): V<Concl>[] {
+    const as = (xs: V<Cond>[], mode: Mode = 'do') => each(xs, (x): Concl => ({ mode, c: x }));
+    if (c.t !== 'pred') return as(this.cond(c, 'concl'));
+    const xs = fields(c);
+    const at = (t: NP['t']) => xs.findIndex((x) => root(x).t === t);
+    if (!c.neg) return at('new') < 0 ? as(this.cond(c, 'concl')) : [{ v: { mode: 'do', c } }];
+    // 不要为每个订单退款：一个都不退，还是不必全退？
+    if (at('each') > 0) throw new Fault('not-every-do');
+    const k = at('new');
+    const n = k > 0 ? (root(xs[k]) as Full) : undefined;
+    // 起了字母的，后面可能还要用字母叫它
+    if (n?.letter) return as(this.cond({ t: 'such', all: true, noun: n.noun, letter: n.letter, ...(n.rel && { when: about(n.rel, { t: 'ref', letter: n.letter }) }), body: refill(c, xs.map((x, m) => (m === k ? reroot(x, { t: 'ref', letter: n.letter }) : x))) }, 'concl'));
+    // “不要把一个订单的收据发给某顾客”：第一个是“一个都不”，后面的在它的管辖之下
+    return as(this.cond(refill(c, xs.map((x) => { const y = root(x); return y.t === 'new' ? reroot(x, { t: 'any', ...plain(y) }) : x; })), 'concl'));
+  }
+
   /** “A 或 B 且 C”跨了主语：某顾客是会员或提交某订单，且该订单延误。 */
-  private crossed(c: Many): V<Cond>[] | null {
-    const k = c.xs.findIndex((x) => x.t === 'apply' && (x.body.t === 'and' || x.body.t === 'or') && x.body.t !== c.t);
+  private crossed(c: Many): Cond[] | null {
+    const k = c.xs.findIndex((x) => x.t === 'apply' && (x.body.t === 'and' || x.body.t === 'or') && !x.body.spread && x.body.t !== c.t);
     if (k < 0) return null;
     const a = c.xs[k] as Extract<Cond, { t: 'apply' }>;
     const body = a.body as Many;
     const r = root(a.subj);
-    const w = r.t === 'new' ? this.wide(r, () => false) : undefined;
-    if (!w && (quantified(a.subj) || r.t === 'gap')) return null;
-    const subj = w ? reroot(a.subj, w.ref) : a.subj;
-    const parts = body.xs.map((b): Cond => ({ t: 'apply', subj, body: b }));
+    if (kindOf(a.subj) || r.t === 'gap') return null;
+    const letter = r.t === 'new' ? r.letter ?? this.letter() : undefined;
+    const who: NP = letter ? { t: 'ref', letter } : r;
+    const parts = body.xs.map((b): Cond => ({ t: 'apply', subj: reroot(a.subj, who), body: b }));
     const xs = [...c.xs.slice(0, k), ...parts, ...c.xs.slice(k + 1)].map(simple);
     const ops = [...c.xs.slice(0, k).map(() => c.t), ...body.xs.slice(1).map(() => body.t), ...c.xs.slice(k + 1).map(() => c.t)] as ('and' | 'or')[];
-    return groupings(xs, ops).map((v) => ({ v, code: 'and-or', ...(w && { hoist: [w.hoist] }) }));
+    const there = r.t === 'new' ? all({ t: 'there', np: { t: 'new', noun: r.noun, letter }, made: true }, about(r.rel, who)) : undefined;
+    return groupings(xs, ops).map((v) => (there ? { t: 'and', xs: [there, v] } : v));
   }
 }
 
@@ -243,28 +332,63 @@ function groupings(xs: Cond[], ops: ('and' | 'or')[]): Cond[] {
   return [by('or'), by('and')];
 }
 
-/** “每一篇都有至少 2 个评委打分”＝“没有哪一篇只有少于 2 个评委打分”。 */
-function flipCount(c: Cond, i: number, a: Extract<NP, { t: 'count' }>): Cond {
-  return refill(c, fields(c).map((x, k) => (k === i ? reroot(x, { ...a, op: NEGATED[a.op] }) : x)));
+/** “订单甲……订单甲……”：再说一遍，指的还是甲，不是另外一个。 */
+function recall<T extends RuleAst | AskAst>(ast: T): T {
+  const said = new Map<string, string>();
+  const np = (x: NP): NP => {
+    if (x.t === 'attr' || x.t === 'part') return { ...x, of: np(x.of) };
+    if (x.t === 'calc') return { ...x, xs: x.xs.map(np) };
+    if (x.t === 'new' && x.letter) {
+      if (!x.rel && said.get(x.letter) === JSON.stringify(x.noun)) return { t: 'ref', letter: x.letter };
+      if (!said.has(x.letter)) said.set(x.letter, JSON.stringify(x.noun));
+    }
+    if (x.t === 'agg' && x.such) {
+      said.set(x.letter!, JSON.stringify(x.noun));
+      return { ...x, such: cond(x.such) };
+    }
+    return 'rel' in x && x.rel ? { ...x, rel: cond(x.rel) } : x;
+  };
+  const cond = (c: Cond): Cond => {
+    switch (c.t) {
+      case 'and':
+      case 'or':
+      case 'nor':
+      case 'mixed': return { ...c, xs: c.xs.map(cond) };
+      case 'apply': return { ...c, subj: np(c.subj), body: cond(c.body) };
+      case 'such':
+        said.set(c.letter, JSON.stringify(c.noun));
+        return { ...c, ...(c.when && { when: cond(c.when) }), body: cond(c.body) };
+      default: return refill(c, fields(c).map(np));
+    }
+  };
+  if (ast.t === 'ask') return { ...ast, ...(ast.c && { c: cond(ast.c) }), ...(ast.np && { np: np(ast.np) }) };
+  return {
+    ...ast,
+    ...(ast.all && { all: ast.all.map(np) }),
+    ...(ast.after && { after: ast.after.map(cond) }),
+    ...(ast.if && { if: cond(ast.if) }),
+    then: ast.then.map((x) => ({ ...x, c: cond(x.c) })),
+    ...(ast.unless && { unless: cond(ast.unless) }),
+  };
 }
 
 /** 一句话的所有读法。只有一种时就是它自己。 */
-export function readings(ast: Ast): Reading[] {
-  if (ast.t === 'ask' && ast.c) return new Expand(JSON.stringify(ast)).cond(ast.c, 'intro').filter((v) => !v.hoist).map((v) => ({ ast: { ...ast, c: v.v }, code: v.code }));
-  if (ast.t !== 'rule') return [{ ast }];
-  const e = new Expand(JSON.stringify(ast));
-  type Item = { k: 'if' | 'unless'; c: Cond } | { k: 'then'; mode: Mode; c: Cond };
-  const items: Item[] = [
-    ...(ast.if ? [{ k: 'if' as const, c: ast.if }] : []),
-    ...ast.then.map((x) => ({ k: 'then' as const, ...x })),
-    ...(ast.unless ? [{ k: 'unless' as const, c: ast.unless }] : []),
+export function readings(raw: Ast): Reading[] {
+  if (raw.t !== 'rule' && raw.t !== 'ask') return [{ ast: raw }];
+  const ast = recall(raw);
+  const e = new Expand(ast);
+  if (ast.t === 'ask') return ast.c ? e.cond(ast.c, 'intro').map((x) => ({ ast: { ...ast, c: x.v }, code: x.code })) : [{ ast }];
+  const items: V<Item>[][] = [
+    ...(ast.if ? [each(e.cond(ast.if, 'intro'), (c): Item => ({ k: 'if', c }))] : []),
+    ...ast.then.map((x) => each(x.mode === 'do' ? e.commands(x.c) : each(e.cond(x.c, 'concl'), (c): Concl => ({ mode: x.mode, c })), (y): Item => ({ k: 'then', ...y }))),
+    ...(ast.unless ? [each(e.cond(ast.unless, 'intro'), (c): Item => ({ k: 'unless', c }))] : []),
   ];
-  const all = product(items.map((x): V<Item>[] => each(x.k === 'then' ? commands(e, x.mode, x.c) : e.cond(x.c, 'intro'), (c) => ({ ...x, c }))));
-  return all.map(({ v, code, hoist }) => {
+  return product(items).map(({ v, code, ahead, after }) => {
     const { if: _, unless: __, ...rest } = ast;
     const out: RuleAst = { ...rest, then: v.filter((x) => x.k === 'then').map(({ mode, c }) => ({ mode, c })) };
-    if (hoist) out.all = [...(ast.all ?? []), ...hoist];
     for (const x of v) if (x.k !== 'then') out[x.k] = x.c;
+    // 结论里托出来的，放到条件的最后引入
+    if (ahead?.length) out.if = all(out.if, ...ahead, ...(after ?? []));
     return { ast: out, code };
   });
 }
@@ -286,25 +410,13 @@ export function shared(ast: RuleAst, noun: Noun | undefined, letter: string | un
     const out = mapNP(c, (x) => {
       if (found || !same(x)) return undefined;
       found = x as Extract<NP, { t: 'new' }>;
-      if (found.rel) extra.push(mapNP(found.rel, (y) => (y.t === 'gap' ? ref() : undefined)));
+      if (found.rel) extra.push(about(found.rel, ref())!);
       return ref();
     });
     return extra.length ? { t: 'and', xs: [...extra, out] } : out;
   };
   const cond = go(ast.if, false);
   if (!found) return null;
-  const each: NP = letter ? { t: 'new', noun: found.noun, letter } : { t: 'each', noun: found.noun };
-  return { ...ast, all: [...(ast.all ?? []), each], if: cond };
-}
-
-/** 吩咐做事时的 “an order that is damaged”：不要退任何一个是清楚的；退“一个”是哪一个，说不清。 */
-function commands(e: Expand, mode: Mode, c: Cond): V<Cond>[] {
-  if (mode !== 'do' || c.t !== 'pred') return e.cond(c, 'concl');
-  const k = c.args.findIndex((x) => root(x).t === 'new');
-  if (k < 0) return e.cond(c, 'concl');
-  const r = root(c.args[k]) as Extract<NP, { t: 'new' }>;
-  if (!c.neg) return [{ v: c }];
-  const ref: NP = r.letter ? { t: 'ref', letter: r.letter } : { t: 'ref', noun: r.noun };
-  const hoist: NP = r.letter ? r : { t: 'each', ...plain(r) };
-  return e.cond({ ...c, args: c.args.map((x, i) => (i === k ? reroot(x, ref) : x)) }, 'concl').map((y) => ({ ...y, hoist: [hoist, ...(y.hoist ?? [])] }));
+  const it: NP = letter ? { t: 'new', noun: found.noun, letter } : { t: 'each', noun: found.noun };
+  return { ...ast, all: [...(ast.all ?? []), it], if: cond };
 }

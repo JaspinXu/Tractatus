@@ -36,7 +36,7 @@ function heads(f: Form, yes: boolean): Part[] {
       const some = f.op === '>=' && f.n === '1';
       // “没有商店”：有哪些东西，由起了哪些名字决定，不由一句话决定
       if (f.f.t === 'true' && f.when.t === 'true') throw new Fault('names-settle', { noun: { kind: f.kind } });
-      if (yes ? !none : !some) throw new Fault('needs-name', { noun: { kind: f.kind } });
+      if (yes ? !none : !some) throw new Fault(yes ? (some ? 'needs-name' : 'bound-count') : none ? 'needs-name' : 'bound-count', { noun: { kind: f.kind } });
       return bind({ v: f.v, kind: f.kind }, f.when, heads(f.f, false));
     }
     case 'cmp': {

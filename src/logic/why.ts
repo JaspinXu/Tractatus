@@ -3,6 +3,7 @@ import { bones } from '../lang/bones.ts';
 import { toCond, type Style } from '../lang/canon.ts';
 import type { Program } from '../lang/compile.ts';
 import { SURFACES } from '../lang/compile.ts';
+import { isAuto } from '../lang/elaborate.ts';
 import { Unsayable } from '../lang/en.ts';
 import { Rat } from '../lang/rational.ts';
 import { pangu } from '../lang/zh.ts';
@@ -17,7 +18,6 @@ export interface Line {
 }
 
 const parts = (f: Form): Form[] => (f.t === 'and' ? f.fs : f.t === 'true' ? [] : [f]);
-const isAuto = (f: Form) => f.t === 'cmp' && !!f.auto;
 
 export class Teller {
   readonly p: Program;

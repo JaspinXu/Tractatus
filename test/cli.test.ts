@@ -41,6 +41,14 @@ test('从标准输入读；几种读法都列出来', () => {
   assert.match(r.out, /-:2/);
 });
 
+test('空的文字、只有注的文字：没有问题，也不出错', () => {
+  for (const text of ['', '\n\n', '> 只有一条注\n', '# 标题\n']) {
+    const r = cli(['check', '-'], text);
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /0 sentences/);
+  }
+});
+
 test('ask、say、words', () => {
   assert.equal(cli(['ask', 'examples/refund.tract', 'Which orders are refundable?']).out.trim(), 'O1 and O3.');
   assert.equal(cli(['ask', 'examples/refund.tract', '小安是会员吗？']).out.trim(), '是。');

@@ -67,6 +67,8 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   'scope-a': { en: 'one particular thing, or any at all?', zh: '特定的一个，还是随便哪个？' },
   'bare-a': { en: 'every one, or one of them?', zh: '每一个，还是其中一个？' },
   scope: { en: 'the same ones throughout, or others each time?', zh: '始终是同一批，还是每次可以不同？' },
+  any: { en: 'every one of them, or some one?', zh: '每一个，还是随便哪一个？' },
+  spread: { en: 'does “not” cover all of these, or only the first?', zh: '“不”管着后面每一项，还是只管第一项？' },
   'and-or': { en: 'which goes first, “and” or “or”?', zh: '“且”和“或”哪个先算？' },
 };
 const split = (a: Args, lang: Lang) => (SPLIT[a.split] ? `${lang === 'en' ? ': ' : '：'}${SPLIT[a.split][lang]}` : lang === 'en' ? '.' : '。');
@@ -314,6 +316,26 @@ const TEXTS: Record<string, Text> = {
     ref: '4.023',
     en: (a, s) => `Which ${s.noun(a.noun)}? Name one, or write “every ${s.noun(a.noun)} …”.`,
     zh: (a, s) => `是哪一个${s.noun(a.noun)}？叫出名字，或者写“每个${s.noun(a.noun)}”。`,
+  },
+  'bound-count': {
+    ref: '5.61',
+    en: (a, s) => `This says how many, without saying which. State each ${s.noun(a.noun)} as a fact and the number follows; if it is a limit to be kept, write “must” or “No … may …”.`,
+    zh: (a, s) => `这话说了有几个${s.noun(a.noun)}，却没说是哪几个。把事实一个个写出来，数目自然就有了；如果是要守的规矩，就写“必须……”“任何……都不得……”。`,
+  },
+  'not-must': {
+    ref: '3.25',
+    en: (a, s) => `“Not every ${s.noun(a.noun)} must …” may lift a requirement, or forbid something. What is not required needs no rule; if you mean the second, write “There must be at least 1 ${s.noun(a.noun)} that …”.`,
+    zh: (a, s) => `“不是每个${s.noun(a.noun)}都必须……”可以是“不要求个个都……”，也可以是“要有一个不……”。不要求的事不用写；如果是后一种，就写“必须有至少 1 个不……的${s.noun(a.noun)}”。`,
+  },
+  'not-every-do': {
+    ref: '3.25',
+    en: () => '“Do not … every …”: do none of them, or just not all? For none, write “do not … any …”. For not all, say which ones to leave out.',
+    zh: () => '“不要”和“每个”连着用：是一个都不要，还是不必全部？一个都不要，就写“不要……任何……”；不必全部，就说清哪些不要。',
+  },
+  'unless-two': {
+    ref: '3.25',
+    en: () => 'There are two conclusions, and “unless” could cover both or only the last. Write one sentence for each.',
+    zh: () => '前面有两个结论，“除非”是两个都管，还是只管后一个？请各写一句。',
   },
   'two-in-one': {
     ref: '3.25',

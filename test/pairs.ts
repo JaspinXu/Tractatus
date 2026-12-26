@@ -76,6 +76,33 @@ then the order is refundable.`,
     '如果某订单是损坏的，或（该订单延误，且该订单的总额超过 5 新元），则该订单是可退款的。',
   ],
 
+  // any / 任何：在否定里是“一个都没有”
+  ['Ann does not place any order.', '小安没有提交任何订单。'],
+  ['No customer places any order that is damaged.', '任何顾客都没有提交任何损坏的订单。'],
+  ['No customer places any order that is late.', '没有顾客提交任何延误的订单。'],
+  ['No customer may place any order.', '任何顾客都不得提交任何订单。'],
+  ['Do not refund any order that is late.', '不要为任何延误的订单退款。'],
+  ['Do not refund an order that is late.', '不要为任何延误的订单退款。'],
+  ['If a customer is a member, then do not refund any order that the customer places.', '如果某顾客是会员，则不要为任何该顾客提交的订单退款。'],
+  ['If a customer does not refer any member, then the customer refers Ann.', '如果某顾客没有推荐任何会员，则该顾客推荐小安。'],
+  ["No order's total may be more than the total of any order that is damaged.", '任何订单的总额都不得超过任何损坏的订单的总额。'],
+  ["If an order's total is not more than the total of any order that is damaged, then the order is late.", '如果某订单的总额不超过任何损坏的订单的总额，则该订单延误。'],
+  // 在条件和问题里是“至少有一个”
+  ['If any order is late, then refund the order.', '如果任何订单延误，则为该订单退款。'],
+  ['If a customer places any order that is late, then the customer is a member.', '如果某顾客提交任何延误的订单，则该顾客是会员。'],
+  ['Does Ann place any order?', '小安提交任何订单吗？'],
+  // 在一句话的开头是“每一个”
+  ['Any order that is late is refundable.', '任何延误的订单都是可退款的。'],
+  ['Any order that is late is not refundable.', '任何延误的订单都不是可退款的。'],
+  ['Any customer must place at least 1 order.', '任何顾客都必须提交至少 1 个订单。'],
+  ['If a customer is a member and every order is late, then the customer refers Ann.', '如果某顾客是会员，且任何订单都延误，则该顾客推荐小安。'],
+  // 起了字母的，再说一遍还是它
+  [
+    'If a customer is a member and there is an order A such that (the customer places order A and order A is late), then the customer refers Ann.',
+    '如果某顾客是会员，且有一个订单甲使得（该顾客提交订单甲，且订单甲延误），则该顾客推荐小安。',
+  ],
+  ['If customer A refers customer B and customer B is a member, then customer A is a member.', '如果顾客甲推荐顾客乙，且顾客乙是会员，则顾客甲是会员。'],
+
   // 要求
   ['Every order must have a coupon.', '每个订单都必须有优惠码。'],
   ['Every customer must place at most 5 orders.', '每个顾客都必须提交至多 5 个订单。'],

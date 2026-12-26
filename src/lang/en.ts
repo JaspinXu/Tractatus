@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { bullets, chain, definite, fill, mapNP, mention, negate, openGap, sameScope } from './build.ts';
+import { anyOf, bullets, chain, definite, fill, mapNP, mention, negate, openGap, root, sameScope } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -173,6 +173,8 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   seq([kw('not every'), N('sg')], (_, n) => sg({ t: 'notall', ...n })),
   seq([kw('no'), N('sg')], (_, n) => sg({ t: 'none', ...n })),
   seq([kw('no'), N('pl')], (_, n) => ({ np: { t: 'none', ...n }, pl: true })),
+  seq([kw('any'), N('sg')], (_, n) => sg({ t: 'any', ...n })),
+  seq([kw('any'), N('pl')], (_, n) => ({ np: { t: 'any', ...n }, pl: true })),
   bind(quantity, (q) => alt<Sub>(
     map(only(N('sg'), () => q.n === '1'), (n) => sg({ t: 'count', ...q, ...n })),
     map(N('pl'), (n) => ({ np: { t: 'count', ...q, ...n }, pl: true })),
@@ -277,7 +279,10 @@ const having = (form: VForm): P<Cond> => {
 };
 
 const vp1 = (form: VForm): P<Cond> => rule(`en.VP1.${form}`, () => alt(verb(form), copula(form), having(form)));
-const vp = (form: VForm): P<Cond> => rule(`en.VP.${form}`, () => chain(vp1(form), conj));
+/** does not place O1 or refer Bob / is not damaged or late：后面的动词没有自己的 not，前面那个管不管得到，有两说。 */
+const under = (form: 'sg' | 'pl', aux: 'be' | 'do'): P<Cond> =>
+  seq([kw(NOT[form][aux]), only(chain(vp1(aux), conj), (c) => c.t === 'and' || c.t === 'or')], (_, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : negate(x)!)), spread: true }) as Cond);
+const vp = (form: VForm): P<Cond> => rule(`en.VP.${form}`, () => (form === 'sg' || form === 'pl' ? alt(chain(vp1(form), conj), under(form, 'be'), under(form, 'do')) : chain(vp1(form), conj)));
 
 /** 宾语被挖空的从句：Ann places __。 */
 const gapped = (form: VForm): P<Cond> => rule(`en.GAP.${form}`, () => verb(form, 'one'));
@@ -324,9 +329,6 @@ const block: P<Cond> = rule('en.BLOCK', () => {
 });
 
 type Concl = { mode: Mode; c: Cond };
-/** “no order's total” 说到底是 no order。 */
-const rootOf = (x: NP): NP['t'] => (x.t === 'attr' ? rootOf(x.of) : x.t);
-
 const act = (form: 'base'): P<Cond> => only(verb(form), (c) => c.t === 'pred');
 const you: NP = { t: 'you' };
 const isAction = (c: Ctx, x: Cond) => x.t === 'pred' && c.lex.preds.get(x.pred)!.action;
@@ -336,11 +338,11 @@ const order: P<Concl> = (c, i) => {
 };
 
 const must: P<Concl> = alt(
-  bind(only(np, (s) => s.np.t !== 'you' && rootOf(s.np) !== 'none'), (s) => alt(
+  bind(only(np, (s) => s.np.t !== 'you' && root(s.np).t !== 'none'), (s) => alt(
     seq([kw('must'), vp('base')], (_, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
     seq([kw('must not'), vp1('base')], (_, c): Concl => ({ mode: 'must', c: fill(negate(c)!, s.np) })),
   )),
-  seq([only(np1, (s) => rootOf(s.np) === 'none'), kw('may'), vp1('base')], (s, _, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
+  seq([only(np1, (s) => root(s.np).t === 'none'), kw('may'), vp1('base')], (s, _, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
   seq([kw('there must be'), only(np0, some)], (_, s): Concl => ({ mode: 'must', c: { t: 'there', np: s.np } })),
   seq([kw('it must hold that'), S_], (_, c): Concl => ({ mode: 'must', c })),
 );
@@ -372,8 +374,8 @@ function hoist(then: Concl[]): { all: NP[]; then: Concl[] } {
   const out = then.map(({ mode, c }) => ({
     mode,
     c: mapNP(c, (x) => {
-      if (x.t !== 'new') return undefined;
-      const { t: _, letter, ...n } = x;
+      if (x.t !== 'new' && x.t !== 'any') return undefined;
+      const { t: _, letter, ...n } = x as Extract<NP, { t: 'new' }>;
       all.push(letter ? x : { t: 'each', ...n });
       return letter ? { t: 'ref', letter } : { t: 'ref', noun: x.noun };
     }),
@@ -679,6 +681,7 @@ export class Say {
       case 'ref': return x.letter ?? `the ${this.noun(x.noun!)}`;
       case 'each': return `every ${more(x, 'sg')}`;
       case 'none': return `no ${more(x, 'sg')}`;
+      case 'any': return `any ${more(x, 'sg')}`;
       case 'notall': return `not every ${more(x, 'sg')}`;
       case 'which': return `which ${more(x, 'pl')}`;
       case 'howmany': return `how many ${more(x, 'pl')}`;
@@ -729,30 +732,31 @@ export class Say {
     return parts.map((p) => ('lit' in p ? p.lit : args[p.slot].t === 'gap' || args[p.slot].t === 'gap2' ? '' : this.np(args[p.slot]))).filter(Boolean).join(' ');
   }
 
-  /** 谓语，主语不写。 */
-  vp(c: Cond, form: VForm): string {
+  /** 谓语，主语不写。denies：主语已经是 no …，后面的“至少一个”要说 any。 */
+  vp(c: Cond, form: VForm, denies = false): string {
     const be = BE[form];
     const not = (kind: 'be' | 'do') => (form === 'sg' || form === 'pl' ? NOT[form][kind] : 'not');
     switch (c.t) {
       case 'pred': {
         const v = this.lex.verb(this.lex.preds.get(c.pred)!, 'en');
         if (!sameScope(c, v.parts)) throw new Unsayable();
+        const args = denied(c, denies || !!c.neg);
         if (!c.neg) {
           const p = inflect(v, form);
           if (!p) throw new Unsayable();
-          return this.pattern(p, c.args);
+          return this.pattern(p, args);
         }
         if (isBe(v)) {
           if (be === null) throw new Unsayable();
-          return `${form === 'base' ? 'not be' : not('be')} ${this.pattern(inflect(v, 'be')!, c.args)}`;
+          return `${form === 'base' ? 'not be' : not('be')} ${this.pattern(inflect(v, 'be')!, args)}`;
         }
         if (form === 'be') throw new Unsayable();
-        return `${not('do')} ${this.pattern(inflect(v, 'do')!, c.args)}`;
+        return `${not('do')} ${this.pattern(inflect(v, 'do')!, args)}`;
       }
       case 'cmp': {
         if (be === null) throw new Unsayable();
         const date = this.isDate(c.b) || this.isDate(c.a);
-        return [be, (date ? DATES : OPS)[c.op], this.np(c.b)].filter(Boolean).join(' ');
+        return [be, (date ? DATES : OPS)[c.op], this.np(denies ? anyOf(c.b) : c.b)].filter(Boolean).join(' ');
       }
       case 'isa': {
         if (be === null) throw new Unsayable();
@@ -767,7 +771,7 @@ export class Say {
       case 'and':
       case 'or': {
         if (c.xs.some((x) => x.t === 'and' || x.t === 'or')) throw new Unsayable();
-        return c.xs.map((x) => this.vp(x, form)).join(` ${c.t} `);
+        return c.xs.map((x) => this.vp(x, form, denies)).join(` ${c.t} `);
       }
       default: throw new Unsayable();
     }
@@ -804,7 +808,7 @@ export class Say {
     }
     if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'mixed') throw new Unsayable();
     const s = this.subject(c);
-    return `${this.np(s)} ${this.vp(c.t === 'apply' ? c.body : c, this.plural(s) ? 'pl' : 'sg')}`;
+    return `${this.np(s)} ${this.vp(c.t === 'apply' ? c.body : c, this.plural(s) ? 'pl' : 'sg', root(s).t === 'none')}`;
   }
 
   /** 条件：同一种连词写在一行；一混用就改成逐条列出。 */
@@ -828,13 +832,17 @@ export class Say {
     if (mode === 'is') return this.clause(c);
     if (mode === 'do') {
       if (c.t !== 'pred') throw new Unsayable();
-      return this.vp(c, 'base').replace(/^not /, 'do not ');
+      // 一个都不要退：Do not refund any order
+      const none = c.args.findIndex((x) => x.t === 'none');
+      if (none >= 0 && c.neg) throw new Unsayable();
+      const x: Cond = none < 0 ? c : { ...c, neg: true, args: denied(c, false).map((y, i): NP => (i === none ? { ...y, t: 'any' } as NP : y)) };
+      return this.vp(x, 'base').replace(/^not /, 'do not ');
     }
     if (c.t === 'there') return `there must be ${this.np(c.np)}`;
     if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'such') return `it must hold that ${this.cond(c)}`;
     const s = this.subject(c);
     const body = c.t === 'apply' ? c.body : c;
-    if (rootOf(s) === 'none') return `${this.np(s)} may ${this.vp(body, 'base')}`;
+    if (root(s).t === 'none') return `${this.np(s)} may ${this.vp(body, 'base', true)}`;
     if (body.t === 'cmp' && body.op === '!=') return `${this.np(s)} must not ${this.vp({ ...body, op: '=' }, 'base')}`;
     return `${this.np(s)} must ${this.vp(body, 'base')}`;
   }
@@ -951,6 +959,14 @@ export class Say {
   }
 }
 
+/** 在否定的管辖之下，“至少一个”说成 any：No shop sends any order to any address。 */
+function denied(c: Extract<Cond, { t: 'pred' }>, all: boolean): NP[] {
+  const order = c.order ?? c.args.map((_, i) => i);
+  const none = all ? -1 : order.findIndex((i) => c.args[i].t === 'none');
+  if (!all && none < 0) return c.args;
+  return c.args.map((a, i) => (order.indexOf(i) > none ? anyOf(a) : a));
+}
+
 const list = (xs: string[]) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
 export const en = {
@@ -959,7 +975,7 @@ export const en = {
   define,
   say: (ast: Ast, lex: Lexicon) => new Say(lex).say(ast),
   /** 提示下一个词时，值得提示的文法用词，按常用的先后。 */
-  common: ['if', 'every', 'no', 'which', 'how many', 'what is', 'is', 'does', 'why', 'for every', 'after you', 'do not', 'that', 'who', 'whose', "'s", 'the', 'a', ', then', 'and', 'or', ', unless', 'then', 'at least', 'at most', 'more than', 'less than', 'fewer than', 'exactly', 'before', 'after', 'on or before', 'on or after', 'is not', 'does not', 'has', 'has no', 'must', 'must not', 'may', 'there is', 'there are', 'there must be', 'the number of', 'the sum of the', 'the largest', 'the smallest', 'of', 'all of these hold', 'any of these holds', 'none of these hold', 'such that', '%', '+', '-', '×', '/'],
+  common: ['if', 'every', 'no', 'any', 'which', 'how many', 'what is', 'is', 'does', 'why', 'for every', 'after you', 'do not', 'that', 'who', 'whose', "'s", 'the', 'a', ', then', 'and', 'or', ', unless', 'then', 'at least', 'at most', 'more than', 'less than', 'fewer than', 'exactly', 'before', 'after', 'on or before', 'on or after', 'is not', 'does not', 'has', 'has no', 'must', 'must not', 'may', 'there is', 'there are', 'there must be', 'the number of', 'the sum of the', 'the largest', 'the smallest', 'of', 'all of these hold', 'any of these holds', 'none of these hold', 'such that', '%', '+', '-', '×', '/'],
   /** 半句话：不带句号。 */
   phrase: (c: Cond, lex: Lexicon) => new Say(lex).clause(c),
 };

@@ -13,7 +13,7 @@ import { identify } from './identity.ts';
 import { bones } from './bones.ts';
 import { Lexicon } from './lexicon.ts';
 import { explain } from './messages.ts';
-import { readings, shared } from './readings.ts';
+import { readings, shared, type Reading } from './readings.ts';
 import { blocks, lex as lexWords, lineCol, pieces, type Tok } from './text.ts';
 import { TRAPS } from './traps.ts';
 import type { Ast, Lang, Noun, Rule, Sense } from './types.ts';
@@ -210,7 +210,14 @@ export class Program {
       const ctx = new Ctx(toks, this.lex);
       main ??= ctx;
       for (const tree of SURFACES[lang].parse(ctx, end, afterAsk)) {
-        for (const reading of readings(tree)) {
+        let all: Reading[] = [];
+        try {
+          all = readings(tree);
+        } catch (e) {
+          if (!(e instanceof Fault)) throw e;
+          fault ??= e;
+        }
+        for (const reading of all) {
           let ast: Ast | null = reading.ast;
           // 提一样到句首就再试一次；两样都在“或”里引出来的，就提两次
           for (let i = 0; ast && i < 4; i++) {
@@ -421,8 +428,16 @@ export class Program {
     const want = identify(sense, this.lex).key;
     const tried: string[] = [];
     const plain = (list: boolean, style: Style) => plainAst(sense, (a, b) => this.lex.overlap(a, b), list, style);
+    const made = JSON.stringify(ast).includes('"made":true');
+    const some = sense.t === 'ask' || (sense.t === 'rule' && sense.concls.some(({ f }) => f.t === 'num' && f.op === '>=' && f.n === '1'));
     // 先照原来的句式说；说出来有歧义，或者这种语言没有这种句式，就换成最直白的说法；还不行就逐条列出
-    for (const make of [() => ast, () => plain(false, 'in'), () => plain(true, 'in'), () => plain(true, 'there'), () => plain(true, 'such')]) {
+    const ways = [
+      ...(made ? [] : [() => ast]),
+      ...(made && some ? [() => soften(plain(false, 'there'))] : []),
+      () => plain(false, 'in'), () => plain(true, 'in'), () => plain(true, 'there'), () => plain(true, 'such'),
+      ...(made ? [() => ast] : []),
+    ];
+    for (const make of ways) {
       try {
         const text = SURFACES[lang].say(make(), this.lex);
         if (this.means(text) === want) return text;
@@ -454,6 +469,15 @@ export class Program {
       return bones(f.sense, this.lex);
     }
   }
+}
+
+/** “有至少 1 个……的订单”说成“有一个……的订单”。 */
+function soften<T extends Ast>(ast: T): T {
+  return JSON.parse(JSON.stringify(ast), (_, x) => {
+    if (x?.t !== 'there' || x.np?.t !== 'count' || x.np.op !== '>=' || x.np.n !== '1') return x;
+    const { op: _op, n: _n, ...np } = x.np;
+    return { ...x, np: { ...np, t: 'new' } };
+  }) as T;
 }
 
 const keywordSet = new Set(keywords());

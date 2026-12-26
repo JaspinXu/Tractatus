@@ -63,7 +63,7 @@ export interface JudgeOptions {
 
 export function judge(p: Program, opts: JudgeOptions = {}): Report {
   const world = new World(p.lex, lawsOf(p), thingsOf(p), opts.told, opts.no);
-  const lang = (item: number): Lang => opts.lang ?? p.ui ?? p.items[item].lang;
+  const lang = (item: number): Lang => opts.lang ?? p.ui ?? p.items[item]?.lang ?? 'en';
   const tell = { en: new Teller(p, world, 'en'), zh: new Teller(p, world, 'zh') };
   const at = (item: number) => tell[lang(item)];
   const problems = [...p.problems];

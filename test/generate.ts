@@ -149,7 +149,8 @@ export class Maker {
     const mode = this.pick<Mode>(['is', 'is', 'must', 'do']);
     out.then.push({ mode, c: this.conclusion(mode, !out.if && this.maybe(70)) });
     if (this.maybe(15)) out.then.push({ mode: 'is', c: this.conclusion('is', false) });
-    if (this.maybe(15)) out.unless = this.clause(false, 0);
+    // 有两个结论时，“除非”管哪一个说不清
+    if (out.then.length === 1 && this.maybe(15)) out.unless = this.clause(false, 0);
     return out;
   }
 

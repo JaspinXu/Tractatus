@@ -5,7 +5,7 @@
  * 按说出来的先后排量词的辖域；把“不同的记号，不同的东西”（5.53）写成显式的不等。
  * 每一步遇到说不清的地方都抛 Fault，绝不猜。
  */
-import { NEGATED } from './build.ts';
+import { NEGATED, root } from './build.ts';
 import { Fault } from './fault.ts';
 import { DAY, sameType, YOU, type Lexicon } from './lexicon.ts';
 import type { AskAst, Ast, Cond, Form, Id, Noun, NP, Op, RuleAst, Sense, Term, Type, Var } from './types.ts';
@@ -27,6 +27,8 @@ export function and(...fs: Form[]): Form {
   }
   return out.length === 0 ? TRUE : out.length === 1 ? out[0] : { t: 'and', fs: out };
 }
+/** “不同的记号，不同的东西”带来的不等，不是作者写的。 */
+export const isAuto = (f: Form): boolean => f.t === 'cmp' && !!f.auto;
 export function or(...fs: Form[]): Form {
   const out = fs.flatMap((f) => (f.t === 'or' ? f.fs : [f]));
   return out.length === 1 ? out[0] : { t: 'or', fs: out };
@@ -46,7 +48,7 @@ export function not(f: Form): Form {
     case 'cmp': return f.auto ? { t: 'not', f } : { ...f, op: NEGATED[f.op] };
     case 'or': return and(...f.fs.map(not));
     // “不同的东西”是谈论这几样东西的前提，不跟着一起否定
-    case 'and': return f.fs.some((x) => x.t === 'cmp' && x.auto) ? { t: 'not', f } : or(...f.fs.map(not));
+    case 'and': return f.fs.some(isAuto) ? { t: 'not', f } : or(...f.fs.map(not));
     default: return { t: 'not', f };
   }
 }
@@ -60,6 +62,9 @@ export function count(f: Extract<Form, { t: 'num' }>): Form {
   return f;
 }
 
+/** 作者自己写的字母，呈现时沿用；展开读法时临时起的（~1）不用。 */
+const own = (letter: string | undefined) => (letter && !letter.startsWith('~') ? { letter } : {});
+
 interface Ref {
   v: string;
   kind: Id;
@@ -67,6 +72,8 @@ interface Ref {
   letter?: string;
   /** 还能不能指到：在“或”的一支里引入的东西，出了这一支就指不到了。 */
   live: boolean;
+  /** 展开读法时提到前面来的量词。原话里它在后面，“该订单”不能指它。 */
+  hidden?: true;
 }
 
 interface Quant {
@@ -117,7 +124,7 @@ class Elab {
     const pre: Form[] = [];
     if (this.lex.kinds.get(noun.kind)?.value) throw new Fault('value-as-thing', { word: noun });
     for (const r of this.refs) if (r.live && this.lex.overlap(r.kind, noun.kind)) pre.push({ t: 'cmp', op: '!=', a: x, b: { t: 'var', v: r.v }, auto: true });
-    bind.push({ v, kind: noun.kind, noun, ...(letter && { letter }) });
+    bind.push({ v, kind: noun.kind, noun, ...own(letter) });
     this.refs.push({ v, kind: noun.kind, noun, letter, live: true });
     if (noun.prop) pre.push({ t: 'pred', p: noun.prop, xs: [x] });
     const type: Type = { k: 'obj', kind: noun.kind };
@@ -127,9 +134,11 @@ class Elab {
 
   private refer(noun: Noun | undefined, letter: string | undefined): Out {
     const same = this.refs.filter((r) => (letter ? r.letter === letter : r.noun.kind === noun!.kind && r.noun.prop === noun!.prop));
-    let live = same.filter((r) => r.live);
+    let live = same.filter((r) => r.live && !(r.hidden && !letter));
     // “该订单”叫的是没起字母的那个；起了字母的就用字母叫
     if (!letter && live.some((r) => !r.letter)) live = live.filter((r) => !r.letter);
+    // 前面还有一位黄金顾客、一位会员，“该顾客”说的也可能是他们
+    if (live.length && !letter && !noun!.prop) live.push(...this.refs.filter((r) => r.live && !r.letter && !live.includes(r) && this.lex.isa(r.kind, noun!.kind)));
     if (live.length > 1) throw new Fault('two-referents', { noun });
     if (!live.length) throw new Fault(same.length ? 'out-of-reach' : 'no-referent', { noun, letter, have: this.refs.filter((r) => r.live).map((r) => ({ noun: r.noun, letter: r.letter })) });
     return { x: { t: 'var', v: live[0].v }, type: { k: 'obj', kind: live[0].kind }, pre: [] };
@@ -157,10 +166,10 @@ class Elab {
         if (!cx.gap) throw new Fault('cannot-read');
         return { ...cx.gap, pre: [] };
       case 'new':
-        if (np.letter && this.refs.some((r) => r.letter === np.letter)) {
-          const r = this.refer(undefined, np.letter);
-          if (np.rel) throw new Fault('letter-again', { letter: np.letter });
-          return r;
+        if (np.letter) {
+          const old = this.refs.find((r) => r.letter === np.letter);
+          if (old && (np.rel || old.noun.kind !== np.noun.kind || old.noun.prop !== np.noun.prop)) throw new Fault('letter-again', { letter: np.letter });
+          if (old) return this.refer(undefined, np.letter);
         }
         if (!cx.bind) throw new Fault('cannot-introduce', { noun: np.noun });
         return this.introduce(np.noun, np.letter, np.rel, cx, cx.bind);
@@ -209,6 +218,7 @@ class Elab {
         const type: Type = { k: 'obj', kind: np.noun.kind };
         return this.aggregate(np, v, and(...(np.noun.prop ? [{ t: 'pred', p: np.noun.prop, xs: [x] } as Form] : []), ...(np.rel ? [this.cond(np.rel, { bind: null, gap: { x, type } })] : [])));
       }
+      case 'any': throw new Fault('quantified-sum');
       case 'gap2': throw new Fault('cannot-read');
     }
   }
@@ -252,6 +262,7 @@ class Elab {
   /**
    * 5.53 不同的记号，不同的东西：在一个关系里，两个位置用了不同的记号，说的就是两样东西。
    * “每个顾客都推荐小安”不包括小安推荐她自己；要说她自己，两处就写同一个记号。
+   * 否定句也一样：“小安没有推荐的顾客”不把小安算进去。
    */
   private apart(args: Out[]): Form[] {
     const out: Form[] = [];
@@ -350,10 +361,10 @@ class Elab {
     if (this.lex.kinds.get(noun.kind)?.value) throw new Fault('value-as-thing', { word: noun });
     if (this.refs.some((r) => r.letter === letter && r.live)) throw new Fault('letter-again', { letter });
     const v = this.fresh();
-    const ref: Ref = { v, kind: noun.kind, noun, letter, live: true };
+    const ref: Ref = { v, kind: noun.kind, noun, letter, live: true, ...(letter.startsWith('~') && { hidden: true }) };
     if (ask) {
       if (!this.asking || this.free) throw new Fault('which-outside');
-      this.free = { v, kind: noun.kind, noun, letter };
+      this.free = { v, kind: noun.kind, noun, ...own(letter) };
     }
     this.refs.push(ref);
     const when = cond ? this.cond(cond, { bind: null, gap: cx.gap }) : TRUE;
@@ -392,7 +403,11 @@ class Elab {
     for (const c of r.after ?? []) body.push(this.cond(c, cx));
     if (r.if) body.push(this.cond(r.if, cx));
 
+    // “则 A，且 B，除非 C”：C 管两个，还是只管后一个？
+    if (r.unless && r.then.length > 1) throw new Fault('unless-two');
     const concls = r.then.map(({ mode, c }) => {
+      const who = mode === 'must' ? subjectOf(c) : undefined;
+      if (who?.t === 'notall') throw new Fault('not-must', { noun: who.noun });
       const loose = mode === 'do' && c.t === 'pred' ? c.args.find((x) => x.t === 'new') : undefined;
       if (loose?.t === 'new' && !(loose.letter && this.refs.some((x) => x.letter === loose.letter))) throw new Fault('which-one', { noun: loose.noun });
       const from = vars.length;
@@ -413,8 +428,8 @@ class Elab {
       if (r.then.length > 1 && vars.length > from) throw new Fault('two-in-one');
       // “不同的东西”是说这句话的前提，不是要断言的内容
       const parts = f.t === 'and' ? f.fs : [f];
-      body.push(...parts.filter((x) => x.t === 'cmp' && x.auto));
-      f = and(...parts.filter((x) => !(x.t === 'cmp' && x.auto)));
+      body.push(...parts.filter(isAuto));
+      f = and(...parts.filter((x) => !isAuto(x)));
       return { mode, f };
     });
     if (r.unless) body.push(not(this.local(r.unless, { bind: null })));
@@ -435,10 +450,10 @@ class Elab {
       const x = this.np(a.np!, { bind: null });
       return { t: 'ask', form: 'value', vars: [], x: x.x, type: x.type };
     }
-    const vars: Var[] = [];
-    const f = this.cond(a.c!, { bind: vars });
+    // 问句里引出的东西都是“有这么一个”
+    const f = this.local(a.c!, { bind: null });
     if ((a.form === 'which' || a.form === 'howmany') && !this.free) throw new Fault('cannot-read');
-    return { t: 'ask', form: a.form, vars, f, ...(this.free && { free: this.free }) };
+    return { t: 'ask', form: a.form, vars: [], f, ...(this.free && { free: this.free }) };
   }
 
   /**
@@ -501,6 +516,12 @@ class Elab {
       } else form(c.f, known, c.mode !== 'must' || c.f.t !== 'has');
     }
   }
+}
+
+/** 主语最里面的那个词。 */
+function subjectOf(c: Cond): NP | undefined {
+  const s = c.t === 'pred' ? c.args[0] : c.t === 'cmp' || c.t === 'isa' ? c.a : c.t === 'has' ? c.of : c.t === 'apply' ? c.subj : undefined;
+  return s && root(s);
 }
 
 function findNoun(c: Cond, kind: Id): Noun | undefined {

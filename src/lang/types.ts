@@ -43,6 +43,8 @@ export type NP =
   | { t: 'ref'; noun?: Noun; letter?: string }
   | { t: 'each'; noun: Noun; rel?: Cond }
   | { t: 'none'; noun: Noun; rel?: Cond }
+  /** any / 任何：意思由它站的地方决定，读法展开（readings.ts）之后就没有它了。 */
+  | { t: 'any'; noun: Noun; rel?: Cond }
   | { t: 'notall'; noun: Noun; rel?: Cond }
   | { t: 'which'; noun: Noun; rel?: Cond }
   | { t: 'howmany'; noun: Noun; rel?: Cond }
@@ -76,8 +78,12 @@ export type Cond = (
   /** “和”与“或”混用、又没有说清怎么分组。 */
   | { t: 'mixed'; xs: Cond[]; ops: ('and' | 'or')[] }
 ) & {
-  /** 英文的 not 管到哪里可能有两说（every … not），解析时留个记号；意思里没有它。 */
+  /** 否定管到哪里可能有两说（every … not），解析时留个记号；意思里没有它。 */
   loose?: true;
+  /** 一个“不”后面并列着几项（没有提交 O1 或推荐小安），它管着哪几项可能有两说。 */
+  spread?: true;
+  /** 展开读法时搭出来的句式，意思准确，但不是人会说的样子；呈现时先换别的说法。 */
+  made?: true;
 };
 
 export type Mode = 'is' | 'must' | 'do';
