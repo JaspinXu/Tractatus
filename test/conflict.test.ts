@@ -146,3 +146,14 @@ Every order that is damaged is refundable.
 If an order is refundable, then refund the order.
 Every order that is a final sale must be insured.`), []);
 });
+
+test('做过某事之后才会撞上的，把“之后”说出来', () => {
+  const p = compile(`An order is a kind of thing. = 订单是一种事物。
+An order can be late. = 订单可以延误。
+You can refund an order. = 你可以为订单退款。
+You can ship an order. = 你可以寄出订单。
+If an order is late, then ship the order.
+After you refund an order, do not ship the order.`);
+  assert.equal(conflicts(p, 'en')[0].scene, 'An order is late, after you refund the order.');
+  assert.equal(conflicts(p, 'zh')[0].scene, '某订单延误，在你为该订单退款之后。');
+});

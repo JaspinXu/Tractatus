@@ -668,9 +668,16 @@ function describe(p: Program, w: World, b: { things: Thing[]; told: Told[] }, la
     return first ? { t: 'new', noun } : { t: 'ref', noun };
   };
   const t = new Teller(p, w, lang, alias);
-  const facts = b.told.filter((x) => !('f' in x && roles.get(x.val) === x)).map((x) => ('p' in x ? t.tupleText({ node: x.done ? `✓${x.p}` : x.p, xs: x.xs, why: { env: new Map() } }) : t.slotText({ f: x.f, x: x.x, val: x.val, why: { env: new Map() } })));
+  // 做过的事放在最后说：某订单延误，在你为该订单退款之后
+  const isDone = (x: Told) => 'p' in x && !!x.done;
+  const facts = [...b.told].sort((x, y) => +isDone(x) - +isDone(y)).filter((x) => !('f' in x && roles.get(x.val) === x)).map((x) => ('p' in x ? t.tupleText({ node: x.done ? `✓${x.p}` : x.p, xs: x.xs, why: { env: new Map() } }) : t.slotText({ f: x.f, x: x.x, val: x.val, why: { env: new Map() } })));
   for (const x of own) if (!seen.has(x.v)) facts.unshift(t.clause({ t: 'there', np: alias(x.v)! }));
-  const scene = facts.map((f, i) => (i && lang === 'en' && !startsWithName(p, f) ? f[0].toLowerCase() + f.slice(1) : f)).join(lang === 'en' ? ', and ' : '，且') + t.stop;
+  const last = b.told.filter(isDone).length;
+  const scene = facts.map((f, i) => {
+    if (!i) return f;
+    const and = i < facts.length - last ? (lang === 'en' ? ', and ' : '，且') : lang === 'en' ? ', ' : '，';
+    return and + (lang === 'en' && !startsWithName(p, f) ? f[0].toLowerCase() + f.slice(1) : f);
+  }).join('') + t.stop;
   return { scene, facts, text: text(t) };
 }
 const startsWithName = (p: Program, s: string) => /^[A-Z]('|\b(?!\w))/.test(s) || [...p.lex.names.values()].some((n) => Object.values(n.forms).some((f) => s.startsWith(f)));

@@ -194,8 +194,11 @@ async function doRun(src: Source, p: Program, lang: Lang, tools: Tools, interact
     },
   });
   rl?.close();
-  if (json) console.log(JSON.stringify({ steps, stopped: r.stopped ?? null, ...(r.wants && { wants: r.wants }) }, null, 2));
-  else if (r.stopped === 'unsound') console.log(`${report(src, p, r.report, [], lang)}\n\n${red(say(lang, 'Nothing was done: settle the text first.', '什么也没做：请先把文字理清楚。'))}`);
+  if (json) console.log(JSON.stringify({ steps, stopped: r.stopped ?? null, ...(r.wants && { wants: r.wants }), ...(r.stopped === 'unsound' && { report: toJson(src, p, r.report, r.conflicts ?? []) }) }, null, 2));
+  else if (r.stopped === 'unsound') {
+    const n = r.done.length;
+    console.log(`${report(src, p, r.report, r.conflicts ?? [], lang)}\n\n${red(n ? say(lang, `Stopped after ${n} ${n > 1 ? 'things' : 'thing'}: settle the text first.`, `做了 ${n} 件事后停下：请先把文字理清楚。`) : say(lang, 'Nothing was done: settle the text first.', '什么也没做：请先把文字理清楚。'))}`);
+  }
   else if (r.stopped) console.log(red(say(lang, `Stopped: no tool for “${r.wants}”`, `停在这里：没有工具来做“${r.wants}”`)));
   else line(green(say(lang, `Done: ${r.done.length} things, ${r.learned.length} questions asked`, `做完了：${r.done.length} 件事，问了 ${r.learned.length} 个问题`)));
   return r.stopped ? 1 : 0;
@@ -288,12 +291,14 @@ async function main(argv: string[]): Promise<number> {
     return doRun(src, p, lang, tools, !!process.stdin.isTTY && !v.json, !!v.json);
   }
   const r = judge(p);
-  if (cmd === 'run') {
-    if (v.json) console.log(JSON.stringify(toJson(src, p, r, []).todo, null, 2));
-    else console.log(r.ok ? r.todo.map((t) => `→ ${t.text}  (${p.items[t.item].no})`).join('\n') : report(src, p, r, [], lang));
-    return r.ok ? 0 : 1;
-  }
   const cs = conflicts(p);
+  if (cmd === 'run') {
+    const clash = cs.filter((c) => c.kind !== 'never');
+    const ok = r.ok && !clash.length;
+    if (v.json) console.log(JSON.stringify(ok ? toJson(src, p, r, []).todo : toJson(src, p, r, clash), null, 2));
+    else console.log(ok ? r.todo.map((t) => `→ ${t.text}  (${p.items[t.item].no})`).join('\n') : report(src, p, r, clash, lang));
+    return ok ? 0 : 1;
+  }
   console.log(v.json ? JSON.stringify(toJson(src, p, r, cs), null, 2) : report(src, p, r, cs, lang));
   return r.ok && !cs.length ? 0 : 1;
 }

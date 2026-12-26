@@ -63,6 +63,18 @@ test('run --dry：只说要做什么', () => {
   assert.match(r.out, /Refund O1\.\s+\(2\.5\)/);
 });
 
+test('run：矛盾没了结就不动手，试运行也一样', () => {
+  const r = cli(['run', 'examples/refund-draft.tract', 'examples/refund.tract', '--tools', 'examples/refund-tools.mjs']);
+  assert.equal(r.code, 1);
+  assert.match(cli(['run', 'examples/refund-draft.tract', '--tools', 'examples/refund-tools.mjs']).out, /2\.1 and 2\.4 clash[\s\S]*Nothing was done/);
+  const dry = cli(['run', 'examples/refund-draft.tract', '--dry']);
+  assert.equal(dry.code, 1);
+  assert.match(dry.out, /2\.1 and 2\.4 clash/);
+  const json = JSON.parse(cli(['run', 'examples/refund-draft.tract', '--json']).out);
+  assert.equal(json.stopped, 'unsound');
+  assert.equal(json.report.conflicts.length, 3);
+});
+
 test('几个文件连起来读，行号还是各自的', () => {
   const r = cli(['check', 'examples/refund.tract', '-'], '\nIs O9 late?');
   assert.equal(r.code, 1);

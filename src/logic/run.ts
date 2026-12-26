@@ -3,7 +3,9 @@
  *
  * 文字里写明了三种要靠外面的事：查询（look up）、判断（judge whether）、动作（You can …）。
  * 每一轮先把用得着的都问清楚，再动手；做完的事又成了新的事实，直到没有要问的、也没有要做的。
- * 文字自相矛盾，或者要求没有做到，就什么也不做：从矛盾里可以推出任何事。
+ * 每一轮不是问到一件新的事，就是做成一件新的事，而能问能做的总共就那么多，所以一定停得下来。
+ *
+ * 规则之间还有没了结的矛盾，眼下又是又不是，或者要求没有做到，都不动手：从矛盾里可以推出任何事。
  */
 import { Ctx } from '../lang/grammar.ts';
 import { literal as enLiteral } from '../lang/en.ts';
@@ -13,6 +15,7 @@ import type { Attr, Pred } from '../lang/lexicon.ts';
 import { Rat } from '../lang/rational.ts';
 import { lex as tokens } from '../lang/text.ts';
 import type { Id, Lang, Type } from '../lang/types.ts';
+import { conflicts, type Conflict } from './conflict.ts';
 import { judge, type Report, type Todo } from './judge.ts';
 import { dayOf, isoOf, needKey, type Need, type Told, type V } from './world.ts';
 
@@ -34,8 +37,10 @@ export interface Run {
   done: Done[];
   /** 问到的事。 */
   learned: { text: string; answer: string }[];
-  /** 没做完的缘故：文字有问题；缺工具；轮数太多。 */
-  stopped?: 'unsound' | 'no-tool' | 'too-long';
+  /** 没做完的缘故：文字有问题；缺工具。 */
+  stopped?: 'unsound' | 'no-tool';
+  /** 开工之前就查出来的、规则之间的矛盾。 */
+  conflicts?: Conflict[];
   /** 缺工具时，缺的是哪一件事。 */
   wants?: string;
 }
@@ -142,7 +147,11 @@ export async function run(p: Program, tools: Tools, opts: RunOptions = {}): Prom
   const no = new Set<string>();
   const done: Done[] = [];
   const learned: Run['learned'] = [];
-  for (let round = 0; round < 1000; round++) {
+  const clash = conflicts(p).filter((c) => c.kind !== 'never');
+  if (clash.length) return { report: judge(p, { told, no }), done, learned, stopped: 'unsound', conflicts: clash };
+  // 有“在你……之后”这样的话，做完一件，别的事该不该做就可能变了
+  const staged = p.items.some((x) => x.rules?.some((r) => JSON.stringify(r.body).includes('"done":true')));
+  for (;;) {
     const report = judge(p, { told, no });
     const end = (more: Partial<Run> = {}): Run => ({ report, done, learned, ...more });
     if (report.problems.length || report.clashes.length || report.broken.length) return end({ stopped: 'unsound' });
@@ -183,7 +192,7 @@ export async function run(p: Program, tools: Tools, opts: RunOptions = {}): Prom
       done.push(did);
       told.push({ p: t.act, xs: t.args, done: true });
       opts.onStep?.({ did });
+      if (staged) break;
     }
   }
-  return { report: judge(p, { told, no }), done, learned, stopped: 'too-long' };
 }

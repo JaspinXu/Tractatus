@@ -82,6 +82,33 @@ test('文字自相矛盾时，什么也不做', async () => {
   assert.equal(r.stopped, 'unsound');
 });
 
+const SHIP = `An order is a kind of thing. An order can be late.
+You can refund an order. You can ship an order.
+If an order is late, then refund the order.
+After you refund an order, do not ship the order.
+O1 is an order. O1 is late.`;
+
+test('规则之间还有没了结的矛盾，也不动手：哪怕眼下还没撞上', async () => {
+  const p = compile(`${SHIP}\nIf an order is late, then ship the order.`);
+  assert.deepEqual(judge(p).clashes, [], '还没退款，所以眼下没有矛盾');
+  const r = await run(p, { 'refund an order': () => assert.fail('不该动手'), 'ship an order': () => assert.fail('不该动手') });
+  assert.equal(r.stopped, 'unsound');
+  assert.match(r.conflicts![0].text, /Ship the order, and do not ship the order\./);
+});
+
+test('做完一件事，世界就变了：后面的事重新看过再做', async () => {
+  // 推理链太长，规则之间的矛盾事先查不出来；动手时也不能一口气做下去
+  const steps = Array.from({ length: 9 }, (_, i) => `An order can be p${i}.`).join(' ');
+  const chain = Array.from({ length: 8 }, (_, i) => `Every order that is p${i} is p${i + 1}.`).join('\n');
+  const p = compile(`${SHIP}\n${steps}\n${chain}\nEvery order that is late is p0.\nIf an order is p8, then ship the order.`);
+  assert.deepEqual(p.problems, []);
+  const log: string[] = [];
+  const r = await run(p, { 'refund an order': () => void log.push('refund'), 'ship an order': () => void log.push('ship') });
+  assert.deepEqual(log, ['refund']);
+  assert.equal(r.stopped, 'unsound');
+  assert.match(r.report.clashes[0].text, /do not ship|not ship/);
+});
+
 test('缺一样工具，就停在那里，说清楚缺什么', async () => {
   const r = await run(compile(DESK), { 'judge whether a message is urgent': () => false });
   assert.equal(r.stopped, 'no-tool');

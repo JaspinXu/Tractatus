@@ -125,10 +125,11 @@ export class Teller {
     return say({ t: 'ask', form: 'whether', c: { t: 'pred', pred: n.p, args: n.xs.map((x) => this.np(x)) } }, this.p.lex);
   }
   tupleText(t: Tuple): string {
-    const done = t.node.startsWith('✓');
-    const p = done ? t.node.slice(1) : t.node;
-    const text = this.clause({ t: 'pred', pred: p, args: t.xs.map((x) => this.np(x)) });
-    return done ? this.t(`${text} (done)`, `${text}（已完成）`) : text;
+    if (t.node.startsWith('✓')) {
+      const did = this.order(t.node.slice(1), t.xs).slice(0, -1);
+      return this.t(`After you ${did[0].toLowerCase()}${did.slice(1)}`, `在你${did}之后`);
+    }
+    return this.clause({ t: 'pred', pred: t.node, args: t.xs.map((x) => this.np(x)) });
   }
   slotText(s: Slot): string {
     return this.clause({ t: 'cmp', op: '=', a: { t: 'attr', attr: s.f, of: this.np(s.x) }, b: this.np(s.val, { t: 'attr', f: s.f, x: { t: 'you' } }) });
