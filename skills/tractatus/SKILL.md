@@ -103,11 +103,17 @@ Why is O1 refundable?
 | Every X is not Y | `No X is Y` or `Not every X is Y` |
 | Every customer places an order | `Every customer places at least 1 order` |
 | A and B or C on one line | brackets, or the lists `all of these hold:` / `any of these holds:` |
-| is not A or B | `is not A and is not B`, or `is not A or is not B` |
+| is not A or B | `is neither A nor B`, or `is not A or is not B` |
 | two of them, somebody else | `at least 2 teachers who are not the exam's author check the exam` |
-| 1.5 SGD an hour | `1.5 SGD per hour × the visit's length` |
+| 3 orders | `at least 3 orders` or `exactly 3 orders` |
+| 30 SGD a week | `30 SGD per week × the lease's length` |
+| a customer's orders | the relation in words: `the orders that the customer places` |
 | the total weight of a courier's parcels | `the sum of the weights of the parcels that the courier carries` |
+| the number of orders every customer places | `For every customer, the number of orders that the customer places must be …` |
+| has placed, placed, was late | the present tense: `places`, `is late` |
 | when | `If …, then …` for a condition, `After you …, …` for something you have done |
+
+`placed by Ann`, `exceeds`, `greater than`, `both … and …` and `the orders that Ann places are …` all work. `unless` goes at the end or right before the conclusion.
 
 A statement cannot say that *some* order exists, that *one of* two things is so, or that a value is *at most* something: name it, or make it a requirement with `must`.
 
@@ -135,6 +141,6 @@ An order is a kind of thing. = 订单是一种事物。
 如果某订单是可退款的，则为该订单退款。
 ```
 
-Every noun needs a word in front that says which: 某订单 (introduces one), 该订单 (points back), 每个订单, 任何订单, 至少 2 个订单. Never a bare 订单. An attribute needs its owner: 该订单的总额. Use 且、或、则、除非; forbid with 任何……都不得…….
+A noun needs a word that says which: 某订单 (introduces one), 该订单 (points back), 每个订单, 任何订单, 至少 2 个订单, or 都 after it (小安提交的订单都……). An attribute needs its owner: 该订单的总额. Use 且、或、则、除非; forbid with 任何……都不得……. Leave out 了、已、被 without a doer, 所有, 只有, 以内.
 
 `tractatus say FILE --in zh` (or `en`) turns a whole text into the other language without changing its meaning.

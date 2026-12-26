@@ -151,6 +151,16 @@ Any order that is damaged is refundable. = 任何损坏的订单都是可退款�
 Does Ann place any order that is damaged? = 小安提交任何损坏的订单吗？
 ```
 
+**3.22** 中文的定语可以说在“每个”前面；有了“都”，“每个”可以不说。说数目的副词可以放在动词前面。
+In Chinese a modifier may come before 每个, 都 alone is enough to mean every one, and words like 至少 may stand before the verb.
+
+```tractatus
+小安提交的每个订单都是可退款的。
+小安提交的订单都是可退款的。 = Every order that Ann places is refundable.
+每个会员都必须至少提交 1 个订单。 = Every member must place at least 1 order.
+如果有至少 2 个订单是损坏的，则小博是会员。 = If at least 2 orders are damaged, then Bob is a member.
+```
+
 **3.25** 有两种读法的句子不收，两种读法都列出来，由作者挑。下面这些都是人人都写、又人人各有理解的句子。
 A sentence with two readings is not accepted; both are listed and the author picks. These are sentences everyone writes and everyone reads their own way.
 
@@ -165,9 +175,18 @@ If a customer is a member or places at least 3 orders and refers Bob, then the c
 If an order is not damaged or refundable, then the order's fee is 0 SGD.
 If an order's total is more than the total of any order that Ann places, then the order is refundable.
 Not every order must have a coupon.
+Every customer must place 1 order.
+The number of orders that every customer places must be at most 5.
+If the total of O1 and O2 is more than 100 SGD, then refund O1.
 每个顾客都提交某订单。
 如果某顾客没有推荐小安和小博，则该顾客是会员。
+每个顾客提交的订单都是可退款的。
+如果某顾客提交的订单的总额超过 100 新元，则该顾客是会员。
+如果某订单的总额超过 O1 的总额 50%，则该订单是可退款的。
 ```
+
+依次是：正好 1 个还是至少 1 个；每位顾客各数各的，还是只数人人都提交过的；两张订单各自的总额，还是加在一起；一位顾客提交就算，还是要人人都提交过；每张订单的总额，还是这位顾客的合计；是它的 50%，还是比它多 50%。
+In order: exactly 1 or at least 1; each customer's own count, or only the orders they all share; each order's total, or the two added up; an order that one customer places, or one that every customer places; the total of each order, or of all of that customer's; 50% of it, or 50% above it.
 
 **3.3** 条件用 `and` / `且` 或 `or` / `或` 连接；`or` 包括两样都有。两种混用时，用括号或逐条列出。
 Conditions are joined by `and` or `or` (which includes both). To mix them, use brackets or a list.
@@ -184,10 +203,11 @@ If an order is damaged or the order's total is less than 5 SGD, then the order i
 则该顾客推荐小安。
 ```
 
-几个名字并列时，动词不用重复。
-Names can be listed without repeating the verb.
+两样都要、两样都不要，有不会弄混的说法。几个名字并列时，动词不用重复。
+For both and for neither there are forms nobody misreads. Names can be listed without repeating the verb.
 
 ```tractatus
+If an order is neither damaged nor refundable, then the order's fee is 0 SGD. = 如果某订单既不是损坏的，也不是可退款的，则该订单的费用是 0 新元。
 If an order's status is draft or paid, then the order's fee is 1 SGD. = 如果某订单的状态是草稿或已付款，则该订单的费用是 1 新元。
 Every customer who refers Ann or Bob is a member. = 每个推荐小安或小博的顾客都是会员。
 ```
@@ -204,8 +224,16 @@ Every order whose total is more than 100 SGD and that Ann places is refundable.
 Every damaged order Ann places is refundable. = 每个小安提交的损坏订单都是可退款的。
 ```
 
-**3.5** 比较：`at most` / `不超过`，`at least` / `不低于`，`less than` / `低于`，`more than` / `超过`，相等就用 `is` / `是`。日期用 `before`、`after`、`on or before`、`on or after` / `早于`、`晚于`、`不晚于`、`不早于`。两边单位要相同。
-Comparisons: `at most`, `at least`, `less than`, `more than`, and `is` for equality; for dates `before`, `after`, `on or before`, `on or after`. Both sides need the same unit.
+**3.41** 被动的说法，只要说出了是谁做的，和主动的是一回事；没说是谁，就不收。
+A passive that names the doer says the same as the active. One that leaves the doer out is not accepted.
+
+```tractatus
+Every order placed by Ann is refundable. = 小安提交的每个订单都是可退款的。
+O2 是小安提交的。 = Ann places O2.
+```
+
+**3.5** 比较：`at most` / `不超过`，`at least` / `不低于`，`less than` / `低于`，`more than` / `超过`，相等就用 `is` / `是`；`exceeds`、`greater than`、`no more than` 也认。日期用 `before`、`after`、`on or before`、`on or after` / `早于`、`晚于`、`不晚于`、`不早于`。两边单位要相同。
+Comparisons: `at most`, `at least`, `less than`, `more than`, and `is` for equality; `exceeds`, `greater than` and `no more than` will also do; for dates `before`, `after`, `on or before`, `on or after`. Both sides need the same unit.
 
 ```tractatus
 If an order's age is at most the refund window, then the order is refundable.
@@ -250,12 +278,13 @@ O1's total is 120 SGD. O1's status is paid. O1's due date is 2027-01-15.
 O2 没有优惠码。
 ```
 
-**4.2** 规则：`If …, then …` / `如果……，则……`，或者 `every`、`no` 开头的一句话。末尾可以加 `unless` / `除非`；前面有两个结论时不行，因为看不出它管几个。
-Rules: `If …, then …`, or a sentence with `every` or `no`. `unless` may follow at the end, but not after two conclusions: it would be unclear whether it covers both.
+**4.2** 规则：`If …, then …` / `如果……，则……`，或者 `every`、`no` 开头的一句话。可以加 `unless` / `除非`，放在末尾或者结论前面都行；有两个结论时不行，因为看不出它管几个。
+Rules: `If …, then …`, or a sentence with `every` or `no`. `unless` may stand at the end or before the conclusion, but not with two conclusions: it would be unclear whether it covers both.
 
 ```tractatus
 If an order's age is at most 30 days, then the order is refundable, unless the order's status is draft.
 任何状态是草稿的订单都不是可退款的。
+除非 O1 是损坏的，否则小博是会员。 = Unless O1 is damaged, Bob is a member.
 ```
 
 **4.3** 要求：`must` / `必须`，禁止：`must not`、`no … may` / `不得`。要求不会推出事实，只检查有没有做到。
@@ -301,13 +330,15 @@ A rule that rests on its own denial says nothing (3.332). A rule whose condition
 
 ## 6 能问的，都能答 · Whatever can be asked can be answered
 
-**6.1** 是不是、哪些、多少个、是多少、为什么。
-Whether, which, how many, what, why.
+**6.1** 是不是、哪些、谁、多少个、是多少、为什么。
+Whether, which, who, how many, what, why.
 
 ```tractatus
 Is O1 refundable? Which orders does Ann place? How many customers are members?
 O1 的总额是多少？哪些订单是损坏的？为什么 O1 是可退款的？
 Why is O2 not refundable?
+Who refers Ann? = 谁推荐小安？
+小安是不是会员？有没有损坏的订单？
 ```
 
 **6.2** 问题后面写上答案，就是一条例子，每次都会核对。
@@ -339,8 +370,8 @@ If an order's age is within 30 days, then the order is refundable.
 每个订单都应当是可退款的。
 ```
 
-**7.2** 这门语言说不了的：时态和过程、可能性大小、信念和意图、比喻和语气。需要时，把它们变成有名字的属性（天数、比例、谁说的），或者声明为“你可以判断……”。
-What this language does not say: tense and process, likelihood, belief and intention, metaphor and tone. Where they matter, turn them into named attributes (an age, a rate, who said so), or declare them as something you judge.
+**7.2** 这门语言说不了的：时态和过程（“提交了”“has placed”不收，只说 `places` / “提交”）、可能性大小、信念和意图、比喻和语气。需要时，把它们变成有名字的属性（天数、比例、谁说的），或者声明为“你可以判断……”。
+What this language does not say: tense and process (write `places`, not `has placed`), likelihood, belief and intention, metaphor and tone. Where they matter, turn them into named attributes (an age, a rate, who said so), or declare them as something you judge.
 
 **7.3** 最基本的词（什么算“损坏”）不能靠别的词说清，只能指着例子、交给事实或判断。`tractatus words` 把这些词列出来：剩下的含糊全在这张表上，不在句子里。
 The most basic words (what counts as *damaged*) cannot be settled by other words, only by facts, by examples, or by someone's judgement. `tractatus words` lists them: whatever vagueness is left is on that list, and not in the sentences.
