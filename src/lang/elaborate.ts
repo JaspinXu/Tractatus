@@ -322,7 +322,7 @@ class Elab {
         let f: Form = { t: 'pred', p: c.pred, xs: args.map((a) => a.x), ...(c.done && { done: true }) };
         for (const i of order.slice(1).reverse()) f = this.wrap(args[i].q, f);
         if (c.neg) f = not(f);
-        f = this.wrap(args[0].q, f);
+        f = this.wrap(args[order[0]].q, f);
         return and(...order.flatMap((i) => args[i].pre), ...apart, f);
       }
       case 'cmp': {
@@ -334,6 +334,7 @@ class Elab {
       case 'isa': {
         const a = this.np(c.a, cx);
         if (!this.isObj(a.type) || !this.lex.overlap(a.type.kind, c.kind)) throw new Fault('never-kind', { type: a.type, kind: c.kind });
+        if (c.soft && this.lex.isa(a.type.kind, c.kind)) return and(...a.pre, this.wrap(a.q, TRUE));
         if (this.lex.isa(a.type.kind, c.kind)) throw new Fault('always-kind', { type: a.type, kind: c.kind });
         const f: Form = { t: 'isa', x: a.x, kind: c.kind };
         return and(...a.pre, this.wrap(a.q, c.neg ? not(f) : f));

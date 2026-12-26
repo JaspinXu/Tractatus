@@ -38,6 +38,7 @@ const READINGS: [text: string, readings: string[]][] = [
   ['每个顾客都必须提交 1 个订单。', ['每个顾客都必须提交恰好 1 个订单。', '每个顾客都必须提交至少 1 个订单。']],
   ['如果有 2 个订单延误，则为 O1 退款。', ['如果恰好 2 个订单延误，则为 O1 退款。', '如果至少 2 个订单延误，则为 O1 退款。']],
   ['If there are 2 shops, then O1 is late.', ['If there are exactly 2 shops, then O1 is late.', 'If there are at least 2 shops, then O1 is late.']],
+  ['Every order is not a damaged order.', ['No order is damaged.', 'There is an order that is not damaged.']],
   // 一个主语几个谓语，也一样
   ['An order is damaged and late.', ['Every order is damaged and is late.', 'There is an order that is damaged and that is late.']],
   ['Every customer is a member and places an order.', ['Every customer is a member and places at least 1 order.', 'There is an order A such that for every customer B, B is a member and B places A.']],
@@ -162,6 +163,8 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['A customer can place an order.', 'already-defined'],
   ['An order can be late.', 'already-defined'],
   ['Ann is an order.', 'never-kind'],
+  ['Ann is a damaged order.', 'never-kind'],
+  ['O1 is an order.', 'always-kind'],
   // 形式不对
   ['O1 places O2.', 'wrong-kind'],
   ["Ann's total is 5 SGD.", 'no-attribute'],

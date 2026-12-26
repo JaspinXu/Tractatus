@@ -284,6 +284,11 @@ class Expand {
       if (pos === 'concl') return again(code, narrow, this.such(r, c, k));
       return [...again(code, narrow), ...((pos === 'fixed' || pos === 'sum') && neg ? again(code, this.such(r, c, k)) : []), ...this.first(r, c, k, pos, code)];
     }
+    // 是损坏的订单：是订单，而且损坏
+    if (c.t === 'isa' && c.rel) {
+      const both: Cond = { t: 'and', xs: [{ t: 'isa', a: { t: 'gap' }, kind: c.kind, soft: true }, c.rel] };
+      return this.cond({ t: 'apply', subj: c.a, body: c.neg ? { t: 'nor', xs: [both] } : both, made: true }, pos);
+    }
     return each(product(xs.map((x) => this.np(x, pos))), (ys) => refill(c, ys));
   }
 
@@ -424,6 +429,7 @@ function recall<T extends RuleAst | AskAst>(ast: T): T {
       case 'such':
         said.set(c.letter, JSON.stringify(c.noun));
         return { ...c, ...(c.when && { when: cond(c.when) }), body: cond(c.body) };
+      case 'isa': return { ...c, a: np(c.a), ...(c.rel && { rel: cond(c.rel) }) };
       default: return refill(c, fields(c).map(np));
     }
   };

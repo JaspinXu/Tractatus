@@ -9,7 +9,8 @@ export const NEGATED: Record<Op, Op> = { '=': '!=', '!=': '=', '<': '>=', '>=': 
 export function fill(body: Cond, subj: NP): Cond {
   const put = (np: NP): NP => (np.t === 'gap' ? subj : np.t === 'attr' ? { ...np, of: put(np.of) } : np);
   switch (body.t) {
-    case 'pred': return { ...body, args: [put(body.args[0]), ...body.args.slice(1)] };
+    // “O1 是小安提交的”：空着的是宾语
+    case 'pred': return { ...body, args: body.args.map(put) };
     case 'cmp': return { ...body, a: put(body.a) };
     case 'isa': return { ...body, a: put(body.a) };
     case 'has': return { ...body, of: put(body.of) };

@@ -73,7 +73,11 @@ export type Cond = (
   /** order：各位置说出来的先后，和编号一致时不写。量词谁管谁由它决定。 */
   | { t: 'pred'; pred: Id; args: NP[]; neg?: boolean; done?: boolean; order?: number[] }
   | { t: 'cmp'; op: Op; a: NP; b: NP }
-  | { t: 'isa'; a: NP; kind: Id; neg?: boolean }
+  /**
+   * rel：“O1 是损坏的订单”“the buyer is a customer who refers Ann”。读法展开时拆成两句：是订单（soft），而且损坏。
+   * soft：本来就是这一种，就等于没说；不当作废话来报。
+   */
+  | { t: 'isa'; a: NP; kind: Id; neg?: boolean; rel?: Cond; soft?: true }
   | { t: 'has'; attr: Id; of: NP; neg?: boolean }
   | { t: 'there'; np: NP }
   /** 对于每个商店甲，…… / 有至少 n 个商店甲使得……：别的句式放不下时，它总放得下。 */

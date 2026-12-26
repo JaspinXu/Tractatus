@@ -197,6 +197,13 @@ export function plainAst(s: Sense, overlap: (a: Id, b: Id) => boolean, list = fa
       const n = names.get(x.v)!;
       return n.letter ? { t: 'new', noun: n.noun, letter: n.letter } : { t: 'each', noun: n.noun };
     });
+    // 没有别的条件：“对于每个订单，该订单不是损坏的”直接说“任何订单都不是损坏的”
+    if (style === 'in' && s.vars.length === 1 && !s.vars[0].letter && s.concls.length === 1 && !body.length && !done.length) {
+      const { v, kind } = s.vars[0];
+      const { mode, f } = s.concls[0];
+      const [t, g] = f.t === 'not' ? (['none', f.f] as const) : (['each', f] as const);
+      if (simple(g) && g.t !== 'not' && seat(g, v) >= 0) return { t: 'rule', then: [{ mode, c: seated(g, v, { t, noun: { kind } }, ref) }] };
+    }
     const xs = body.map((f) => toCond(f, inline ? { of: intro, style, letters } : ref));
     return {
       t: 'rule',

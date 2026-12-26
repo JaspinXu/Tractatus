@@ -178,6 +178,27 @@ then the order is refundable.`,
   ['If a customer places an order and the order is late, then refund the order.', '如果某顾客提交的订单延误，则为该订单退款。'],
   ['Which orders that a member places are late?', '会员提交的哪些订单延误？'],
 
+  // O1 是小安提交的：“是……的”说的就是小安提交 O1
+  ['Ann places O1.', 'O1 是小安提交的。'],
+  ['Ann does not place O2.', 'O2 不是小安提交的。'],
+  ['If Ann places an order, then refund the order.', '如果某订单是小安提交的，则为该订单退款。'],
+  ['If a member places an order, then refund the order.', '如果某订单是会员提交的，则为该订单退款。'],
+  ['Does Ann place O1?', 'O1 是小安提交的吗？'],
+  ['If an order is late, then Ann does not place the order.', '任何延误的订单都不是小安提交的。'],
+  // 定语里不说“把”
+  ['Every order that Marina sends to Home is late.', 'Marina 寄到家的每个订单都延误。'],
+  // 是损坏的订单 / is a damaged order：说的就是它损坏
+  ['O1 is a damaged order.', 'O1 是损坏的订单。'],
+  ['O1 is damaged.', 'O1 是损坏订单。'],
+  ['O1 is not a damaged order.', 'O1 不是损坏的订单。'],
+  ['If an order is a late order that Ann places, then refund the order.', '如果某订单是小安提交的延误的订单，则为该订单退款。'],
+  ["If an order's buyer is a customer who refers Ann, then refund the order.", '如果某订单的买家是推荐小安的顾客，则为该订单退款。'],
+  ["If an order's buyer refers Ann, then refund the order.", '如果某订单的买家是推荐小安的顾客，则为该订单退款。'],
+  ["If an order's buyer is not a customer who refers Ann, then refund the order.", '如果某订单的买家不是推荐小安的顾客，则为该订单退款。'],
+  ['If a customer is a gold customer who refers Ann, then the customer is a member.', '如果某顾客是推荐小安的黄金顾客，则该顾客是会员。'],
+  ['Every order is a damaged order.', '每个订单都是损坏的订单。'],
+  ['Is O1 a damaged order?', 'O1 是损坏的订单吗？'],
+
   // 数目的副词放在动词前面
   ['Every customer must place at least 1 order.', '每个顾客都必须至少提交 1 个订单。'],
   ['Every customer must place exactly 1 order.', '每个顾客都必须恰好提交 1 个订单。'],

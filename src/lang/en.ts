@@ -176,6 +176,11 @@ const adjectives: P<Cond> = alt(
 const both = (a?: Cond, b?: Cond): { rel?: Cond } => (a && b ? { rel: { t: 'and', xs: [a, b] } } : a || b ? { rel: a ?? b } : {});
 const N = (n: 'sg' | 'pl'): P<NounPhrase> => rule(`en.N.${n}`, () => seq([opt(adjectives), noun(n), opt(rel(n))], (adj, noun, rel) => ({ noun, ...both(adj, rel) })));
 
+/** 是一个什么样的东西。当名词用的性质（a member who …）也是它的样子。 */
+const described = (n: NounPhrase): Cond => {
+  const prop: Cond[] = n.noun.prop ? [{ t: 'pred', pred: n.noun.prop, args: [{ t: 'gap' }] }] : [];
+  return { t: 'isa', a: { t: 'gap' }, kind: n.noun.kind, rel: prop.length ? { t: 'and', xs: [...prop, n.rel!] } : n.rel! };
+};
 const suchThat: P<Cond> = seq([kw('such that'), kw('('), S_, kw(')')], (_, __, c) => c);
 const agg: P<NP> = rule('en.AGG', () => alt<NP>(
   seq([kw('the number of'), noun('pl'), letter, suchThat], (_, noun, letter, such) => ({ t: 'agg', op: 'number', noun, letter, such })),
@@ -307,6 +312,8 @@ const copula = (form: VForm): P<Cond> => {
     isPlural(form)
       ? map(only(noun('pl'), (n) => !n.prop), (n): Cond => ({ t: 'isa', a: { t: 'gap' }, kind: n.kind }))
       : seq([A, only(noun('sg'), (n) => !n.prop)], (_, n): Cond => ({ t: 'isa', a: { t: 'gap' }, kind: n.kind })),
+    // is a damaged order / are customers who refer Ann
+    isPlural(form) ? map(only(N('pl'), (n) => !!n.rel), described) : seq([A, only(N('sg'), (n) => !!n.rel)], (_, n) => described(n)),
   );
   if (!be) return body;
   const yes = seq([kw(be), body], (_, c) => c);

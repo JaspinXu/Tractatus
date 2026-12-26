@@ -12,6 +12,8 @@ const STEMS = '甲乙丙丁戊己庚辛壬癸';
 /** “是损坏的”“是会员”：谓词本身带系词。 */
 const isBe = (f: VerbForm) => 'lit' in f.parts[0] && f.parts[0].lit.startsWith('是');
 
+const isBa = (p: Part) => 'lit' in p && p.lit === '把';
+
 // ── 文法 ───────────────────────────────────────────────────────────────
 
 interface NounPhrase {
@@ -202,7 +204,10 @@ const all = (s: NP): P<boolean> => (plural(s) ? map(opt(ALL), (x) => !!x) : (_c,
 const every1: P<NP> = seq([N, opt(seq([kw('的'), many(attrNoun, kw('的'))], (_, as) => as)), ALL], (n, as) => (as ?? []).reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'each', ...n }));
 const subject = (s: NP) => s.t !== 'you';
 
-function pattern(parts: Part[], skip?: number): P<NP[]> {
+/** skip 是从句里挖掉的空位。“把”跟着宾语走：把订单寄到地址，Marina 寄到家的订单。 */
+function pattern(all: Part[], skip?: number): P<NP[]> {
+  const slot = all.findIndex((p) => 'slot' in p && p.slot === skip);
+  const parts = slot > 0 && isBa(all[slot - 1]) ? all.filter((_, k) => k !== slot - 1) : all;
   return (c, i) => {
     let open: { args: NP[]; i: number }[] = [{ args: [{ t: 'gap' }], i }];
     for (const p of parts) {
@@ -290,9 +295,27 @@ const shared: P<Cond> = rule('zh.SHARED', () => {
   );
 });
 
-const vp1: P<Cond> = rule('zh.VP1', () => alt(verb(), copula));
-const vp: P<Cond> = rule('zh.VP', () => alt(map(chain(vp1, conj), spread), shared));
 const gapped: P<Cond> = rule('zh.GAP', () => verb('one'));
+/** 从句自己的主语。“顾客提交的订单”里的“顾客”可以不带“某”。 */
+const doer: P<NP> = rule('zh.DOER', () => alt(np1, several, map(N, (n): NP => ({ t: 'new', some: 'bare', ...n }))));
+/** O1 是小安提交的：说的就是小安提交 O1。先说的是 O1，后说的是小安。 */
+const passive: P<Cond> = rule('zh.PASSIVE', () => {
+  const by = seq([doer, gapped, kw('的')], (s, c): Cond => {
+    if (c.t !== 'pred') return c;
+    const k = c.args.findIndex((x) => x.t === 'gap2');
+    const order = c.order ?? c.args.map((_, i) => i);
+    return { ...c, args: openGap([s, ...c.args.slice(1)]), order: [k, ...order.filter((i) => i !== k)] };
+  });
+  return alt(seq([kw('是'), by], (_, c) => c), seq([kw('不是'), by], (_, c) => negate(c)!));
+});
+/** 是损坏的订单 / 是推荐小安的顾客 */
+const described: P<Cond> = rule('zh.DESCRIBED', () => {
+  const what = seq([opt(kw('一个')), only(N, (n) => !!n.rel)], (_, n): Cond => ({ t: 'isa', a: gap, kind: n.noun.kind, rel: stack([...(n.noun.prop ? [{ t: 'pred', pred: n.noun.prop, args: [gap] } as Cond] : []), n.rel!]) }));
+  return alt(seq([kw('是'), what], (_, c) => c), seq([kw('不是'), what], (_, c) => negate(c)!));
+});
+
+const vp1: P<Cond> = rule('zh.VP1', () => alt(verb(), copula, passive, described));
+const vp: P<Cond> = rule('zh.VP', () => alt(map(chain(vp1, conj), spread), shared));
 
 /** “损坏的订单”：性质放在名词前面时不说“是”。 */
 const adjective: P<Cond> = (c, i) =>
@@ -321,8 +344,7 @@ const rel: P<Cond> = rule('zh.REL', () => {
     vp1,
     shared,
     adjective,
-    // 顾客提交的订单：定语里的“顾客”可以不带“某”
-    bind(alt(np1, several, map(N, (n): NP => ({ t: 'new', some: 'bare', ...n }))), (s) => seq([all(s), gapped], (all, c): Cond => {
+    bind(doer, (s) => seq([all(s), gapped], (all, c): Cond => {
       if (c.t !== 'pred') return c;
       const by = (x: NP): Cond => ({ ...c, args: openGap([x, ...c.args.slice(1)]), ...(!all && !c.neg && x.t === 'each' && { own: true }) });
       // 小安和小博都提交的订单
@@ -330,7 +352,9 @@ const rel: P<Cond> = rule('zh.REL', () => {
     })),
     seq([chainOf, vp1], (of, c) => fill(c, of(gap))),
   );
-  const item: P<Cond> = seq([one, opt(kw('的'))], (c) => c);
+  // “损坏的”自己带着“的”，不再加一个
+  const de = kw('的');
+  const item: P<Cond> = (c, i) => one(c, i).flatMap((h) => (c.toks[h.i - 1].s === '的' ? [h] : [h, ...de(c, h.i).map((d) => ({ v: h.v, i: d.i }))]));
   return (c, i) => map(chain(item, conj), spread)(c, i).filter((h) => c.toks[h.i - 1].s === '的' || (c.miss(h.i, '的'), false));
 });
 
@@ -737,8 +761,8 @@ export class SayZh {
       at = at.of;
     }
     if (at.t === 'gap') return `${path.join('的')}${this.vp(c)}`;
-    // “你没有为退款的订单”：空出来的位置夹在动词中间，读着就断了
-    if (c.t === 'pred' && !this.lex.verb(this.lex.preds.get(c.pred)!, 'zh').parts.slice(0, -1).every((p) => 'lit' in p || c.args[p.slot].t !== 'gap')) throw new Unsayable();
+    // “你没有为退款的订单”：空出来的位置夹在动词中间，读着就断了；“把”字句里的可以拿掉“把”
+    if (c.t === 'pred' && !this.lex.verb(this.lex.preds.get(c.pred)!, 'zh').parts.slice(0, -1).every((p, i, ps) => 'lit' in p || c.args[p.slot].t !== 'gap' || (i === 1 && isBa(ps[0])))) throw new Unsayable();
     // “至少 1 个顾客提交的”就是“顾客提交的”
     const any = (subj.t === 'count' && subj.op === '>=' && subj.n === '1' && !('neg' in c && c.neg)) || (subj.t === 'new' && subj.some === 'bare');
     const who = any ? this.full(subj as { noun: Noun; rel?: Cond }) : this.np(subj);
@@ -747,7 +771,8 @@ export class SayZh {
   }
 
   private pattern(parts: Part[], args: NP[]): string {
-    return parts.map((p) => ('lit' in p ? p.lit : args[p.slot].t === 'gap' || args[p.slot].t === 'gap2' ? '' : this.np(args[p.slot]))).reduce((a, b) => glue(a, b), '');
+    const empty = (p?: Part) => !!p && 'slot' in p && (args[p.slot].t === 'gap' || args[p.slot].t === 'gap2');
+    return parts.map((p, i) => ('slot' in p ? (empty(p) ? '' : this.np(args[p.slot])) : isBa(p) && empty(parts[i + 1]) ? '' : p.lit)).reduce((a, b) => glue(a, b), '');
   }
 
   vp(c: Cond): string {
