@@ -72,6 +72,14 @@ const READINGS: [text: string, readings: string[]][] = [
   ['The total of the late orders does not exceed 5 SGD.', ['The total of no order that is late is more than 5 SGD.', 'At least 1 order whose total is at most 5 SGD is late.', 'The sum of the totals of the orders that are late is at most 5 SGD.']],
   ['The late orders must not be damaged or refundable.', ['If an order is late, then the order must not be damaged and the order must not be refundable.', 'If an order is late, then it must hold that the order is not damaged or the order is not refundable.']],
   ['小安是会员，或者小安提交 O1，并且小安提交 O2。', ['以下任一项成立：\n- 小安是会员\n- 小安提交 O1，且小安提交 O2。', '以下各项都成立：\n- 小安是会员，或小安提交 O1\n- 小安提交 O2。']],
+  [
+    "Every order's total must not exceed the total of at least 2 orders.",
+    ["Every order's total must be at most the total of at least 2 orders.", "For every order, it must hold that there are at most 1 order A such that the order's total is more than A's total."],
+  ],
+  ['Ann must not place at least 2 orders.', ['Ann must place at most 1 order.', 'There must be at least 2 orders that Ann does not place.']],
+  ['如果小安没有提交恰好 2 个订单，则 O1 延误。', ['如果小安提交至多 1 个订单，或小安提交至少 3 个订单，则 O1 延误。', '如果有恰好 2 个小安没有提交的订单，则 O1 延误。']],
+  // who 说的是哪一位
+  ['Every customer referred by a member who places O1 is a member.', ['Every customer that a member who places O1 refers is a member.', 'Every customer that a member refers and who places O1 is a member.']],
   ['Every order must not be placed by every customer.', ['For every order, there must be a customer who does not place the order.', 'For every order and every customer, the customer must not place the order.']],
   ['O1 和 O2 不是损坏的或可退款的。', ['O1 不是损坏的且不是可退款的，且 O2 不是损坏的且不是可退款的。', 'O1 不是损坏的或不是可退款的，且 O2 不是损坏的或不是可退款的。']],
   // 不得超过至少 2 个……：两说

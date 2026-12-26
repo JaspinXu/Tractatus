@@ -326,7 +326,7 @@ class Expand {
     if (c.t === 'cmp' && c.flipped) {
       const { flipped: _, ...x } = c;
       const back: Cond = { ...x, op: NEGATED[c.op] };
-      const not: Cond = kindOf(c.a) ? { t: 'apply', subj: c.a, body: { t: 'nor', xs: [{ ...back, a: reroot(c.a, { t: 'gap' }) }] }, made: true } : { t: 'nor', xs: [back], made: true };
+      const not: Cond = kindOf(c.a) ? { t: 'apply', subj: c.a, body: { t: 'nor', xs: [{ ...back, a: { t: 'gap' } }] }, made: true } : { t: 'nor', xs: [back], made: true };
       return again('not-count', x, not);
     }
     const known = pos === 'concl' ? this.known(c, pos) : undefined;
@@ -358,12 +358,20 @@ class Expand {
       return again('double-not', ...(neg ? [same(one(n)), same(none(n))] : [same(one(n), 'each'), same(one(n), 'none')]));
     }
 
+    // Ann does not place at least 2 orders：不到 2 个，还是有 2 个没提交？（more than、fewer than 没有后一种说法）
+    const m = xs.findIndex((x, k) => { const r = root(x); return k > 0 && r.t === 'count' && ['>=', '<=', '='].includes(r.op) && !(r.op === '>=' && r.n === '1'); });
+    if (c.t === 'pred' && neg && m > 0 && !c.joint) {
+      const n = root(xs[m]) as Extract<NP, { t: 'count' }>;
+      const inner = this.such(n, tight(q[0] ? refill(c, xs.map((x, i) => (i ? x : { t: 'gap' }))) : c), m, { op: n.op, n: n.n });
+      return again('not-count', { ...tight(c), joint: true }, q[0] ? { t: 'apply', subj: xs[0], body: inner, made: true } : inner);
+    }
+
     // Ann does not place every order：漏了几个，还是一个都没有？
     const e = q.findIndex((x, k) => x === 'each' && k > 0);
     if (c.t === 'pred' && neg && e > 0) {
       const n = root(xs[e]) as Full;
       // Every order must not be placed by every customer：一张一张地说，每张都有人没提交
-      const inner = this.such(n, tight(q[0] ? refill(c, xs.map((x, i) => (i ? x : reroot(x, { t: 'gap' })))) : c), e);
+      const inner = this.such(n, tight(q[0] ? refill(c, xs.map((x, i) => (i ? x : { t: 'gap' }))) : c), e);
       return again('not-every', q[0] ? { t: 'apply', subj: xs[0], body: inner, made: true } : inner, zero(e));
     }
     // 每个员工都不得批准每个订单：说的是“不全批准”，还是“一个都不批准”？

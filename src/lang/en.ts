@@ -379,6 +379,8 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       seq([kw('whose'), chainOf, vp1('sg')], (_, of, c) => fill(c, of({ t: 'gap' }))),
       passive,
       seq([kw('not'), passive], (_, c): Cond => ({ ...negate(c)!, loose: true })),
+      // placed by a member that is late：that 说的可能是前面那个订单，不是会员
+      seq([passive, who, vp(n)], (a, _, b): Cond => ({ t: 'and', xs: [a, b] })),
       // that Ann places or Bob places
       seq([who, only(chain(clauseWithout, conj), (c) => c.t === 'and' || c.t === 'or')], (_, c) => c),
     );
