@@ -9,7 +9,7 @@
  * 结果写进 bench/results/write.json。
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { compile, conflicts, judge } from '../src/index.ts';
+import { compile, conflicts, judge, settle } from '../src/index.ts';
 import { json, pool, present, yes, type Model } from './models.ts';
 import { TASKS, type Task } from './tasks.ts';
 
@@ -28,7 +28,7 @@ function complaints(t: Task, draft: string): string[] {
   });
   if (said.length) return said;
   if (p.items.length === own) return ['There are no rules yet.'];
-  return conflicts(p).map((c) => `${c.items.map((i) => p.items[i].text).join('\n')}\n  ${c.scene} ${c.text}`);
+  return conflicts(p).map((c) => `${c.items.map((i) => p.items[i].text).join('\n')}\n  ${c.scene} ${c.text}${settle(p, c).map((w) => `\n  If “${p.items[w.wins].text}” wins, the other becomes: ${w.text[p.items[w.item].lang]}`).join('')}`);
 }
 
 const clean = (text: string) => text.replace(/^\s*```.*$/gm, '').trim();
