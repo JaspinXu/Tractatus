@@ -66,7 +66,7 @@ const rows: object[] = [];
 const failed: string[] = [];
 await Promise.all(models.map(async (m) => {
   const jobs = Array.from({ length: times }, (_, round) => tasks.flatMap((t) => (['write', 'decide'] as const).map((way) => ({ round, t, way })))).flat();
-  const got = await pool(jobs, 3, async (j) => {
+  const got = await pool(jobs, 5, async (j) => {
     const r = j.way === 'write' ? await write(m, j.t) : await decide(m, j.t);
     process.stderr.write(j.way === 'write' ? 'w' : 'd');
     return r;
