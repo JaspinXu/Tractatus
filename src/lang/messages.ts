@@ -10,7 +10,7 @@ import { pangu, SayZh } from './zh.ts';
 import { Say } from './en.ts';
 
 /** 把词条、类型说成人话。 */
-export class Show {
+class Show {
   readonly lex: Lexicon;
   readonly lang: Lang;
   private en: Say;
@@ -58,7 +58,7 @@ const q = (s: string) => `“${s}”`;
 const stop = (s: string, mark: string) => (/[?？]$/.test(s) ? s : s + mark);
 const each = (xs: string[], or: string) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(or === '、' ? '、' : ', ')}${or === '、' ? '、' : ' or '}${xs.at(-1)}`);
 
-export const TEXTS: Record<string, Text> = {
+const TEXTS: Record<string, Text> = {
   // 读不懂
   'cannot-read': {
     ref: '4.002',

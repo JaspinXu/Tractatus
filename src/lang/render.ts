@@ -11,7 +11,7 @@ import type { DefAst, Lang } from './types.ts';
 const HAN = /\p{Script=Han}/u;
 
 /** 标题可以写成“Words = 词语”，换语言时两边对调。 */
-export function heading(text: string, lang: Lang): string {
+function heading(text: string, lang: Lang): string {
   const parts = text.split(/\s+=\s+/);
   if (parts.length !== 2) return text;
   const i = parts.findIndex((x) => HAN.test(x) === (lang === 'zh'));

@@ -420,4 +420,4 @@ export class Lexicon {
   }
 }
 
-export const showVerb = (f: VerbForm) => f.parts.map((p) => ('lit' in p ? p.lit : '…')).join(' ');
+const showVerb = (f: VerbForm) => f.parts.map((p) => ('lit' in p ? p.lit : '…')).join(' ');

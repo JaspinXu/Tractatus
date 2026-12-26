@@ -8,7 +8,7 @@
 import { NEGATED } from './build.ts';
 import { Fault } from './fault.ts';
 import { DAY, sameType, YOU, type Lexicon } from './lexicon.ts';
-import type { AskAst, Ast, Cond, Form, Id, Mode, Noun, NP, Op, RuleAst, Sense, Term, Type, Var } from './types.ts';
+import type { AskAst, Ast, Cond, Form, Id, Noun, NP, Op, RuleAst, Sense, Term, Type, Var } from './types.ts';
 
 const TRUE: Form = { t: 'true' };
 
@@ -529,5 +529,3 @@ export function elaborate(ast: Ast, lex: Lexicon): Sense {
   if (ast.t === 'ask') return new Elab(lex, true).ask(ast);
   return new Elab(lex).rule(ast);
 }
-
-export type { Mode };

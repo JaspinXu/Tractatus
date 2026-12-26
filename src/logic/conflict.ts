@@ -11,10 +11,10 @@
 import type { Program } from '../lang/compile.ts';
 import { and, not } from '../lang/elaborate.ts';
 import type { Lexicon } from '../lang/lexicon.ts';
-import { DAY, sameType } from '../lang/lexicon.ts';
+import { DAY } from '../lang/lexicon.ts';
 import { Rat } from '../lang/rational.ts';
 import type { Form, Head, Id, Lang, NP, Rule, Term, Type } from '../lang/types.ts';
-import { lawsOf, thingsOf } from './judge.ts';
+import { lawsOf } from './judge.ts';
 import { constant, plus, scale, solve, unknown, type Con, type Lin } from './linear.ts';
 import { Teller } from './why.ts';
 import { World, type Law, type Thing, type Told, type V } from './world.ts';
@@ -344,7 +344,7 @@ function build(q: Search, s: State): { things: Thing[]; told: Told[] } | null {
   }
   const roots = [...new Set([...s.kinds.keys()].map((v) => q.root({ t: 'var', v }, s)).flatMap((t) => (t.t === 'var' ? [t.v] : [])))];
   const name = new Map<string, V>();
-  const things: Thing[] = thingsOfRules(q, s);
+  const things: Thing[] = named(q);
   let texts = 0;
   const pick = (i: number): boolean => {
     if (i === roots.length) return true;
@@ -440,7 +440,7 @@ function build(q: Search, s: State): { things: Thing[]; told: Told[] } | null {
 }
 
 /** 规则里点了名的东西，也要放进情形里。 */
-function thingsOfRules(q: Search, _s: State): Thing[] {
+function named(q: Search): Thing[] {
   return [...q.lex.names.values()].filter((n) => q.lex.kinds.get(n.kind)?.values || JSON.stringify(q.laws).includes(`"id":"${n.id}"`)).map((n) => ({ v: n.id, kind: n.kind }));
 }
 
@@ -674,5 +674,3 @@ function describe(p: Program, w: World, b: { things: Thing[]; told: Told[] }, la
   return { scene, facts, text: text(t) };
 }
 const startsWithName = (p: Program, s: string) => /^[A-Z]('|\b(?!\w))/.test(s) || [...p.lex.names.values()].some((n) => Object.values(n.forms).some((f) => s.startsWith(f)));
-
-export { sameType, thingsOf };

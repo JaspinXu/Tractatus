@@ -10,7 +10,7 @@ import { lineCol } from '../lang/text.ts';
 const TEXT = z.string().describe('The whole text in Tractatus, definitions included.');
 const text = (s: string, isError = false) => ({ content: [{ type: 'text' as const, text: s }], ...(isError && { isError }) });
 
-export function createServer(): McpServer {
+function createServer(): McpServer {
   const server = new McpServer({ name: 'tractatus', version: JSON.parse(asset('package.json')).version }, {
     instructions: 'Tractatus is a controlled language, in English or Chinese, in which every sentence has exactly one meaning. Call `guide` once before writing it. Write the text, `check` it, and settle what it reports: when a sentence has several readings, or two rules clash, show them to the person and let them choose.',
   });

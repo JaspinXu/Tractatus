@@ -45,7 +45,6 @@ export interface Item {
 
 export interface Problem {
   code: string;
-  level: 'error' | 'warning';
   text: string;
   /** 《逻辑哲学论》里对应的命题。 */
   ref: string;
@@ -136,7 +135,7 @@ export class Program {
     for (const x of this.items) if (x.sense) Object.assign(x, identify(x.sense, this.lex), { logic: bones(x.sense, this.lex) });
   }
 
-  get ok(): boolean { return !this.problems.some((p) => p.level === 'error'); }
+  get ok(): boolean { return !this.problems.length; }
 
   private guard(item: Item, toks: Tok[], f: () => void): void {
     try {
@@ -157,7 +156,7 @@ export class Program {
     const a = t ? t.a : item.a;
     const b = t ? t.b : item.b;
     const problem: Problem = {
-      code: e.code, level: 'error', text, ref, a, b, ...lineCol(this.src, a), item: this.items.indexOf(item),
+      code: e.code, text, ref, a, b, ...lineCol(this.src, a), item: this.items.indexOf(item),
       ...(args.readings ? { readings: args.readings as Problem['readings'] } : {}),
     };
     this.problems.push(problem);

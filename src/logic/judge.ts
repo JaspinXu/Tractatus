@@ -1,7 +1,7 @@
 /** 把一篇文字从头到尾核一遍：世界是什么样、有没有矛盾、要求做到没有、问题的答案、该做的事。 */
 import { compile, type Program, type Problem } from '../lang/compile.ts';
 import { Fault } from '../lang/fault.ts';
-import type { Form, Id, Lang, Lit, Sense, Term } from '../lang/types.ts';
+import type { Form, Id, Lang, Sense } from '../lang/types.ts';
 import { Teller } from './why.ts';
 import { World, type Env, type Law, type Need, type Thing, type Told, type V } from './world.ts';
 
@@ -136,7 +136,7 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
   const ui = at(Math.max(0, p.items.findIndex((x) => x.sense)));
   const needs = [...world.needs.values()].map((need) => ({ need, text: ui.question(need) }));
   if (needs.length) todo.length = 0;
-  const ok = !problems.some((x) => x.level === 'error') && !clashes.length && !broken.length && !failed.length;
+  const ok = !problems.length && !clashes.length && !broken.length && !failed.length;
   return { program: p, world, clashes, broken, missing, answers, failed, todo, needs, problems, ok };
 }
 
@@ -191,4 +191,3 @@ export function ask(p: Program, question: string, opts: JudgeOptions = {}): Answ
 }
 
 /** 一句话说的值。 */
-export type { Lit, Term };

@@ -157,7 +157,7 @@ const K = (() => {
 })();
 const H = [2, 3, 5, 7, 11, 13, 17, 19].map((p) => (Math.sqrt(p) % 1) * 2 ** 32 | 0);
 
-export function sha256(text: string): string {
+function sha256(text: string): string {
   const data = new TextEncoder().encode(text);
   const size = ((data.length + 8) >> 6) + 1;
   const words = new Int32Array(size * 16);

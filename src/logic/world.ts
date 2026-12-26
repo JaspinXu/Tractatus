@@ -6,7 +6,6 @@
  * 东西的个数有限、每个属性至多一个值，所以一定算得完：能问的都能答（6.5）。
  */
 import type { Lexicon } from '../lang/lexicon.ts';
-import { DAY } from '../lang/lexicon.ts';
 import { holds as compare, Rat } from '../lang/rational.ts';
 import type { Form, Id, Lit, Rule, Term } from '../lang/types.ts';
 
@@ -128,7 +127,7 @@ export function dayOf(iso: string): number { return Math.round(Date.parse(`${iso
 export function isoOf(day: number): string { return new Date(day * 86400000).toISOString().slice(0, 10); }
 
 const rats = new Map<V, Rat>();
-export function ratOf(v: V): Rat {
+function ratOf(v: V): Rat {
   let r = rats.get(v);
   if (!r) rats.set(v, (r = Rat.of(v.slice(1))));
   return r;
@@ -592,7 +591,7 @@ export class World {
 const tops = (f: Form): Extract<Form, { t: 'pred' }>[] => (f.t === 'pred' ? [f] : f.t === 'and' ? f.fs.flatMap(tops) : []);
 
 /** 规则依赖哪些关系和属性。wait：要等它全部算完（否定、全称、计数、合计）。 */
-export function dependencies(rule: Rule): { node: string; wait: boolean }[] {
+function dependencies(rule: Rule): { node: string; wait: boolean }[] {
   const out: { node: string; wait: boolean }[] = [];
   const term = (t: Term, wait: boolean): void => {
     if (t.t === 'attr') {
@@ -654,6 +653,3 @@ function calc(op: '+' | '-' | '*' | '/', a: V, b: V): V | undefined {
   if (op === '/' && y.sign === 0) return undefined;
   return `#${{ '+': () => x.add(y), '-': () => x.sub(y), '*': () => x.mul(y), '/': () => x.div(y) }[op]()}`;
 }
-
-/** 日期差的单位。 */
-export const DAYS = DAY;

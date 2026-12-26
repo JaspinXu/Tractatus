@@ -22,8 +22,8 @@ const tag = { en: 'en', zh: 'zh-Hans' };
 type Both = Record<Lang, string>;
 
 /** 三格一行：左、门梃、右。 */
-const pair = (cls: string, text: Both, mid = '', el = 'div') =>
-  `<${el} class="${cls}">${LANGS.map((l) => `<div class="cell ${l}" lang="${tag[l]}">${text[l]}</div>`).join(`<div class="mark">${mid}</div>`)}</${el}>`;
+const pair = (cls: string, text: Both, mid = '', button?: string) =>
+  `<${button === undefined ? 'div' : `button type="button" ${button}`} class="${cls}">${LANGS.map((l) => `<div class="cell ${l}" lang="${tag[l]}">${text[l]}</div>`).join(`<div class="mark">${mid}</div>`)}</${button === undefined ? 'div' : 'button'}>`;
 
 // ── 开场 ───────────────────────────────────────────────────────────────
 
@@ -41,7 +41,7 @@ function hero(chosen?: number): void {
   if (chosen === undefined) {
     box.innerHTML = [
       pair('pair', { en: `<p class="big">${ASKED.en}</p><p class="why">The same product, or one each? The sentence does not say. Pick what you mean.</p>`, zh: `<p class="big" lang="zh-Hans">${ASKED.zh}</p><p class="why">是同一个商品，还是各有各的？这句话没有说。请选你要说的那一种。</p>` }, `<div class="unsettled">${readings.map((r) => glyph(r.id)).join('')}</div>`),
-      ...readings.map((r, i) => pair('pair choice" type="button" data-pick="' + i, { en: esc(r.en), zh: esc(r.zh) }, pics[i], 'button')),
+      ...readings.map((r, i) => pair('pair choice', { en: esc(r.en), zh: esc(r.zh) }, pics[i], `data-pick="${i}"`)),
     ].join('');
     return;
   }
@@ -117,7 +117,7 @@ function split(text: string): Row[] {
     ...p.items.map((x) => {
       const src: Lang = x.lang;
       const row = newRow({ src, both: !!x.link && x.ast?.t === 'def' });
-      row.text[src] = x.text + (/[.。?？]$/.test(x.text) ? '' : '');
+      row.text[src] = x.text;
       if (x.link) row.text[x.link.lang] = x.link.text;
       return { a: x.a, row };
     }),
@@ -242,6 +242,9 @@ function pasted(e: ClipboardEvent, row: Row): void {
 
 // ── 重算与呈现 ─────────────────────────────────────────────────────────
 
+/** 写到一半关掉也不丢：文字存在这台机器的浏览器里，下次打开接着写。 */
+const KEPT = 'tractatus';
+let sample: string | undefined;
 let reports: Record<Lang, Report>;
 let clashes: Record<Lang, Conflict[]>;
 let last = { text: '', at: [] as { row: Row; a: number }[] };
@@ -265,9 +268,9 @@ function update(): void {
   paint();
   cost = performance.now() - from;
   try {
-    localStorage.setItem('tractatus', last.text);
+    localStorage.setItem(KEPT, JSON.stringify({ sample, text: last.text }));
   } catch {
-    // 本地文件或隐私模式下可能不让存，那就不存
+    // 隐私模式下可能不让存，那就不存
   }
 }
 
@@ -330,7 +333,7 @@ function paint(): void {
     if ((problem || paradox) && !writing) {
       const p = (problem ?? paradox)!;
       lines.push(pair('line trouble', { en: esc(program.tell(p, 'en')), zh: esc(program.tell(p, 'zh')) }));
-      for (const [k, r] of (p.readings ?? []).entries()) lines.push(pair(`reading" type="button" data-row="${row.id}" data-read="${k}`, { en: esc(r.en), zh: esc(r.zh) }, glyph(r.id), 'button'));
+      for (const [k, r] of (p.readings ?? []).entries()) lines.push(pair('reading', { en: esc(r.en), zh: esc(r.zh) }, glyph(r.id), `data-row="${row.id}" data-read="${k}"`));
     }
     const answer = i === undefined ? -1 : reports.en.answers.findIndex((a) => a.item === i);
     if (answer >= 0) lines.push(pair('line answer', { en: esc(reports.en.answers[answer].text), zh: esc(reports.zh.answers[answer].text) }));
@@ -475,6 +478,7 @@ function open(text: string, key?: string): void {
   told = [];
   no = new Set();
   active = undefined;
+  sample = key;
   load(split(text));
   for (const b of document.querySelectorAll<HTMLElement>('.samples button')) b.setAttribute('aria-pressed', String(b.dataset.key === key));
 }
@@ -548,12 +552,15 @@ $<HTMLInputElement>('input[type=file]').addEventListener('change', async (e) => 
   input.value = '';
 });
 document.addEventListener('selectionchange', () => active && document.activeElement === field(active.row, active.lang) && tiles());
-document.addEventListener('focusin', (e) => {
-  for (const r of rows) r.el.classList.remove('lit');
-  void e;
-});
 new ResizeObserver(() => program && wires(new Map([...itemOf].map(([r, i]) => [i, r])))).observe(doc);
 
 $('.samples').innerHTML = LANGS.map((l) => `<div class="cell ${l}" lang="${tag[l]}">${SAMPLES.map((s) => `<button type="button" data-key="${s.key}">${s.name[l]}</button>`).join('')}</div>`).join('<div class="mark"></div>');
 hero();
-open(refund, 'refund');
+let kept: { sample?: string; text: string } | null = null;
+try {
+  kept = JSON.parse(localStorage.getItem(KEPT) ?? 'null');
+} catch {
+  // 存的东西读不出来，就当没有
+}
+if (kept?.text) open(kept.text, kept.sample);
+else open(refund, 'refund');

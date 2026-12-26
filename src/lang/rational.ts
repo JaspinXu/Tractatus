@@ -66,7 +66,6 @@ export class Rat {
 }
 
 export const ZERO = new Rat(0n);
-export const ONE = new Rat(1n);
 
 export function holds(op: '=' | '!=' | '<' | '<=' | '>' | '>=', c: number): boolean {
   switch (op) {

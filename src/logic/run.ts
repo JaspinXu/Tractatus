@@ -9,7 +9,7 @@ import { Ctx } from '../lang/grammar.ts';
 import { literal as enLiteral } from '../lang/en.ts';
 import { literal as zhLiteral } from '../lang/zh.ts';
 import { SURFACES, type Program } from '../lang/compile.ts';
-import { DAY, type Attr, type Pred } from '../lang/lexicon.ts';
+import type { Attr, Pred } from '../lang/lexicon.ts';
 import { Rat } from '../lang/rational.ts';
 import { lex as tokens } from '../lang/text.ts';
 import type { Id, Lang, Type } from '../lang/types.ts';
@@ -145,7 +145,7 @@ export async function run(p: Program, tools: Tools, opts: RunOptions = {}): Prom
   for (let round = 0; round < 1000; round++) {
     const report = judge(p, { told, no });
     const end = (more: Partial<Run> = {}): Run => ({ report, done, learned, ...more });
-    if (report.problems.some((x) => x.level === 'error') || report.clashes.length || report.broken.length) return end({ stopped: 'unsound' });
+    if (report.problems.length || report.clashes.length || report.broken.length) return end({ stopped: 'unsound' });
 
     if (report.needs.length) {
       for (const { need, text } of report.needs) {
@@ -187,5 +187,3 @@ export async function run(p: Program, tools: Tools, opts: RunOptions = {}): Prom
   }
   return { report: judge(p, { told, no }), done, learned, stopped: 'too-long' };
 }
-
-export { DAY };

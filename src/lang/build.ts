@@ -4,7 +4,6 @@ import type { Part } from './lexicon.ts';
 import type { Cond, NP, Op } from './types.ts';
 
 export const NEGATED: Record<Op, Op> = { '=': '!=', '!=': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
-export const FLIPPED: Record<Op, Op> = { '=': '=', '!=': '!=', '<': '>', '>': '<', '<=': '>=', '>=': '<=' };
 
 /** 把谓语里空着的主语填上。并列谓语共用一个主语，保留成 apply。 */
 export function fill(body: Cond, subj: NP): Cond {

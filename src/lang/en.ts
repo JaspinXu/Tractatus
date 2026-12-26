@@ -26,7 +26,7 @@ function pluralWord(w: string): string {
 }
 
 /** “member of staff”“ancestor of” 变的是介词前面的词，其余变最后一个词。 */
-export function plural(noun: string): string {
+function plural(noun: string): string {
   const [head, ...tail] = noun.split(/ (?=(?:of|for|to|in|on|at|with|from|by|against)\b)/);
   const ws = head.split(' ');
   ws.push(pluralWord(ws.pop()!));

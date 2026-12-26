@@ -24,7 +24,7 @@ interface Names {
 }
 export type Style = 'in' | 'there' | 'such';
 
-export function termToNP(t: Term, names: Names): NP {
+function termToNP(t: Term, names: Names): NP {
   switch (t.t) {
     case 'var': return t.v === names.hole ? { t: 'gap' } : names.of(t.v);
     case 'obj': return { t: 'name', id: t.id };
