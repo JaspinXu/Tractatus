@@ -1,17 +1,20 @@
 /** 英文的词形变化：复数、第三人称、冠词、过去式。只管拼写，不管意思。 */
 
-const PLURALS: Record<string, string> = {
+/** 查表。用 Map 而不是对象：词是人写的，叫 constructor 也不能查出别的东西来。 */
+const table = (o: Record<string, string>) => new Map(Object.entries(o));
+
+const PLURALS = table({
   person: 'people', child: 'children', man: 'men', woman: 'women', foot: 'feet', tooth: 'teeth', mouse: 'mice', goose: 'geese',
   datum: 'data', criterion: 'criteria', analysis: 'analyses', index: 'indexes', leaf: 'leaves', knife: 'knives', life: 'lives',
   shelf: 'shelves', half: 'halves', wife: 'wives', loaf: 'loaves', thief: 'thieves', hero: 'heroes', potato: 'potatoes',
   series: 'series', species: 'species', staff: 'staff', software: 'software',
-};
+});
 
 function pluralWord(w: string): string {
   // 没有写英文叫法的中文词，不分单复数
   if (!/[a-z\d]$/i.test(w)) return w;
   const low = w.toLowerCase();
-  const irregular = PLURALS[low];
+  const irregular = PLURALS.get(low);
   if (irregular) return w[0] + irregular.slice(1);
   if (/(s|x|z|ch|sh)$/i.test(w)) return `${w}es`;
   if (/[^aeiou]y$/i.test(w)) return `${w.slice(0, -1)}ies`;
@@ -26,9 +29,10 @@ export function plural(noun: string): string {
   return [ws.join(' '), ...tail].join(' ');
 }
 
-const THIRD: Record<string, string> = { be: 'is', have: 'has', do: 'does', go: 'goes' };
+const THIRD = table({ be: 'is', have: 'has', do: 'does', go: 'goes' });
 export function third(v: string): string {
-  if (THIRD[v]) return THIRD[v];
+  const odd = THIRD.get(v);
+  if (odd) return odd;
   if (!/[a-z]$/i.test(v)) return v;
   if (/(s|x|z|ch|sh|o)$/i.test(v)) return `${v}es`;
   if (/[^aeiou]y$/i.test(v)) return `${v.slice(0, -1)}ies`;
@@ -41,15 +45,16 @@ export function article(word: string): string {
   return /^[aeiou]/i.test(word) || /^[FHLMNRSX][A-Z0-9]/.test(word) ? 'an' : 'a';
 }
 
-const PAST: Record<string, string> = {
+const PAST = table({
   send: 'sent', pay: 'paid', make: 'made', give: 'given gave', buy: 'bought', sell: 'sold', take: 'taken took', write: 'written wrote', show: 'shown showed', keep: 'kept', hold: 'held', lend: 'lent',
   build: 'built', bring: 'brought', get: 'got gotten', find: 'found', lose: 'lost', leave: 'left', meet: 'met', win: 'won', choose: 'chosen chose', know: 'known knew', see: 'seen saw', do: 'done did',
   begin: 'begun began', break: 'broken broke', draw: 'drawn drew', drive: 'driven drove', forget: 'forgotten forgot', hide: 'hidden hid', withdraw: 'withdrawn withdrew', teach: 'taught', tell: 'told',
   think: 'thought', catch: 'caught', feed: 'fed', lead: 'led', read: 'read', put: 'put', set: 'set', cut: 'cut', hit: 'hit', let: 'let', undertake: 'undertaken undertook', oversee: 'overseen oversaw',
-};
+});
 /** placed、sent、submitted：动词的过去式和过去分词，拿不准要不要双写时两种都认。 */
 export function past(v: string): string[] {
-  if (PAST[v]) return PAST[v].split(' ');
+  const odd = PAST.get(v);
+  if (odd) return odd.split(' ');
   if (/e$/.test(v)) return [`${v}d`];
   if (/[^aeiou]y$/.test(v)) return [`${v.slice(0, -1)}ied`];
   return /[^aeiou][aeiou][^aeiouwxy]$/.test(v) ? [`${v}${v.at(-1)}ed`, `${v}ed`] : [`${v}ed`];

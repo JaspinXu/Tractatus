@@ -185,6 +185,7 @@ then the order is refundable.`,
   ['If a member places an order, then refund the order.', '如果某订单是会员提交的，则为该订单退款。'],
   ['Does Ann place O1?', 'O1 是小安提交的吗？'],
   ['If an order is late, then Ann does not place the order.', '任何延误的订单都不是小安提交的。'],
+  ['No order is damaged.', '没有哪个订单是损坏的。'],
   // 定语里不说“把”
   ['Every order that Marina sends to Home is late.', 'Marina 寄到家的每个订单都延误。'],
   // 是损坏的订单 / is a damaged order：说的就是它损坏

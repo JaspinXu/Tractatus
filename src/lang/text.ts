@@ -35,9 +35,9 @@ const WORD = /[\p{L}_](?:[\p{L}\p{M}\d_]|[-'’](?=[\p{L}\d]))*/uy;
 const QUOTES: Record<string, string> = { '"': '"', '“': '”', '「': '」', '『': '』' };
 
 /** isn't → is not。两个记号共用同一段原文。 */
-const CONTRACTIONS: Record<string, [string, string]> = {
+const CONTRACTIONS = new Map<string, [string, string]>(Object.entries({
   "isn't": ['is', 'not'], "aren't": ['are', 'not'], "doesn't": ['does', 'not'], "don't": ['do', 'not'], "mustn't": ['must', 'not'], "can't": ['can', 'not'],
-};
+}));
 
 function at(re: RegExp, s: string, i: number): string | null {
   re.lastIndex = i;
@@ -87,7 +87,7 @@ function lexLine(src: string, from: number, to: number, out: Tok[]): void {
       const han = [...word].findIndex((c) => HAN.test(c));
       if (han > 0) word = [...word].slice(0, han).join('');
       const low = word.toLowerCase().replace(/’/g, "'");
-      const split = CONTRACTIONS[low];
+      const split = CONTRACTIONS.get(low);
       const end = i + word.length;
       if (split) {
         push('word', split[0], i, end);

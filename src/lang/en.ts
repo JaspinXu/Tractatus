@@ -656,7 +656,8 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
       const plain = t.slice(0, isAt).every((x, i) => (x.k !== 'punct' || x.s === ',') && x.k !== 'bullet' && (x.s === 'and' || x.s === ',' || !RESERVED.has(x.s) || (i === 0 && x.s === 'the')));
       const from = pl ? isAt + 1 : isAt + 2;
       const kind = plain && (pl || art(isAt + 1)) ? lex.nouns('en', pl ? 'pl' : 'sg', t, from).find((h) => h.i === t.length) : undefined;
-      if (kind && !kind.v.prop) return { d: 'name', names: names(isAt), kind: kind.v.kind };
+      const named = kind && !kind.v.prop ? names(isAt) : [];
+      if (kind && named.length) return { d: 'name', names: named, kind: kind.v.kind };
       if (kind || !plain) return null;
       const v = literal(new Ctx(t, lex), isAt + 1).find((h) => h.i === t.length);
       if (v && !pl) return { d: 'const', form: (t[0].s === 'the' ? 'the ' : '') + fresh(t[0].s === 'the' ? 1 : 0, isAt), v: v.v };

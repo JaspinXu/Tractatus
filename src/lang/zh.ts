@@ -160,7 +160,7 @@ const np0: P<NP> = rule('zh.NP0', () => alt<NP>(
   fronted,
   seq([opt(seq([kw('某'), opt(CL)], (_, __) => '')), N, letter], (_, n, l) => ({ t: 'new', letter: l, ...n })),
   seq([words('不是每个', '并非每个'), N], (_, n) => ({ t: 'notall', ...n })),
-  seq([words('没有任何', '没有'), N], (_, n) => ({ t: 'none', ...n })),
+  seq([words('没有任何', '没有哪个', '没有'), N], (_, n) => ({ t: 'none', ...n })),
   // 3 个订单：正好 3 个，还是至少 3 个？
   seq([number, CL, N], (n, _, x) => ({ t: 'count', op: '=', n: exact(n), bare: true, ...x })),
   map(literal, (v) => ({ t: 'lit', v })),
@@ -321,12 +321,16 @@ const gapped: P<Cond> = rule('zh.GAP', () => verb('one'));
 const doer: P<NP> = rule('zh.DOER', () => alt(np1, several, map(N, (n): NP => ({ t: 'new', some: 'bare', ...n }))));
 /** O1 是小安提交的：说的就是小安提交 O1。先说的是 O1，后说的是小安。 */
 const passive: P<Cond> = rule('zh.PASSIVE', () => {
-  const by = map(seq([doer, gapped], (s, c) => ({ s, c })), ({ s, c }): Cond => {
+  const by = bind(doer, (one) => seq([all(one), gapped], (a, c): Cond => {
     if (c.t !== 'pred') return c;
+    const each = a ? every(one) : one;
+    // 是任何顾客都没有提交的：一个顾客都没有
+    const none = c.neg && each.t === 'each';
+    const s: NP = none ? { ...each, t: 'none' } : each;
     const k = c.args.findIndex((x) => x.t === 'gap2');
     const order = c.order ?? c.args.map((_, i) => i);
-    return { ...c, args: openGap([s, ...c.args.slice(1)]), order: [k, ...order.filter((i) => i !== k)] };
-  });
+    return { ...(none ? negate(c)! : c), args: openGap([s, ...c.args.slice(1)]), order: [k, ...order.filter((i) => i !== k)] } as Cond;
+  }));
   const of = seq([by, kw('的')], (c) => c);
   return alt(
     seq([kw('是'), of], (_, c) => c),
@@ -632,7 +636,8 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   for (let i = 1; i < t.length - 1; i++) {
     if (!is(i, '是') || t.slice(0, i).some((x) => x.k === 'han' && x.s === '的')) continue;
     if (!linked && np(new Ctx(t.slice(0, i), lex), 0).some((h) => h.i === i)) continue;
-    if (lex.nouns('zh', 'sg', t, i + 1).some((h) => h.i === t.length && !h.v.prop)) return { d: 'name', names: split(0, i, [',', '和']), kind: kindTo(i + 1, t.length) };
+    const named = lex.nouns('zh', 'sg', t, i + 1).some((h) => h.i === t.length && !h.v.prop) ? split(0, i, [',', '和']) : [];
+    if (named.length) return { d: 'name', names: named, kind: kindTo(i + 1, t.length) };
     const v = literal(ctx, i + 1).find((h) => h.i === t.length);
     if (v) return { d: 'const', form: fresh(0, i), v: v.v };
   }
@@ -813,6 +818,12 @@ export class SayZh {
     if (at.t === 'gap') return `${path.join('的')}${this.vp(c)}`;
     // “你没有为退款的订单”：空出来的位置夹在动词中间，读着就断了；“把”字句里的可以拿掉“把”
     if (c.t === 'pred' && !this.lex.verb(this.lex.preds.get(c.pred)!, 'zh').parts.slice(0, -1).every((p, i, ps) => 'lit' in p || c.args[p.slot].t !== 'gap' || (i === 1 && isBa(ps[0])))) throw new Unsayable();
+    // 任何员工都没有批准的
+    if (root(subj).t === 'none') {
+      const no = negate(under(c));
+      if (!no || c.t !== 'pred' || c.neg) throw new Unsayable();
+      return `${this.np(subj)}都${this.vp(no)}`;
+    }
     // “至少 1 个顾客提交的”就是“顾客提交的”
     const any = (subj.t === 'count' && subj.op === '>=' && subj.n === '1' && !('neg' in c && c.neg)) || (subj.t === 'new' && subj.some === 'bare' && !this.called.has(subj.noun.kind));
     const who = any ? this.full(subj as { noun: Noun; rel?: Cond }) : this.np(subj);

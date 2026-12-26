@@ -2,7 +2,8 @@
 import { bones } from '../lang/bones.ts';
 import { toCond, type Style } from '../lang/canon.ts';
 import type { Program } from '../lang/compile.ts';
-import { isAuto } from '../lang/elaborate.ts';
+import { isAuto, not } from '../lang/elaborate.ts';
+import { identify } from '../lang/identity.ts';
 import { Unsayable } from '../lang/en.ts';
 import { DAY } from '../lang/lexicon.ts';
 import { Rat } from '../lang/rational.ts';
@@ -107,15 +108,37 @@ export class Teller {
       seen.add(v);
       return { t: 'new', noun };
     };
-    for (const style of ['in', 'there', 'such'] as Style[]) {
+    const none = (x: Form) => x.t === 'num' && x.op === '<=' && x.n === '0';
+    const ways = (['in', 'there', 'such'] as Style[]).map((style) => () => toCond(f, { of: name, style, letters: [...'ABCDEFGH'], raw: (v) => this.np(v) }));
+    // 没有哪个订单是没有人批准的 → 对于每个订单甲，至少 1 个员工批准甲
+    if (f.t === 'num' && none(f) && (none(f.f) || (f.f.t === 'all' && f.f.f.t === 'not'))) ways.unshift(() => {
+      const of = (v: string): NP => (v === f.v ? { t: 'ref', letter: 'A' } : name(v));
+      const say = (x: Form) => toCond(x, { of, style: 'in', letters: [...'BCDEFGH'], raw: (v) => this.np(v) });
+      return { t: 'such', all: true, noun: { kind: f.kind }, letter: 'A', ...(f.when.t !== 'true' && { when: say(f.when) }), body: say(not(f.f)) };
+    });
+    for (const way of ways) {
       try {
         seen.clear();
-        return this.clause(toCond(f, { of: name, style, letters: [...'ABCDEFGH'], raw: (v) => this.np(v) }));
+        const c = way();
+        if (this.sure(c, f, env)) return this.clause(c);
       } catch (e) {
         if (!(e instanceof Unsayable)) throw e;
       }
     }
     return bones({ t: 'ask', form: 'whether', vars: [], f }, this.p.lex).slice(2);
+  }
+  /** 说出来的半句话，读回去还是这个意思吗？里面有量词的才查：别的句式说不歪。 */
+  private sure(c: Cond, f: Form, env: Env): boolean {
+    const text = JSON.stringify(f);
+    if (this.alias || !/"t":"(all|num|agg)"/.test(text)) return true;
+    const closed = JSON.parse(text, (_, x) => (x?.t === 'var' && env.has(x.v) ? { t: 'obj', id: env.get(x.v) } : x)) as Form;
+    try {
+      const { key } = identify({ t: 'ask', form: 'whether', vars: [], f: closed }, this.p.lex);
+      return this.p.means(SURFACES[this.lang].say({ t: 'ask', form: 'whether', wide: true, c }, this.p.lex)) === key;
+    } catch {
+      // 还有没着落的变量，或者有算出来的值，读不回去，也就没法核对
+      return true;
+    }
   }
   clause(c: Cond): string {
     if (c.t === 'and' || c.t === 'or') return c.xs.map((x) => this.clause(x)).join(c.t === 'and' ? this.t(' and ', '，且') : this.t(' or ', '，或'));
@@ -233,9 +256,9 @@ export class Teller {
   }
   private phraseCount(f: Extract<Form, { t: 'num' }>, env: Env, n: number): string {
     const exact: Form = n === 0 ? { ...f, op: '<=', n: '0' } : { ...f, op: '=', n: String(n) };
-    const c = toCondSafe(exact, (v) => this.known(v, env), (v) => this.np(v));
-    if (!c) return this.phrase(exact, env);
-    return this.clause(n === 0 ? c : JSON.parse(JSON.stringify(c), (_, x) => (x?.t === 'count' && x.op === '=' && x.n === String(n) ? { ...x, bare: true } : x)));
+    const c = n === 0 ? undefined : toCondSafe(exact, (v) => this.known(v, env), (v) => this.np(v));
+    if (!c || !this.sure(c, exact, env)) return this.phrase(exact, env);
+    return this.clause(JSON.parse(JSON.stringify(c), (_, x) => (x?.t === 'count' && x.op === '=' && x.n === String(n) ? { ...x, bare: true } : x)));
   }
 
   /** 式子不成立时，实际是什么情形。 */

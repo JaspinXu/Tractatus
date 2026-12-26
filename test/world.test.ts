@@ -209,3 +209,24 @@ test('单独问一句，用哪种语言都行', () => {
   assert.equal(ask(p, 'Ann 提交多少个订单？').text, '2。');
   assert.match(ask(p, 'Which parcels are damaged?').text, /parcels/);
 });
+
+test('没做到的要求，说出来的话和缺的那件事是同一个意思', () => {
+  const said = (rule: string, facts = '') => {
+    const p = compile(`员工是一种事物。\n订单是一种事物。\n员工可以批准订单。\n订单可以是损坏的。\nEve 是员工。\nO1、O2 是订单。\n${facts}\n${rule}`);
+    assert.deepEqual(p.problems.map((x) => x.text), []);
+    return judge(p).broken.map((x) => x.text);
+  };
+  // 要有一个没人批准的订单；可是个个都有人批准
+  assert.deepEqual(said('必须满足：有一个订单甲使得没有任何员工乙使得乙批准甲。', 'Eve 批准 O1。\nEve 批准 O2。'), ['对于每个订单甲，至少 1 个员工批准甲。']);
+  assert.deepEqual(said('必须有至少 1 个任何员工都没有批准的订单。', 'Eve 批准 O1。\nEve 批准 O2。'), ['对于每个订单甲，至少 1 个员工批准甲。']);
+  assert.deepEqual(said('每个员工都必须批准每个订单。', 'Eve 批准 O1。'), ['Eve 没有批准 O2。']);
+});
+
+test('起什么名字都行，叫 constructor、toString 也只是一个词', () => {
+  for (const w of ['constructor', 'toString', 'hasOwnProperty', '__proto__', 'valueOf']) {
+    const p = compile(`A ${w} is a kind of thing. = 构造器是一种事物。\nX1 is a ${w}.\nA ${w} can be ready. = 构造器可以是就绪的。\nX1 is ready.\nIs X1 ready?`);
+    assert.deepEqual(p.problems.map((x) => x.text), []);
+    assert.equal(judge(p).answers[0].yes, true);
+    for (const x of p.items) for (const l of ['en', 'zh'] as const) assert.ok(p.say(x, l));
+  }
+});
