@@ -1,0 +1,329 @@
+/**
+ * 诊断文字，中英各一份。每条都说两件事：哪里说不清，该怎么写。
+ * ref 是《逻辑哲学论》里对应的命题。
+ */
+import type { Fault } from './fault.ts';
+import type { Lexicon } from './lexicon.ts';
+import { TRAPS, type Trap } from './traps.ts';
+import type { Id, Lang, Noun, Type } from './types.ts';
+import { pangu, SayZh } from './zh.ts';
+import { Say } from './en.ts';
+
+/** 把词条、类型说成人话。 */
+export class Show {
+  readonly lex: Lexicon;
+  readonly lang: Lang;
+  private en: Say;
+  private zh: SayZh;
+  constructor(lex: Lexicon, lang: Lang) {
+    this.lex = lex;
+    this.lang = lang;
+    this.en = new Say(lex);
+    this.zh = new SayZh(lex);
+  }
+  noun(n: Noun): string { return this.lang === 'en' ? this.en.noun(n) : this.zh.noun(n); }
+  a(n: Noun): string {
+    if (this.lang === 'zh') return this.zh.noun(n);
+    return this.en.np({ t: 'new', noun: n });
+  }
+  attr(id: Id): string { return this.lang === 'en' ? this.en.attr(id) : this.zh.attr(id); }
+  type(t: Type): string {
+    if (t.k === 'obj') return t.kind === 'k:#you' ? (this.lang === 'en' ? 'you' : '你') : this.a({ kind: t.kind });
+    if (t.k === 'num') {
+      if (!t.dim) return this.lang === 'en' ? 'a plain number' : '不带单位的数';
+      const u = this.lex.noun(this.lex.units.get(t.dim)!, this.lang);
+      return this.lang === 'en' ? `a number of ${u.pl ?? u.sg}` : `以${u.sg}计的数`;
+    }
+    return this.lang === 'en' ? { text: 'a text', date: 'a date' }[t.k] : { text: '文本', date: '日期' }[t.k];
+  }
+  unit(id: Id): string {
+    const u = this.lex.noun(this.lex.units.get(id)!, this.lang);
+    return this.lang === 'en' ? u.pl ?? u.sg : u.sg;
+  }
+  verb(id: Id): string {
+    const p = this.lex.preds.get(id)!;
+    const parts = this.lex.verb(p, this.lang).parts;
+    return pangu(parts.map((x) => ('lit' in x ? x.lit : '…')).join(this.lang === 'en' ? ' ' : ''));
+  }
+}
+
+type Args = Record<string, any>;
+interface Text {
+  ref: string;
+  en: (a: Args, s: Show) => string;
+  zh: (a: Args, s: Show) => string;
+}
+
+const q = (s: string) => `“${s}”`;
+const each = (xs: string[], or: string) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(or === '、' ? '、' : ', ')}${or === '、' ? '、' : ' or '}${xs.at(-1)}`);
+
+export const TEXTS: Record<string, Text> = {
+  // 读不懂
+  'cannot-read': {
+    ref: '4.002',
+    en: (a) => `I can read this up to ${a.rest ? `${q(a.rest)}` : 'its end'}, and no further.${a.want?.length ? ` Here I could go on with: ${each(a.want, 'or')}.` : ''}`,
+    zh: (a) => `读到${a.rest ? q(a.rest) : '句尾'}就接不下去了。${a.want?.length ? `这里可以接：${each(a.want, '、')}。` : ''}`,
+  },
+  unfinished: {
+    ref: '4.002',
+    en: () => 'There is no full stop, so I cannot tell whether this sentence is finished.',
+    zh: () => '没有句号，看不出这句话说完了没有。',
+  },
+  trap: {
+    ref: '3.323',
+    en: (a) => `${q(a.word)} has more than one reading: ${(a.trap as Trap).why.en}. Write ${(a.trap as Trap).say.en}.`,
+    zh: (a) => `${q(a.word)}有不止一种理解：${(a.trap as Trap).why.zh}。可以写成：${(a.trap as Trap).say.zh}。`,
+  },
+  'odd-date': {
+    ref: '3.323',
+    en: (a) => `${q(a.word)}: which number is the month? Write the date as 2026-04-03.`,
+    zh: (a) => `${q(a.word)}：哪个数是月份？日期写成 2026-04-03 这样。`,
+  },
+  'odd-number': {
+    ref: '3.323',
+    en: (a) => `${q(a.word)}: in some countries this comma is a decimal point. Write the number without it.`,
+    zh: (a) => `${q(a.word)}：在有些国家，这个逗号是小数点。数字里不要写逗号。`,
+  },
+
+  // 词
+  undefined: {
+    ref: '5.4733',
+    en: (a) => `${q(a.word)} has not been given a meaning.${a.near ? ` Did you mean ${q(a.near)}?` : ''} Define a word before using it: “${a.word} is a …”, “A … is a kind of thing.” or “A … can …”.`,
+    zh: (a) => `还没有给${q(a.word)}定下意思。${a.near ? `是不是想写${q(a.near)}？` : ''}词要先定义再用：“${a.word}是……。”“……是一种事物。”或“……可以……。”`,
+  },
+  'already-defined': {
+    ref: '3.325',
+    en: (a) => `${q(a.word)} already has a meaning${a.no ? ` (sentence ${a.no})` : ' (it is built in)'}. One sign, one meaning: pick another word.`,
+    zh: (a) => `${q(a.word)}已经有意思了${a.no ? `（第 ${a.no} 句）` : '（内置的词）'}。一个记号只有一个意思，请换一个词。`,
+  },
+  'bad-word': {
+    ref: '3.325',
+    en: (a) => `${q(a.word)} holds sentences together, so it cannot be part of a new word.`,
+    zh: (a) => `${q(a.word)}是用来连接句子的，不能当作新词或新词的一部分。`,
+  },
+  'kind-article': {
+    ref: '2.0141',
+    en: (a) => `Write “A ${a.word} is a kind of …”.`,
+    zh: (a) => `英文定义要写成 “A ${a.word} is a kind of …”。`,
+  },
+  'can-article': {
+    ref: '2.0141',
+    en: (a) => `“can” introduces a new word, and says which kind of thing it is said of: “A customer can …”. ${q(a.word)} is not a kind. To forbid something, write “No … may …”; what is not forbidden is allowed.`,
+    zh: (a) => `can 用来定义新词，前面要写是哪一种事物：“A customer can …”。${q(a.word)}不是一种事物。要禁止就写 “No … may …”，没禁止的就是允许。`,
+  },
+  'prop-as-kind': {
+    ref: '2.0141',
+    en: (a) => `${q(a.word)} is something a thing may or may not be, not a kind of thing. Definitions name kinds.`,
+    zh: (a) => `${q(a.word)}是一种可有可无的性质，不是一种事物。定义里要写事物的种类。`,
+  },
+  'kind-as-prop': {
+    ref: '2.0141',
+    en: (a) => `${q(a.word)} is a kind of thing. What kind a thing is never changes, so nothing “can be” one.`,
+    zh: (a) => `${q(a.word)}是一种事物。一样东西是哪一种，从来不会变，所以不能说“可以是”。`,
+  },
+  'attr-type': {
+    ref: '2.0141',
+    en: (a) => `What is ${q(a.word)}? Say it: “…, which is a number”, “…, which is a text”, “… in days”, or define ${q(a.word)} as a kind of thing first.`,
+    zh: (a) => `${q(a.word)}是什么？要说出来：“……，是数字”“……，是文本”“……，以天计”，或者先把${q(a.word)}定义成一种事物。`,
+  },
+  'value-in-definition': {
+    ref: '2.0141',
+    en: (a) => `A definition only says which things a word connects. Put ${q(a.word)} into a rule.`,
+    zh: (a) => `定义只说一个词连接哪些东西。${q(a.word)}要写到规则里去。`,
+  },
+  'place-or-word': {
+    ref: '3.325',
+    en: (a) => `Is ${q(a.word)} a place to fill, or part of the verb? Write “某${a.word}” for a place, or put the verb in 「」.`,
+    zh: (a) => `${q(a.word)}在这里是一个要填的位置，还是动词的一部分？是位置就写“某${a.word}”，是动词的一部分就用「」括起来。`,
+  },
+
+  // 对照
+  'link-differs': {
+    ref: '3.343',
+    en: () => 'The two sides of “=” do not say the same thing. A definition is a rule of translation: both sides must match place by place.',
+    zh: () => '“=”两边说的不是一回事。定义就是翻译的规则：两边要一个位置对一个位置。',
+  },
+  'link-letters': {
+    ref: '3.343',
+    en: () => 'Two places hold the same kind of thing, so I cannot tell which is which in the other language. Mark them with letters on both sides: “Person A can teach person B a course.”',
+    zh: () => '有两个位置放的是同一种事物，换了语言就分不清谁是谁。两边都标上字母：“人甲可以教人乙课程。”',
+  },
+  'link-alone': {
+    ref: '3.343',
+    en: () => '“=” gives the sentence before it in another language, but there is no sentence before it.',
+    zh: () => '“=”后面写的是前一句的另一种语言，可是前面没有句子。',
+  },
+
+  // 几种读法
+  'many-senses': {
+    ref: '3.25',
+    en: (a) => `This sentence has ${a.n} readings. Say the one you mean:`,
+    zh: (a) => `这句话有 ${a.n} 种读法。请写成你要说的那一种：`,
+  },
+
+  // 形式
+  'wrong-kind': {
+    ref: '2.0141',
+    en: (a, s) => `${q(s.verb(a.pred))} takes ${s.type(a.want)} in place ${a.place + 1}, not ${s.type(a.got)}.`,
+    zh: (a, s) => `${q(s.verb(a.pred))}的第 ${a.place + 1} 个位置要放${s.type(a.want)}，不能放${s.type(a.got)}。`,
+  },
+  'no-attribute': {
+    ref: '2.0141',
+    en: (a, s) => `${cap(s.type(a.type))} has no ${s.attr(a.attr)}.`,
+    zh: (a, s) => `${s.type(a.type)}没有“${s.attr(a.attr)}”这个属性。`,
+  },
+  'value-as-thing': {
+    ref: '2.0141',
+    en: (a, s) => `Numbers, texts and dates are values, not things: ${q(s.noun(a.word))} cannot be counted off one by one.`,
+    zh: (a, s) => `数字、文本、日期是值，不是事物，不能说“某个${s.noun(a.word)}”“每个${s.noun(a.word)}”。`,
+  },
+  'whole-number': {
+    ref: '2.0141',
+    en: (a) => `Things are counted in whole numbers, not ${a.n}.`,
+    zh: (a) => `东西是一个一个数的，不能是 ${a.n} 个。`,
+  },
+  'not-a-number': {
+    ref: '2.0141',
+    en: (a, s) => `This needs a number, not ${s.type(a.type)}.`,
+    zh: (a, s) => `这里要的是数，不是${s.type(a.type)}。`,
+  },
+  'units-differ': {
+    ref: '2.0141',
+    en: (a, s) => `${cap(s.type(a.a))} and ${s.type(a.b)} do not go together.`,
+    zh: (a, s) => `${s.type(a.a)}和${s.type(a.b)}放不到一起。`,
+  },
+  'unit-missing': {
+    ref: '2.0141',
+    en: (a, s) => `A number of what? The other side is measured in ${s.unit((a.a.dim ?? a.b.dim) as Id)}; write the unit.`,
+    zh: (a, s) => `这个数是多少什么？另一边以${s.unit((a.a.dim ?? a.b.dim) as Id)}计，请写上单位。`,
+  },
+  'quantified-sum': {
+    ref: '3.25',
+    en: () => '“every” and “no” cannot stand inside a sum. Introduce the thing first: “For every order, …”.',
+    zh: () => '算式里不能出现“每个”“任何”。先把它引出来：“对于每个订单，……”。',
+  },
+  'not-comparable': {
+    ref: '5.5303',
+    en: (a, s) => `${cap(s.type(a.a))} is never ${s.type(a.b)}; comparing them says nothing.`,
+    zh: (a, s) => `${s.type(a.a)}不会是${s.type(a.b)}，拿来比较什么也没说。`,
+  },
+  'no-order': {
+    ref: '2.0141',
+    en: (a, s) => `There is no more or less for ${s.type(a.type)}; it is or it is not.`,
+    zh: (a, s) => `${s.type(a.type)}没有大小先后，只有“是”和“不是”。`,
+  },
+  'never-kind': {
+    ref: '4.461',
+    en: (a, s) => `${cap(s.type(a.type))} is never ${s.a({ kind: a.kind })}, so this says nothing.`,
+    zh: (a, s) => `${s.type(a.type)}不会是${s.a({ kind: a.kind })}，这话等于没说。`,
+  },
+  'always-kind': {
+    ref: '4.461',
+    en: (a, s) => `${cap(s.type(a.type))} is always ${s.a({ kind: a.kind })}, so this says nothing.`,
+    zh: (a, s) => `${s.type(a.type)}本来就是${s.a({ kind: a.kind })}，这话等于没说。`,
+  },
+  'always-has': {
+    ref: '4.461',
+    en: (a, s) => `By definition there is always ${/^[aeiou]/i.test(s.attr(a.attr)) ? 'an' : 'a'} ${s.attr(a.attr)}, so this says nothing. If it may be missing, define it with “can have”.`,
+    zh: (a, s) => `按定义，${q(s.attr(a.attr))}总是有的，这话等于没说。如果可能没有，定义时写“可以有”。`,
+  },
+  'maybe-missing': {
+    ref: '4.023',
+    en: (a, s) => `There may be no ${s.attr(a.attr)} (“can have”). Say first that there is one (“… has a ${s.attr(a.attr)} and …”), so that the case without one is settled.`,
+    zh: (a, s) => `${q(s.attr(a.attr))}可能没有（定义时写的是“可以有”）。先说“……有${s.attr(a.attr)}，且……”，没有的时候怎么办才有定论。`,
+  },
+
+  // 指代
+  'no-referent': {
+    ref: '3.3',
+    en: (a, s) => (a.letter ? `Nothing in this sentence is called ${a.letter}. Introduce it first: “customer ${a.letter}”.` : `${q(`the ${s.noun(a.noun)}`)} points at nothing: this sentence has not introduced ${s.a(a.noun)}.${have(a, s)}`),
+    zh: (a, s) => (a.letter ? `这句话里没有叫“${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter}”的东西，要先引出来：“顾客甲”。` : `“该${s.noun(a.noun)}”没有着落：这句话里还没有引出“某${s.noun(a.noun)}”。${have(a, s)}`),
+  },
+  'two-referents': {
+    ref: '3.3',
+    en: (a, s) => `${q(`the ${s.noun(a.noun)}`)} could be either of two. Call them “${s.noun(a.noun)} A” and “${s.noun(a.noun)} B”.`,
+    zh: (a, s) => `“该${s.noun(a.noun)}”可以指两个里的任何一个。把它们叫作“${s.noun(a.noun)}甲”“${s.noun(a.noun)}乙”。`,
+  },
+  'out-of-reach': {
+    ref: '3.3',
+    en: (a, s) => `${a.noun ? q(`the ${s.noun(a.noun)}`) : a.letter} was introduced inside one alternative of “or”, or inside “unless”; outside it there may be no such thing. Introduce it before: “For every …, if …”.`,
+    zh: (a, s) => `${a.noun ? `“该${s.noun(a.noun)}”` : a.letter}是在“或”的一支里（或“除非”里）引出来的，出了那里就不一定有。先在前面引出来：“对于每个……，如果……”。`,
+  },
+  'cannot-introduce': {
+    ref: '3.3',
+    en: (a, s) => `${cap(s.a(a.noun))} cannot be introduced here. Say how many (“at least 1 ${s.noun(a.noun)}”), or introduce it at the front (“For every ${s.noun(a.noun)}, …”).`,
+    zh: (a, s) => `这里不能引出“某${s.noun(a.noun)}”。写明几个（“至少 1 个${s.noun(a.noun)}”），或者放到句首引出（“对于每个${s.noun(a.noun)}，……”）。`,
+  },
+  'letter-again': {
+    ref: '3.325',
+    en: (a) => `${a.letter} has already been introduced; it cannot be described a second time.`,
+    zh: (a) => `${a.letter} 前面已经引出来了，不能再加定语。`,
+  },
+  'which-outside': {
+    ref: '6.5',
+    en: () => 'One question asks about one thing. “which” and “how many” stand once, in a question.',
+    zh: () => '一个问题只问一样东西。“哪些”“多少个”只能在问句里出现一次。',
+  },
+
+  // 断言不了
+  'needs-name': {
+    ref: '5.61',
+    en: (a, s) => `This says that there is some ${s.noun(a.noun)}, without saying which. Name it; or, if it is a requirement, write “must”.`,
+    zh: (a, s) => `这话说有那么一个${s.noun(a.noun)}，却没说是哪一个。叫出名字；如果是要求，就写“必须”。`,
+  },
+  'or-claim': {
+    ref: '4.023',
+    en: () => 'This says that one of several things is so, without saying which. Say which, or, if it is a requirement, write “must”.',
+    zh: () => '这话说几样里有一样成立，却没说是哪一样。说清是哪一样；如果是要求，就写“必须”。',
+  },
+  'bound-claim': {
+    ref: '4.023',
+    en: () => 'This narrows a value without fixing it. Give the exact value, or, if it is a requirement, write “must”.',
+    zh: () => '这话只圈定了范围，没有给出值。写出确切的值；如果是要求，就写“必须”。',
+  },
+  'kind-claim': {
+    ref: '2.0141',
+    en: () => 'What kind of thing something is, is said once, when it is named. A rule cannot conclude it.',
+    zh: () => '一样东西是哪一种，在起名字时就说定了，不能由规则推出来。',
+  },
+  'which-one': {
+    ref: '4.023',
+    en: (a, s) => `Which ${s.noun(a.noun)}? Name one, or write “every ${s.noun(a.noun)} …”.`,
+    zh: (a, s) => `是哪一个${s.noun(a.noun)}？叫出名字，或者写“每个${s.noun(a.noun)}”。`,
+  },
+  'not-doable': {
+    ref: '4.023',
+    en: () => 'I can do a thing or leave it; this leaves open which. Say exactly what to do.',
+    zh: () => '事情只能做或者不做，这句话没有说死。请说清楚到底做什么。',
+  },
+
+  // 整篇
+  paradox: {
+    ref: '3.332',
+    en: (a) => `${q(a.word)} rests on its own denial (sentences ${a.nos}). A sentence cannot speak about itself.`,
+    zh: (a) => `${q(a.word)}的成立要靠它自己不成立（第 ${a.nos} 句）。一句话不能谈论它自己。`,
+  },
+  internal: {
+    ref: '3.343',
+    en: (a) => `I could not say this again in ${a.lang === 'zh' ? 'Chinese' : 'English'} without changing it. Please report it.`,
+    zh: (a) => `这句话没法原样用${a.lang === 'zh' ? '中文' : '英文'}再说一遍。请把它报告给作者。`,
+  },
+};
+
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+function have(a: Args, s: Show): string {
+  const list = (a.have as { noun: Noun; letter?: string }[] | undefined) ?? [];
+  if (!list.length) return '';
+  const names = list.map((r) => (s.lang === 'en' ? (r.letter ? `${s.noun(r.noun)} ${r.letter}` : s.a(r.noun)) : r.letter ? `${s.noun(r.noun)} ${r.letter}` : `某${s.noun(r.noun)}`));
+  return s.lang === 'en' ? ` So far there is ${names.join(', ')}.` : `目前引出的有：${names.join('、')}。`;
+}
+
+export function explain(f: Fault, lex: Lexicon, lang: Lang): { text: string; ref: string } {
+  const t = TEXTS[f.code];
+  if (!t) throw new Error(`no text for ${f.code}`);
+  const text = t[lang](f.args, new Show(lex, lang));
+  return { text: lang === 'zh' ? pangu(text) : text, ref: t.ref };
+}
+
+export { TRAPS };

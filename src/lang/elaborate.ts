@@ -1,0 +1,459 @@
+/**
+ * 落实：AST → 逻辑式。
+ *
+ * 做四件事：查类型（什么能和什么发生关系，2.0141）；定指代（the order 指谁，只能有一个答案）；
+ * 按说出来的先后排量词的辖域；把“不同的记号，不同的东西”（5.53）写成显式的不等。
+ * 每一步遇到说不清的地方都抛 Fault，绝不猜。
+ */
+import { NEGATED } from './build.ts';
+import { Fault } from './fault.ts';
+import { DAY, sameType, YOU, type Lexicon } from './lexicon.ts';
+import type { AskAst, Ast, Cond, Form, Id, Mode, Noun, NP, Op, RuleAst, Sense, Term, Type, Var } from './types.ts';
+
+const TRUE: Form = { t: 'true' };
+
+/** 合取，去掉空的，摊平嵌套。 */
+export function and(...fs: Form[]): Form {
+  const out: Form[] = [];
+  for (const f of fs) {
+    if (f.t === 'true') continue;
+    if (f.t === 'and') out.push(...f.fs);
+    else out.push(f);
+  }
+  return out.length === 0 ? TRUE : out.length === 1 ? out[0] : { t: 'and', fs: out };
+}
+export function or(...fs: Form[]): Form {
+  const out = fs.flatMap((f) => (f.t === 'or' ? f.fs : [f]));
+  return out.length === 1 ? out[0] : { t: 'or', fs: out };
+}
+export function not(f: Form): Form {
+  switch (f.t) {
+    case 'not': return f.f;
+    case 'num': return f.op === '=' || f.op === '!=' ? { ...f, op: NEGATED[f.op] } : count({ ...f, op: NEGATED[f.op] });
+    default: return { t: 'not', f };
+  }
+}
+/** 个数是整数：“超过 2 个”就是“至少 3 个”，写成同一个样子。 */
+export function count(f: Extract<Form, { t: 'num' }>): Form {
+  const n = BigInt(f.n);
+  if (f.op === '>') return { ...f, op: '>=', n: `${n + 1n}` };
+  if (f.op === '<') return { ...f, op: '<=', n: `${n - 1n}` };
+  if (f.op === '=' && n === 0n) return { ...f, op: '<=' };
+  return f;
+}
+
+interface Ref {
+  v: string;
+  kind: Id;
+  noun: Noun;
+  letter?: string;
+  /** 还能不能指到：在“或”的一支里引入的东西，出了这一支就指不到了。 */
+  live: boolean;
+}
+
+interface Quant {
+  t: 'all' | 'num';
+  v: string;
+  kind: Id;
+  when: Form;
+  neg?: boolean;
+  op?: Op;
+  n?: string;
+}
+
+/** 名词短语落实后的样子。pre：引入它时顺带说的话。 */
+interface Out {
+  x: Term;
+  type: Type;
+  q?: Quant;
+  pre: Form[];
+  /** 就是在这里引入的。 */
+  fresh?: true;
+}
+
+interface Cx {
+  /** 新引入的东西记到哪里；null 表示这里不许引入。 */
+  bind: Var[] | null;
+  gap?: { x: Term; type: Type };
+  /** 这里的“每个”会变成整句话的全称，它的定语里可以引入东西。 */
+  top?: boolean;
+}
+
+class Elab {
+  readonly lex: Lexicon;
+  private refs: Ref[] = [];
+  private n = 0;
+  /** 疑问词问的那个东西。 */
+  free?: Var;
+  private asking: boolean;
+
+  constructor(lex: Lexicon, asking = false) {
+    this.lex = lex;
+    this.asking = asking;
+  }
+
+  private fresh() { return `x${++this.n}`; }
+  private isObj(t: Type): t is { k: 'obj'; kind: Id } { return t.k === 'obj'; }
+
+  introduce(noun: Noun, letter: string | undefined, rel: Cond | undefined, cx: Cx, bind: Var[]): Out {
+    const v = this.fresh();
+    const x: Term = { t: 'var', v };
+    const pre: Form[] = [];
+    if (this.lex.kinds.get(noun.kind)?.value) throw new Fault('value-as-thing', { word: noun });
+    for (const r of this.refs) if (r.live && this.lex.overlap(r.kind, noun.kind)) pre.push({ t: 'cmp', op: '!=', a: x, b: { t: 'var', v: r.v }, auto: true });
+    bind.push({ v, kind: noun.kind, noun, ...(letter && { letter }) });
+    this.refs.push({ v, kind: noun.kind, noun, letter, live: true });
+    if (noun.prop) pre.push({ t: 'pred', p: noun.prop, xs: [x] });
+    const type: Type = { k: 'obj', kind: noun.kind };
+    if (rel) pre.push(this.cond(rel, { ...cx, gap: { x, type }, top: false }));
+    return { x, type, pre, fresh: true };
+  }
+
+  private refer(noun: Noun | undefined, letter: string | undefined): Out {
+    const same = this.refs.filter((r) => (letter ? r.letter === letter : r.noun.kind === noun!.kind && r.noun.prop === noun!.prop));
+    const live = same.filter((r) => r.live);
+    if (live.length > 1) throw new Fault('two-referents', { noun });
+    if (!live.length) throw new Fault(same.length ? 'out-of-reach' : 'no-referent', { noun, letter, have: this.refs.filter((r) => r.live).map((r) => ({ noun: r.noun, letter: r.letter })) });
+    return { x: { t: 'var', v: live[0].v }, type: { k: 'obj', kind: live[0].kind }, pre: [] };
+  }
+
+  private quant(np: Extract<NP, { noun: Noun }> & { rel?: Cond }, cx: Cx, q: Pick<Quant, 't' | 'neg' | 'op' | 'n'>): Out {
+    if (this.lex.kinds.get(np.noun.kind)?.value) throw new Fault('value-as-thing', { word: np.noun });
+    const v = this.fresh();
+    const x: Term = { t: 'var', v };
+    const type: Type = { k: 'obj', kind: np.noun.kind };
+    const when = and(...(np.noun.prop ? [{ t: 'pred', p: np.noun.prop, xs: [x] } as Form] : []), ...(np.rel ? [this.cond(np.rel, { bind: cx.top ? cx.bind : null, gap: { x, type } })] : []));
+    return { x, type, q: { ...q, v, kind: np.noun.kind, when }, pre: [] };
+  }
+
+  np(np: NP, cx: Cx): Out {
+    switch (np.t) {
+      case 'name': return { x: { t: 'obj', id: np.id }, type: { k: 'obj', kind: this.lex.names.get(np.id)!.kind }, pre: [] };
+      case 'you': return { x: { t: 'you' }, type: YOU, pre: [] };
+      case 'gap':
+        if (!cx.gap) throw new Fault('cannot-read');
+        return { ...cx.gap, pre: [] };
+      case 'new':
+        if (np.letter && this.refs.some((r) => r.letter === np.letter)) {
+          const r = this.refer(undefined, np.letter);
+          if (np.rel) throw new Fault('letter-again', { letter: np.letter });
+          return r;
+        }
+        if (!cx.bind) throw new Fault('cannot-introduce', { noun: np.noun });
+        return this.introduce(np.noun, np.letter, np.rel, cx, cx.bind);
+      case 'ref': return this.refer(np.noun, np.letter);
+      case 'each': return this.quant(np, cx, { t: 'all' });
+      case 'notall': return this.quant(np, { ...cx, top: false }, { t: 'all', neg: true });
+      case 'none': return this.quant(np, cx, { t: 'num', op: '<=', n: '0' });
+      case 'count':
+        if (!/^\d+$/.test(np.n)) throw new Fault('whole-number', { n: np.n });
+        return this.quant(np, { ...cx, top: false }, { t: 'num', op: np.op, n: np.n });
+      case 'which':
+      case 'howmany': {
+        if (!this.asking || this.free) throw new Fault('which-outside');
+        const list: Var[] = [];
+        const out = this.introduce(np.noun, undefined, np.rel, cx, list);
+        this.free = list[0];
+        return out;
+      }
+      case 'attr': {
+        const of = this.np(np.of, cx);
+        const a = this.lex.attrs.get(np.attr)!;
+        if (!this.isObj(of.type) || !this.lex.isa(of.type.kind, a.of)) throw new Fault('no-attribute', { attr: np.attr, type: of.type });
+        return { ...of, x: { t: 'attr', f: np.attr, x: of.x }, type: a.type };
+      }
+      case 'const': return { x: { t: 'const', id: np.id }, type: this.lex.consts.get(np.id)!.type, pre: [] };
+      case 'lit': return { x: { t: 'val', v: np.v }, type: this.lex.litType(np.v), pre: [] };
+      case 'part': {
+        const of = this.np(np.of, cx);
+        if (of.type.k !== 'num') throw new Fault('not-a-number', { type: of.type });
+        return { ...of, x: { t: 'calc', op: '*', a: of.x, b: { t: 'val', v: { t: 'num', n: np.n, pct: true } } } };
+      }
+      case 'calc': {
+        const xs = np.xs.map((x) => this.np(x, cx));
+        return xs.slice(1).reduce((a, b) => {
+          if (a.q || b.q) throw new Fault('quantified-sum');
+          return { x: { t: 'calc', op: np.op, a: a.x, b: b.x }, type: this.calcType(np.op, a.type, b.type), pre: [...a.pre, ...b.pre] };
+        }, xs[0]);
+      }
+      case 'agg': {
+        const v = this.fresh();
+        const x: Term = { t: 'var', v };
+        const type: Type = { k: 'obj', kind: np.noun.kind };
+        const f = and(...(np.noun.prop ? [{ t: 'pred', p: np.noun.prop, xs: [x] } as Form] : []), ...(np.rel ? [this.cond(np.rel, { bind: null, gap: { x, type } })] : []));
+        if (np.op === 'number') return { x: { t: 'agg', op: 'number', v, kind: np.noun.kind, f }, type: { k: 'num', dim: null }, pre: [] };
+        const a = this.lex.attrs.get(np.attr!)!;
+        if (!this.lex.isa(np.noun.kind, a.of)) throw new Fault('no-attribute', { attr: np.attr, type });
+        if (a.type.k !== 'num' && !(a.type.k === 'date' && np.op !== 'sum')) throw new Fault('not-a-number', { type: a.type });
+        return { x: { t: 'agg', op: np.op, v, kind: np.noun.kind, f, of: { t: 'attr', f: np.attr!, x } }, type: a.type, pre: [] };
+      }
+      case 'gap2': throw new Fault('cannot-read');
+    }
+  }
+
+  private calcType(op: '+' | '-' | '*' | '/', a: Type, b: Type): Type {
+    const days: Type = { k: 'num', dim: DAY };
+    if (a.k === 'date' && b.k === 'date' && op === '-') return days;
+    if (a.k === 'date' && sameType(b, days) && (op === '+' || op === '-')) return a;
+    if (b.k === 'date' && sameType(a, days) && op === '+') return b;
+    if (a.k !== 'num' || b.k !== 'num') throw new Fault('not-a-number', { type: a.k === 'num' ? b : a });
+    if (op === '+' || op === '-') {
+      if (a.dim !== b.dim) throw new Fault('units-differ', { a, b });
+      return a;
+    }
+    if (op === '*') {
+      if (a.dim && b.dim) throw new Fault('units-differ', { a, b });
+      return a.dim ? a : b;
+    }
+    if (b.dim && a.dim !== b.dim) throw new Fault('units-differ', { a, b });
+    return b.dim ? { k: 'num', dim: null } : a;
+  }
+
+  /** 量词管到哪里：先说的管得宽。 */
+  private wrap(q: Quant | undefined, f: Form): Form {
+    if (!q) return f;
+    const { v, kind, when } = q;
+    if (q.t === 'all') return q.neg ? { t: 'not', f: { t: 'all', v, kind, when, f } } : { t: 'all', v, kind, when, f };
+    return count({ t: 'num', v, kind, when, f, op: q.op!, n: q.n! });
+  }
+
+  /** 同一个关系的不同位置上，不同的记号就是不同的东西。 */
+  private apart(args: Out[]): void {
+    args.forEach((a, i) => {
+      const { x, type } = a;
+      if (x.t !== 'var' || type.k !== 'obj' || !(a.q || a.fresh)) return;
+      const others = args.filter((b, j) => {
+        if (i === j || b.type.k !== 'obj' || !this.lex.overlap(type.kind, b.type.kind)) return false;
+        // 两个都是新引入的，introduce 已经写过不等；两个都是量词，由后说的那个去避开先说的
+        return b.x.t === 'obj' || (b.x.t === 'var' && b.x.v !== x.v && !!a.q && !(b.q && j > i));
+      });
+      const more = others.map((b): Form => ({ t: 'cmp', op: '!=', a: x, b: b.x, auto: true }));
+      if (a.q) a.q.when = and(a.q.when, ...more);
+      else a.pre.push(...more);
+    });
+  }
+
+  cond(c: Cond, cx: Cx): Form {
+    switch (c.t) {
+      case 'pred': {
+        const p = this.lex.preds.get(c.pred)!;
+        const args = c.args.map((x) => this.np(x, cx));
+        args.forEach((a, i) => {
+          if (!this.lex.fits(a.type, p.places[i])) throw new Fault('wrong-kind', { pred: c.pred, place: i, want: p.places[i], got: a.type });
+        });
+        this.apart(args);
+        let f: Form = { t: 'pred', p: c.pred, xs: args.map((a) => a.x), ...(c.done && { done: true }) };
+        for (let i = args.length - 1; i > 0; i--) f = this.wrap(args[i].q, f);
+        if (c.neg) f = not(f);
+        f = this.wrap(args[0].q, f);
+        return and(...args.flatMap((a) => a.pre), f);
+      }
+      case 'cmp': {
+        const a = this.np(c.a, cx);
+        const b = this.np(c.b, cx);
+        this.comparable(c.op, a.type, b.type);
+        return and(...a.pre, ...b.pre, this.wrap(a.q, this.wrap(b.q, { t: 'cmp', op: c.op, a: a.x, b: b.x })));
+      }
+      case 'isa': {
+        const a = this.np(c.a, cx);
+        if (!this.isObj(a.type) || !this.lex.overlap(a.type.kind, c.kind)) throw new Fault('never-kind', { type: a.type, kind: c.kind });
+        if (this.lex.isa(a.type.kind, c.kind)) throw new Fault('always-kind', { type: a.type, kind: c.kind });
+        const f: Form = { t: 'isa', x: a.x, kind: c.kind };
+        return and(...a.pre, this.wrap(a.q, c.neg ? not(f) : f));
+      }
+      case 'has': {
+        const of = this.np(c.of, cx);
+        const a = this.lex.attrs.get(c.attr)!;
+        if (!this.isObj(of.type) || !this.lex.isa(of.type.kind, a.of)) throw new Fault('no-attribute', { attr: c.attr, type: of.type });
+        if (a.total) throw new Fault('always-has', { attr: c.attr });
+        const f: Form = { t: 'has', f: c.attr, x: of.x };
+        return and(...of.pre, this.wrap(of.q, c.neg ? not(f) : f));
+      }
+      case 'there': {
+        const x = this.np(c.np, cx);
+        if (!x.q) return and(...x.pre);
+        const { when } = x.q;
+        const fs = when.t === 'and' ? when.fs : when.t === 'true' ? [] : [when];
+        return this.wrap({ ...x.q, when: and(...fs.slice(0, -1)) }, fs.at(-1) ?? TRUE);
+      }
+      case 'apply': {
+        const s = this.np(c.subj, cx);
+        const f = this.cond(c.body, { ...cx, gap: { x: s.x, type: s.type }, bind: s.q ? null : cx.bind });
+        return and(...s.pre, this.wrap(s.q, f));
+      }
+      case 'and': return and(...c.xs.map((x) => this.cond(x, cx)));
+      case 'or': return or(...c.xs.map((x) => this.local(x, cx)));
+      case 'nor': return and(...c.xs.map((x) => not(this.local(x, cx))));
+      case 'mixed': throw new Fault('cannot-read');
+    }
+  }
+
+  /** 只在这一支里有效的东西：“有这么一个”。 */
+  local(c: Cond, cx: Cx): Form {
+    const from = this.refs.length;
+    const vars: Var[] = [];
+    let f = this.cond(c, { ...cx, bind: vars });
+    for (const r of this.refs.slice(from)) r.live = false;
+    for (const x of vars.reverse()) f = { t: 'num', v: x.v, kind: x.kind, when: TRUE, f, op: '>=', n: '1' };
+    return f;
+  }
+
+  private comparable(op: Op, a: Type, b: Type): void {
+    if (a.k === 'num' && b.k === 'num') {
+      if (a.dim !== b.dim) throw new Fault(a.dim && b.dim ? 'units-differ' : 'unit-missing', { a, b });
+      return;
+    }
+    if (a.k !== b.k) throw new Fault('not-comparable', { a, b });
+    if (a.k === 'obj' && b.k === 'obj' && !this.lex.overlap(a.kind, b.kind)) throw new Fault('not-comparable', { a, b });
+    if (a.k !== 'date' && op !== '=' && op !== '!=') throw new Fault('no-order', { type: a });
+  }
+
+  rule(r: RuleAst): Sense {
+    const vars: Var[] = [];
+    const body: Form[] = [];
+    const cx: Cx = { bind: vars };
+    for (const x of r.all ?? []) {
+      if (x.t === 'each' || x.t === 'new') body.push(...this.introduce(x.noun, x.t === 'new' ? x.letter : undefined, x.rel, cx, vars).pre);
+    }
+    for (const c of r.after ?? []) body.push(this.cond(c, cx));
+    if (r.if) body.push(this.cond(r.if, cx));
+
+    const one = r.then.length === 1;
+    const concls = r.then.map(({ mode, c }) => {
+      const loose = mode === 'do' && c.t === 'pred' ? c.args.find((x) => x.t === 'new') : undefined;
+      if (loose?.t === 'new' && !(loose.letter && this.refs.some((x) => x.letter === loose.letter))) throw new Fault('which-one', { noun: loose.noun });
+      const mine: Var[] = one ? vars : [];
+      const when: Form[] = one ? body : [];
+      const from = this.refs.length;
+      let f = this.cond(c, { bind: mine, top: true });
+      // 句子最外层的“每个 / 没有”就是对整句话说的，等于在前面写 For every …
+      for (;;) {
+        if (f.t === 'all') {
+          mine.push(this.lift(f.v, f.kind, c));
+          when.push(f.when);
+          f = f.f;
+        } else if (f.t === 'num' && f.op === '<=' && f.n === '0') {
+          mine.push(this.lift(f.v, f.kind, c));
+          when.push(f.when);
+          f = not(f.f);
+        } else break;
+      }
+      if (!one) for (const x of this.refs.slice(from)) x.live = false;
+      return { mode, f, vars: one ? [] : mine, when: one ? TRUE : and(...when) };
+    });
+    if (r.unless) body.push(not(this.local(r.unless, { bind: null })));
+    const sense: Sense = { t: 'rule', vars, body: and(...body), concls };
+    this.guards(sense);
+    return sense;
+  }
+
+  /** 被提到句首的“每个……”，后面的 unless 还能指回它。 */
+  private lift(v: string, kind: Id, c: Cond): Var {
+    const noun = findNoun(c, kind) ?? { kind };
+    this.refs.push({ v, kind, noun, live: true });
+    return { v, kind, noun };
+  }
+
+  ask(a: AskAst): Sense {
+    if (a.form === 'value') {
+      const x = this.np(a.np!, { bind: null });
+      return { t: 'ask', form: 'value', vars: [], x: x.x, type: x.type };
+    }
+    const vars: Var[] = [];
+    const f = this.cond(a.c!, { bind: vars });
+    if ((a.form === 'which' || a.form === 'howmany') && !this.free) throw new Fault('cannot-read');
+    return { t: 'ask', form: a.form, vars, f, ...(this.free && { free: this.free }) };
+  }
+
+  /**
+   * 可能没有的属性（can have）：拿它做比较、做计算之前，要先说清没有的时候怎么办（“如果该订单有优惠码”）。
+   * 否则“优惠码不是 X10”对没有优惠码的订单算不算成立，就有两说。
+   */
+  private guards(s: Extract<Sense, { t: 'rule' }>): void {
+    const partial = (t: Term, known: Set<string>, seen: Id[]): void => {
+      if (t.t === 'attr') {
+        partial(t.x, known, seen);
+        if (!this.lex.attrs.get(t.f)!.total && !known.has(JSON.stringify([t.f, t.x]))) seen.push(t.f);
+      } else if (t.t === 'calc') {
+        partial(t.a, known, seen);
+        partial(t.b, known, seen);
+      } else if (t.t === 'agg') form(t.f, known, false);
+    };
+    const need = (t: Term, known: Set<string>) => {
+      const seen: Id[] = [];
+      partial(t, known, seen);
+      if (seen.length) throw new Fault('maybe-missing', { attr: seen[0] });
+    };
+    const has = (f: Form): string[] => (f.t === 'has' ? [JSON.stringify([f.f, f.x])] : f.t === 'and' ? f.fs.flatMap(has) : []);
+    const form = (f: Form, known: Set<string>, strict: boolean): void => {
+      switch (f.t) {
+        case 'pred': if (strict) f.xs.forEach((x) => need(x, known)); return;
+        case 'cmp':
+          if (f.op === '=' && !strict) {
+            for (const t of [f.a, f.b]) if (t.t === 'attr') need(t.x, known); else need(t, known);
+          } else {
+            need(f.a, known);
+            need(f.b, known);
+          }
+          return;
+        case 'not': return form(f.f, known, true);
+        case 'and': {
+          const k = new Set([...known, ...has(f)]);
+          return f.fs.forEach((x) => form(x, k, strict));
+        }
+        case 'or': return f.fs.forEach((x) => form(x, known, strict));
+        case 'all': {
+          const k = new Set([...known, ...has(f.when)]);
+          form(f.when, known, true);
+          return form(f.f, k, strict);
+        }
+        case 'num': {
+          const k = new Set([...known, ...has(and(f.when, f.f))]);
+          form(f.when, k, strict || f.op !== '>=');
+          return form(f.f, k, strict || f.op !== '>=');
+        }
+        default:
+      }
+    };
+    const known = new Set(has(s.body));
+    form(s.body, known, false);
+    for (const c of s.concls) {
+      const k = new Set([...known, ...has(c.when)]);
+      form(c.when, k, false);
+      // 结论里等号左边的属性是正在规定的，右边的才需要先有
+      if (c.mode === 'is' && c.f.t === 'cmp' && c.f.op === '=' && c.f.a.t === 'attr') {
+        need(c.f.a.x, k);
+        need(c.f.b, k);
+      } else form(c.f, k, c.mode !== 'must' || c.f.t !== 'has');
+    }
+  }
+}
+
+function findNoun(c: Cond, kind: Id): Noun | undefined {
+  let found: Noun | undefined;
+  const np = (x: NP): void => {
+    if (found) return;
+    if (x.t === 'attr' || x.t === 'part') np(x.of);
+    else if ((x.t === 'each' || x.t === 'none') && x.noun.kind === kind) found = x.noun;
+  };
+  const go = (x: Cond): void => {
+    if (x.t === 'pred') x.args.forEach(np);
+    else if (x.t === 'cmp') [x.a, x.b].forEach(np);
+    else if (x.t === 'isa') np(x.a);
+    else if (x.t === 'has') np(x.of);
+    else if (x.t === 'there') np(x.np);
+    else if (x.t === 'apply') np(x.subj);
+  };
+  go(c);
+  return found;
+}
+
+/** 一句话的意思。说不清就抛 Fault。 */
+export function elaborate(ast: Ast, lex: Lexicon): Sense {
+  if (ast.t === 'def') return { t: 'def', ast };
+  if (ast.t === 'answer') return { t: 'answer', a: ast.a };
+  if (ast.t === 'ask') return new Elab(lex, true).ask(ast);
+  return new Elab(lex).rule(ast);
+}
+
+export type { Mode };

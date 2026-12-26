@@ -1,0 +1,26 @@
+{
+  "name": "tractatus",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "A language with logic for its bones and familiar words for its skin: every sentence has exactly one meaning, in English and in Chinese.",
+  "author": "Zhaobin Xu (JaspinXu)",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "tractatus": "dist/cli.js"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "fast-check": "^5.0.1",
+    "typescript": "^7.1.2"
+  }
+}

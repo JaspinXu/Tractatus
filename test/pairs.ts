@@ -1,0 +1,97 @@
+/** 同一个意思的两种写法。左边英文，右边中文；编译器必须给出同一个指纹。 */
+export const PAIRS: [en: string, zh: string][] = [
+  // 事实
+  ['Ann places O1.', '小安提交 O1。'],
+  ['Ann does not place O2.', '小安没有提交 O2。'],
+  ['O1 is damaged.', 'O1 是损坏的。'],
+  ['O1 is not damaged.', 'O1 不是损坏的。'],
+  ['O2 is late.', 'O2 延误。'],
+  ['Ann is a member.', '小安是会员。'],
+  ['Marina sends O1 to Home.', 'Marina 把 O1 寄到家。'],
+  ['The total of O1 is 120 SGD.', 'O1 的总额是 120 新元。'],
+  ["O1's buyer is Ann.", 'O1 的买家是小安。'],
+  ["O1's status is paid.", 'O1 的状态是已付款。'],
+  ['O1\'s coupon is "X10".', 'O1 的优惠码是“X10”。'],
+
+  // 规则
+  ["If an order's age is at most 30 days, then the order is refundable.", '如果某订单的账龄不超过 30 天，则该订单是可退款的。'],
+  ["If an order's age is at most the refund window, then the order is refundable.", '如果某订单的账龄不超过退款期，则该订单是可退款的。'],
+  ['Every order that is damaged is refundable.', '每个损坏的订单都是可退款的。'],
+  ['No order that is late is refundable.', '任何延误的订单都不是可退款的。'],
+  ['If a customer places an order and the order is late, then the order is refundable.', '如果某顾客提交某订单，且该订单延误，则该订单是可退款的。'],
+  ['If customer A refers customer B and B is a member, then A is a member.', '如果顾客甲推荐顾客乙，且乙是会员，则甲是会员。'],
+  ['If a customer places at least 3 orders, then the customer is a member.', '如果某顾客提交至少 3 个订单，则该顾客是会员。'],
+  ['Every order whose total is more than 100 SGD is refundable.', '每个总额超过 100 新元的订单都是可退款的。'],
+  [
+    "If an order is damaged, then the order is refundable, unless the order's total is less than 5 SGD.",
+    '如果某订单是损坏的，则该订单是可退款的，除非该订单的总额低于 5 新元。',
+  ],
+  ['Every order that Ann places is refundable.', '每个小安提交的订单都是可退款的。'],
+  ['Every customer who is a member and who places at least 2 orders refers Ann.', '每个是会员且提交至少 2 个订单的顾客都推荐小安。'],
+  ["If an order's buyer is a member, then the order is refundable.", '如果某订单的买家是会员，则该订单是可退款的。'],
+  ['If an order has a coupon, then the order is refundable.', '如果某订单有优惠码，则该订单是可退款的。'],
+  ['If an order has no coupon, then the order is not refundable.', '如果某订单没有优惠码，则该订单不是可退款的。'],
+  ['If an order is late and no customer places the order, then the order is not refundable.', '如果某订单延误，且任何顾客都没有提交该订单，则该订单不是可退款的。'],
+  [
+    'If a customer is a member and every order that the customer places is late, then the customer refers Ann.',
+    '如果某顾客是会员，且每个该顾客提交的订单都延误，则该顾客推荐小安。',
+  ],
+  [
+    'If a customer is a member and the number of orders that the customer places is more than 3, then the customer refers Ann.',
+    '如果某顾客是会员，且该顾客提交的订单的数量超过 3，则该顾客推荐小安。',
+  ],
+  [
+    'If a customer is a member and the sum of the totals of the orders that the customer places is at least 1000 SGD, then the customer refers Ann.',
+    '如果某顾客是会员，且该顾客提交的订单的总额之和不低于 1000 新元，则该顾客推荐小安。',
+  ],
+  ["If an order is late, then the order's total is 0 SGD.", '如果某订单延误，则该订单的总额是 0 新元。'],
+  [
+    'If a customer is a member or places at least 3 orders, then the customer refers Ann.',
+    '如果某顾客是会员或提交至少 3 个订单，则该顾客推荐小安。',
+  ],
+  ['An order is refundable if the order is damaged.', '对于每个订单，如果该订单是损坏的，则该订单是可退款的。'],
+  [
+    `For every order, if any of these holds:
+- the order is damaged
+- all of these hold:
+  - the order is late
+  - the order's total is more than 5 SGD
+then the order is refundable.`,
+    `对于每个订单，如果以下任一项成立：
+- 该订单是损坏的
+- 以下各项都成立：
+  - 该订单延误
+  - 该订单的总额超过 5 新元
+则该订单是可退款的。`,
+  ],
+
+  // 要求
+  ['Every order must have a coupon.', '每个订单都必须有优惠码。'],
+  ['Every customer must place at most 5 orders.', '每个顾客都必须提交至多 5 个订单。'],
+  ['No customer may place more than 5 orders.', '任何顾客都不得提交超过 5 个订单。'],
+  ["Every order's total must be at least 5 SGD.", '每个订单的总额都必须不低于 5 新元。'],
+  ['There must be at least 1 shop.', '必须有至少 1 个商店。'],
+
+  // 做事
+  ['Refund O1.', '为 O1 退款。'],
+  ['Refund every order that is damaged.', '为每个损坏的订单退款。'],
+  ['If an order is refundable, then refund the order.', '如果某订单是可退款的，则为该订单退款。'],
+  ['If an order is late, then do not refund the order.', '如果某订单延误，则不要为该订单退款。'],
+  [
+    "After you refund an order, send the receipt of the order to the order's buyer.",
+    '在你为某订单退款之后，把该订单的收据发给该订单的买家。',
+  ],
+
+  // 问题
+  ['Is O1 refundable?', 'O1 是可退款的吗？'],
+  ['Does Ann place O1?', '小安提交 O1 吗？'],
+  ['Which orders are refundable?', '哪些订单是可退款的？'],
+  ['Which orders does Ann place?', '小安提交哪些订单？'],
+  ['Which customers place O1?', '哪些顾客提交 O1？'],
+  ['How many orders does Ann place?', '小安提交多少个订单？'],
+  ['What is the total of O1?', 'O1 的总额是多少？'],
+  ['Why is O1 refundable?', '为什么 O1 是可退款的？'],
+  ['Why is O2 not refundable?', '为什么 O2 不是可退款的？'],
+  ['Do you refund O1?', '你为 O1 退款吗？'],
+  ['Which orders do you refund?', '你为哪些订单退款？'],
+];

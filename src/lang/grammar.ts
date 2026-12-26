@@ -1,0 +1,172 @@
+/**
+ * “全部读法”解析器。
+ *
+ * 常见的做法（手写递归下降、PEG、LALR 加优先级）遇到两种读法时会按规定选一种，歧义就此被藏起来。
+ * 这里的每个组合子返回**所有**成功的结果，绝不排序、绝不取第一个；于是“有几种读法”是可以数出来的。
+ * 具名规则按位置记忆，歧义不多时总代价是多项式的。左递归也支持：
+ * 中文的定语在前，“顾客甲提交的订单”里名词短语以名词短语开头，绕不开。
+ */
+import type { Lexicon } from './lexicon.ts';
+import { pieces, type Tok } from './text.ts';
+
+export interface Hit<T> {
+  v: T;
+  i: number;
+}
+export type P<T> = (c: Ctx, i: number) => Hit<T>[];
+
+export class Ctx {
+  readonly toks: Tok[];
+  readonly lex: Lexicon;
+  readonly memo = new Map<string, Map<number, Hit<unknown>[]>>();
+  /** 正在求的具名规则，由外到内。 */
+  readonly stack: { key: string; hits: Hit<unknown>[]; again: boolean; partial: boolean }[] = [];
+  /** 走得最远的失败处，以及那里本来可以写什么：报错和自动补全都靠它。 */
+  far = -1;
+  want = new Set<string>();
+
+  constructor(toks: Tok[], lex: Lexicon) {
+    this.toks = toks;
+    this.lex = lex;
+  }
+
+  miss(i: number, want: string): [] {
+    if (i > this.far) {
+      this.far = i;
+      this.want.clear();
+    }
+    if (i === this.far) this.want.add(want);
+    return [];
+  }
+}
+
+/** 从 i 开始依次是这些记号吗？是就返回结束位置，否则 -1。 */
+export function match(toks: Tok[], i: number, seq: string[]): number {
+  if (!seq.length) return -1;
+  for (let k = 0; k < seq.length; k++) {
+    const t = toks[i + k];
+    if (!t || t.s !== seq[k] || t.k === 'text' || t.k === 'bullet') return -1;
+  }
+  return i + seq.length;
+}
+
+/** 关键词（可以是几个词）。 */
+export function kw(s: string): P<string> {
+  const seq = pieces(s);
+  return (c, i) => {
+    const j = match(c.toks, i, seq);
+    return j < 0 ? c.miss(i, s) : [{ v: s, i: j }];
+  };
+}
+
+/** 几个写法，同一个意思。 */
+export const words = (...ss: string[]): P<string> => alt(...ss.map(kw));
+
+export function alt<T>(...ps: P<T>[]): P<T> {
+  return (c, i) => ps.flatMap((p) => p(c, i));
+}
+
+type Values<T extends P<any>[]> = { [K in keyof T]: T[K] extends P<infer U> ? U : never };
+
+export function seq<T extends P<any>[], R>(ps: [...T], f: (...xs: Values<T>) => R): P<R> {
+  return (c, i) => {
+    let states: { xs: unknown[]; i: number }[] = [{ xs: [], i }];
+    for (const p of ps as P<unknown>[]) {
+      const next: typeof states = [];
+      for (const s of states) for (const h of p(c, s.i)) next.push({ xs: [...s.xs, h.v], i: h.i });
+      if (!next.length) return [];
+      states = next;
+    }
+    return states.map((s) => ({ v: f(...(s.xs as Values<T>)), i: s.i }));
+  };
+}
+
+/** 有或者没有，两条路都走。 */
+export function opt<T>(p: P<T>): P<T | undefined> {
+  return (c, i) => [{ v: undefined, i }, ...p(c, i)];
+}
+
+export function map<T, R>(p: P<T>, f: (x: T) => R): P<R> {
+  return (c, i) => p(c, i).map((h) => ({ v: f(h.v), i: h.i }));
+}
+
+/** 不满足就当没解析出来。 */
+export function only<T>(p: P<T>, ok: (x: T) => boolean): P<T> {
+  return (c, i) => p(c, i).filter((h) => ok(h.v));
+}
+
+export function bind<T, R>(p: P<T>, f: (x: T) => P<R>): P<R> {
+  return (c, i) => p(c, i).flatMap((h) => f(h.v)(c, h.i));
+}
+
+/** 一个或多个，每个长度都返回。 */
+export function many<T>(p: P<T>, sep: P<unknown>): P<T[]> {
+  return (c, i) => {
+    const out: Hit<T[]>[] = [];
+    let open: Hit<T[]>[] = p(c, i).map((h) => ({ v: [h.v], i: h.i }));
+    while (open.length) {
+      out.push(...open);
+      open = open.flatMap((s) => sep(c, s.i).flatMap((m) => p(c, m.i).map((h) => ({ v: [...s.v, h.v], i: h.i }))));
+    }
+    return out;
+  };
+}
+
+/**
+ * 具名规则：按位置记忆，并去掉完全相同的结果。
+ *
+ * 在同一位置又绕回自己（左递归）时，先交出目前已有的结果，外层算完一遍后拿更多的结果再算，直到不再增加。
+ * 组合子都是单调的（结果只会多不会少），所以这样迭代得到的就是最小不动点，也就是全部读法。
+ * 中途用到了半成品的内层规则不记忆，等外层算定了再重算。
+ */
+export function rule<T>(name: string, make: () => P<T>): P<T> {
+  let p: P<T> | undefined;
+  return (c, i) => {
+    let row = c.memo.get(name);
+    if (!row) c.memo.set(name, (row = new Map()));
+    const known = row.get(i);
+    if (known) return known as Hit<T>[];
+    const key = `${name}@${i}`;
+    const at = c.stack.findIndex((f) => f.key === key);
+    if (at >= 0) {
+      c.stack[at].again = true;
+      for (const f of c.stack.slice(at + 1)) f.partial = true;
+      return c.stack[at].hits as Hit<T>[];
+    }
+    p ??= make();
+    const me = { key, hits: [] as Hit<unknown>[], again: false, partial: false };
+    c.stack.push(me);
+    for (;;) {
+      const hits = unique(p(c, i));
+      const more = hits.length > me.hits.length;
+      me.hits = hits;
+      if (!me.again || !more) break;
+    }
+    c.stack.pop();
+    if (!me.partial) row.set(i, me.hits);
+    return me.hits as Hit<T>[];
+  };
+}
+
+function unique<T>(hits: Hit<T>[]): Hit<T>[] {
+  if (hits.length < 2) return hits;
+  const seen = new Set<string>();
+  return hits.filter((h) => {
+    const key = `${h.i}${JSON.stringify(h.v)}`;
+    return !seen.has(key) && seen.add(key);
+  });
+}
+
+/** 单个记号。 */
+export function tok<T>(want: string, f: (t: Tok) => T | undefined): P<T> {
+  return (c, i) => {
+    const t = c.toks[i];
+    const v = t && f(t);
+    return v === undefined ? c.miss(i, want) : [{ v, i: i + 1 }];
+  };
+}
+
+/** 整句都读完才算数。 */
+export function whole<T>(p: P<T>, c: Ctx): T[] {
+  return p(c, 0).filter((h) => h.i === c.toks.length || (c.miss(h.i, ''), false)).map((h) => h.v);
+}

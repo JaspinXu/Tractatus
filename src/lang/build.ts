@@ -1,0 +1,134 @@
+/** 两种语言的文法共用的 AST 小工具。 */
+import type { Hit, P } from './grammar.ts';
+import type { Cond, NP, Op } from './types.ts';
+
+export const NEGATED: Record<Op, Op> = { '=': '!=', '!=': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
+export const FLIPPED: Record<Op, Op> = { '=': '=', '!=': '!=', '<': '>', '>': '<', '<=': '>=', '>=': '<=' };
+
+/** 把谓语里空着的主语填上。并列谓语共用一个主语，保留成 apply。 */
+export function fill(body: Cond, subj: NP): Cond {
+  const put = (np: NP): NP => (np.t === 'gap' ? subj : np.t === 'attr' ? { ...np, of: put(np.of) } : np);
+  switch (body.t) {
+    case 'pred': return { ...body, args: [put(body.args[0]), ...body.args.slice(1)] };
+    case 'cmp': return { ...body, a: put(body.a) };
+    case 'isa': return { ...body, a: put(body.a) };
+    case 'has': return { ...body, of: put(body.of) };
+    default: return { t: 'apply', subj, body };
+  }
+}
+
+/** 否定一个简单谓语；并列的谓语不能直接加“不”。 */
+export function negate(c: Cond): Cond | null {
+  switch (c.t) {
+    case 'pred':
+    case 'isa':
+    case 'has': {
+      const { neg, ...rest } = c;
+      return neg ? rest : { ...c, neg: true };
+    }
+    case 'cmp': return { ...c, op: NEGATED[c.op] };
+    default: return null;
+  }
+}
+
+/** 从句里宾语的空位：gap2 → gap。 */
+export const openGap = (args: NP[]): NP[] => args.map((a) => (a.t === 'gap2' ? { t: 'gap' } : a));
+
+/**
+ * A 和 B 和 C；A 或 B。混用“和”“或”时不替作者分组，原样记成 mixed。
+ * 只用逗号隔开的几项，跟着后面第一个连词走。
+ */
+export function chain(p: P<Cond>, conj: P<'and' | 'or' | ','>): P<Cond> {
+  return (c, i) => {
+    const out: Hit<Cond>[] = [];
+    let open = p(c, i).map((h) => ({ xs: [h.v], ops: [] as ('and' | 'or' | ',')[], i: h.i }));
+    while (open.length) {
+      for (const s of open) {
+        if (s.xs.length === 1) out.push({ v: s.xs[0], i: s.i });
+        else if (s.ops.at(-1) !== ',') {
+          const ops: ('and' | 'or')[] = [];
+          for (let k = s.ops.length - 1; k >= 0; k--) ops[k] = s.ops[k] === ',' ? ops[k + 1] : (s.ops[k] as 'and' | 'or');
+          out.push({ v: ops.every((o) => o === ops[0]) ? { t: ops[0], xs: s.xs } : { t: 'mixed', xs: s.xs, ops }, i: s.i });
+        }
+      }
+      open = open.flatMap((s) => conj(c, s.i).flatMap((o) => p(c, o.i).map((h) => ({ xs: [...s.xs, h.v], ops: [...s.ops, o.v], i: h.i }))));
+    }
+    return out;
+  };
+}
+
+/**
+ * 逐行的条目：同一缩进的 `- ` 属于同一张表，更深的缩进是嵌套的表。
+ * 一项到行尾为止；表后面接着说的话要另起一行。这样“- A 且 B”里的 B 属于谁就没有疑问。
+ */
+export function bullets(item: P<Cond>, tail: string[]): P<Cond[]> {
+  return (c, i) => {
+    const first = c.toks[i];
+    if (first?.k !== 'bullet') return c.miss(i, '- …');
+    const out: Hit<Cond[]>[] = [];
+    let open: Hit<Cond[]>[] = [{ v: [], i }];
+    while (open.length) {
+      const next: Hit<Cond[]>[] = [];
+      for (const s of open) {
+        const t = c.toks[s.i];
+        if (t?.k === 'bullet' && t.ind === first.ind) {
+          for (const h of item(c, s.i + 1)) {
+            const skip = c.toks[h.i]?.k === 'punct' && tail.includes(c.toks[h.i].s) ? 1 : 0;
+            const after = c.toks[h.i + skip];
+            if (!after || after.k === 'bullet' || after.nl) next.push({ v: [...s.v, h.v], i: h.i + skip });
+          }
+        } else if (s.v.length > 1) out.push(s);
+      }
+      open = next;
+    }
+    return out;
+  };
+}
+
+/** 一句话里所有直接的条件（不进关系从句）。 */
+export function conds(c: Cond): Cond[] {
+  if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'mixed') return c.xs.flatMap(conds);
+  if (c.t === 'apply') return conds(c.body);
+  return [c];
+}
+
+/** 对 AST 里的每个名词短语做替换（自上而下，不改被替换出来的部分）。 */
+export function mapNP(c: Cond, f: (np: NP) => NP | undefined): Cond {
+  const np = (x: NP): NP => {
+    const y = f(x);
+    if (y) return y;
+    switch (x.t) {
+      case 'attr': return { ...x, of: np(x.of) };
+      case 'calc': return { ...x, xs: x.xs.map(np) };
+      case 'part': return { ...x, of: np(x.of) };
+      default: return 'rel' in x && x.rel ? { ...x, rel: cond(x.rel) } : x;
+    }
+  };
+  const cond = (x: Cond): Cond => {
+    switch (x.t) {
+      case 'pred': return { ...x, args: x.args.map(np) };
+      case 'cmp': return { ...x, a: np(x.a), b: np(x.b) };
+      case 'isa': return { ...x, a: np(x.a) };
+      case 'has': return { ...x, of: np(x.of) };
+      case 'there': return { ...x, np: np(x.np) };
+      case 'apply': return { ...x, subj: np(x.subj), body: cond(x.body) };
+      default: return { ...x, xs: x.xs.map(cond) };
+    }
+  };
+  return cond(c);
+}
+
+/** 这个词组能不能直接放在“是”的右边：必须指着一个确定的东西或值。 */
+export function definite(np: NP): boolean {
+  switch (np.t) {
+    case 'name':
+    case 'ref':
+    case 'const':
+    case 'lit':
+    case 'agg': return true;
+    case 'attr': return definite(np.of);
+    case 'part': return definite(np.of);
+    case 'calc': return np.xs.every(definite);
+    default: return false;
+  }
+}

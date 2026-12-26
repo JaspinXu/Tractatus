@@ -1,0 +1,907 @@
+/** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
+import { bullets, chain, definite, fill, mapNP, negate, openGap } from './build.ts';
+import { Fault } from './fault.ts';
+import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
+import { DAY, THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
+import { Rat } from './rational.ts';
+import { lex as lexWords, pieces, type Tok } from './text.ts';
+import type { AnswerAst, AskAst, Ast, Cond, DefAst, Id, Lit, Mode, Noun, NP, Op, RuleAst, Type } from './types.ts';
+
+// ── 词形变化 ───────────────────────────────────────────────────────────
+
+const PLURALS: Record<string, string> = {
+  person: 'people', child: 'children', man: 'men', woman: 'women', foot: 'feet', tooth: 'teeth', mouse: 'mice', goose: 'geese',
+  datum: 'data', criterion: 'criteria', analysis: 'analyses', index: 'indexes', leaf: 'leaves', knife: 'knives', life: 'lives',
+  shelf: 'shelves', half: 'halves', wife: 'wives', loaf: 'loaves', thief: 'thieves', hero: 'heroes', potato: 'potatoes',
+  series: 'series', species: 'species', staff: 'staff', software: 'software',
+};
+
+function pluralWord(w: string): string {
+  const low = w.toLowerCase();
+  const irregular = PLURALS[low];
+  if (irregular) return w[0] + irregular.slice(1);
+  if (/(s|x|z|ch|sh)$/i.test(w)) return `${w}es`;
+  if (/[^aeiou]y$/i.test(w)) return `${w.slice(0, -1)}ies`;
+  return `${w}s`;
+}
+
+/** “member of staff” 变的是第一个词，其余变最后一个词。 */
+export function plural(noun: string): string {
+  const [head, ...tail] = noun.split(/ (?=of )/);
+  const ws = head.split(' ');
+  ws.push(pluralWord(ws.pop()!));
+  return [ws.join(' '), ...tail].join(' ');
+}
+
+const THIRD: Record<string, string> = { be: 'is', have: 'has', do: 'does', go: 'goes' };
+function third(v: string): string {
+  if (THIRD[v]) return THIRD[v];
+  if (!/[a-z]$/i.test(v)) return v;
+  if (/(s|x|z|ch|sh|o)$/i.test(v)) return `${v}es`;
+  if (/[^aeiou]y$/i.test(v)) return `${v.slice(0, -1)}ies`;
+  return `${v}s`;
+}
+
+function article(word: string): string {
+  if (/^(hour|honest|honou?r|heir)/i.test(word)) return 'an';
+  if (/^(uni(?!n)|use|usu|eu|one\b|once|ubi|uti)/i.test(word)) return 'a';
+  return /^[aeiou]/i.test(word) || /^[FHLMNRSX][A-Z0-9]/.test(word) ? 'an' : 'a';
+}
+
+const ANIMATE = new Set(
+  'person customer user member employee manager student teacher patient doctor guest client tenant visitor driver admin administrator reviewer author candidate applicant buyer seller agent child parent friend engineer operator borrower lender owner colleague passenger traveller resident citizen'.split(' '),
+);
+function animate(lex: Lexicon, kind: Id): boolean {
+  for (let k: Id | null = kind; k; k = lex.kinds.get(k)?.parent ?? null) {
+    const w = lex.kinds.get(k)?.forms.en?.sg.toLowerCase().split(' ').at(-1);
+    if (w && ANIMATE.has(w)) return true;
+  }
+  return false;
+}
+
+/** sg places/is；pl place/are；base (must) place/be；do (does …) place；be (is …) refundable，系词已经说过了。 */
+type VForm = 'sg' | 'pl' | 'base' | 'do' | 'be';
+const BE: Record<VForm, string | null> = { sg: 'is', pl: 'are', base: 'be', do: null, be: '' };
+const NOT: Record<'sg' | 'pl', { be: string; do: string }> = { sg: { be: 'is not', do: 'does not' }, pl: { be: 'are not', do: 'do not' } };
+
+const isBe = (f: VerbForm) => 'lit' in f.parts[0] && /^be\b/.test(f.parts[0].lit);
+
+/** 谓词在某种词形下的句式；这种词形说不出来就返回 null。 */
+function inflect(f: VerbForm, form: VForm): Part[] | null {
+  const [first, ...rest] = f.parts;
+  if (!('lit' in first)) return form === 'be' ? null : f.parts;
+  const [head, ...tail] = first.lit.split(' ');
+  if (head === 'be') {
+    const be = BE[form];
+    if (be === null) return null;
+    let t = tail.join(' ');
+    if (form === 'pl' && /^an? /.test(t)) t = plural(t.replace(/^an? /, ''));
+    return [{ lit: `${be} ${t}`.trim() }, ...rest];
+  }
+  if (form === 'be') return null;
+  return [{ lit: [form === 'sg' ? third(head) : head, ...tail].join(' ') }, ...rest];
+}
+
+// ── 文法 ───────────────────────────────────────────────────────────────
+
+interface Sub {
+  np: NP;
+  pl: boolean;
+}
+interface NounPhrase {
+  noun: Noun;
+  rel?: Cond;
+}
+
+const sg = (np: NP): Sub => ({ np, pl: false });
+const A = words('a', 'an');
+const THE = kw('the');
+const conj: P<'and' | 'or' | ','> = alt(
+  map(kw('and'), () => 'and' as const),
+  map(kw('or'), () => 'or' as const),
+  seq([kw(','), kw('and')], () => 'and' as const),
+  seq([kw(','), kw('or')], () => 'or' as const),
+  map(kw(','), () => ',' as const),
+);
+
+const noun = (n: 'sg' | 'pl'): P<Noun> => (c, i) => {
+  const hits = c.lex.nouns('en', n, c.toks, i);
+  return hits.length ? hits : c.miss(i, '‹noun›');
+};
+const attrNoun = (n: 'sg' | 'pl'): P<Id> => (c, i) => {
+  const hits = c.lex.attrNouns('en', n, c.toks, i);
+  return hits.length ? hits : c.miss(i, '‹attribute›');
+};
+const letter = tok('‹letter›', (t) => (t.k === 'word' && /^[A-Z]$/.test(t.raw) ? t.raw : undefined));
+const number = tok('‹number›', (t) => (t.k === 'num' ? t.s : undefined));
+const exact = (s: string) => Rat.of(s).toString();
+
+export const literal: P<Lit> = alt<Lit>(
+  bind(number, (n) => alt<Lit>(
+    (_c, i) => [{ v: { t: 'num', n: exact(n) }, i }],
+    map(kw('%'), () => ({ t: 'num', n: Rat.of(n).div(Rat.of(100)).toString(), pct: true })),
+    (c, i) => {
+      const hits = c.lex.unitWords('en', c.toks, i);
+      return hits.length ? hits.map((h) => ({ v: { t: 'num', n: exact(n), unit: h.v }, i: h.i })) : c.miss(i, '‹unit›');
+    },
+  )),
+  tok('“…”', (t) => (t.k === 'text' ? { t: 'text', s: t.s } : undefined)),
+  tok('‹date›', (t) => (t.k === 'date' ? { t: 'date', d: t.s } : undefined)),
+);
+
+const quantity: P<{ op: Op; n: string }> = seq(
+  [
+    alt(
+      map(kw('at least'), (): Op => '>='),
+      map(kw('at most'), (): Op => '<='),
+      map(kw('exactly'), (): Op => '='),
+      map(kw('more than'), (): Op => '>'),
+      map(words('fewer than', 'less than'), (): Op => '<'),
+    ),
+    number,
+  ],
+  (op, n) => ({ op, n: exact(n) }),
+);
+
+const N = (n: 'sg' | 'pl'): P<NounPhrase> => rule(`N.${n}`, () => seq([noun(n), opt(rel(n))], (noun, rel) => (rel ? { noun, rel } : { noun })));
+
+const agg: P<NP> = rule('AGG', () => alt<NP>(
+  seq([kw('the number of'), N('pl')], (_, n) => ({ t: 'agg', op: 'number', ...n })),
+  seq([kw('the sum of the'), attrNoun('pl'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'sum', attr, ...n })),
+  seq([kw('the largest'), attrNoun('sg'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'max', attr, ...n })),
+  seq([kw('the smallest'), attrNoun('sg'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'min', attr, ...n })),
+));
+
+const np0: P<Sub> = rule('NP0', () => alt<Sub>(
+  (c, i) => {
+    const hits = c.lex.nameWords(c.toks, i);
+    return hits.length ? hits.map((h) => ({ v: sg({ t: 'name', id: h.v }), i: h.i })) : c.miss(i, '‹name›');
+  },
+  (c, i) => c.lex.constWords('en', c.toks, i).map((h) => ({ v: sg({ t: 'const', id: h.v }), i: h.i })),
+  map(letter, (l) => sg({ t: 'ref', letter: l })),
+  map(kw('you'), () => ({ np: { t: 'you' }, pl: true })),
+  seq([THE, noun('sg')], (_, noun) => sg({ t: 'ref', noun })),
+  seq([A, N('sg')], (_, n) => sg({ t: 'new', ...n })),
+  seq([noun('sg'), letter, opt(rel('sg'))], (noun, letter, rel) => sg(rel ? { t: 'new', noun, letter, rel } : { t: 'new', noun, letter })),
+  seq([kw('every'), N('sg')], (_, n) => sg({ t: 'each', ...n })),
+  seq([kw('not every'), N('sg')], (_, n) => sg({ t: 'notall', ...n })),
+  seq([kw('no'), N('sg')], (_, n) => sg({ t: 'none', ...n })),
+  seq([kw('no'), N('pl')], (_, n) => ({ np: { t: 'none', ...n }, pl: true })),
+  bind(quantity, (q) => alt<Sub>(
+    map(only(N('sg'), () => q.n === '1'), (n) => sg({ t: 'count', ...q, ...n })),
+    map(N('pl'), (n) => ({ np: { t: 'count', ...q, ...n }, pl: true })),
+  )),
+  map(literal, (v) => sg({ t: 'lit', v })),
+  map(agg, sg),
+  seq([THE, attrNoun('sg'), kw('of'), np0], (_, attr, __, of) => sg({ t: 'attr', attr, of: of.np })),
+));
+
+/** Ann's … 's …，每个长度都算。 */
+const np1: P<Sub> = rule('NP1', () => (c, i) => {
+  const step = seq([kw("'s"), attrNoun('sg')], (_, a) => a);
+  const out = [...np0(c, i)];
+  for (let k = 0; k < out.length; k++) for (const h of step(c, out[k].i)) out.push({ v: sg({ t: 'attr', attr: h.v, of: out[k].v.np }), i: h.i });
+  return out;
+});
+
+const part: P<NP> = seq([number, kw('%'), kw('of'), np1], (n, _, __, of) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of: of.np }));
+
+/** 算式只能一种运算连着写；要混用就加括号，不靠“先乘除后加减”。 */
+const calc: P<NP> = rule('CALC', () => (c, i) => {
+  const operand: P<NP> = alt(map(np1, (s) => s.np), seq([kw('('), alt(calc, part), kw(')')], (_, x) => x));
+  return (['+', '-', '*', '/'] as const).flatMap((op) =>
+    only(many(operand, kw(op)), (xs) => xs.length > 1 && (op === '+' || op === '*' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
+});
+
+const np: P<Sub> = rule('NP', () => alt(np1, map(calc, sg), map(part, sg)));
+
+/** 句式：固定的字对上，空位里放名词短语；skip 是从句里挖掉的那个空位。 */
+function pattern(parts: Part[], skip?: number): P<NP[]> {
+  return (c, i) => {
+    let open: { args: NP[]; i: number }[] = [{ args: [{ t: 'gap' }], i }];
+    for (const p of parts) {
+      const next: typeof open = [];
+      for (const s of open) {
+        if ('lit' in p) {
+          const j = p.lit ? match(c.toks, s.i, pieces(p.lit)) : s.i;
+          if (j >= 0) next.push({ args: s.args, i: j });
+          else c.miss(s.i, p.lit);
+        } else {
+          for (const h of p.slot === skip ? [{ v: sg({ t: 'gap2' }), i: s.i }] : np(c, s.i)) {
+            const args = [...s.args];
+            args[p.slot] = h.v.np;
+            next.push({ args, i: h.i });
+          }
+        }
+      }
+      if (!next.length) return [];
+      open = next;
+    }
+    return open.map((s) => ({ v: s.args, i: s.i }));
+  };
+}
+
+const eachPred = <T>(f: (p: Pred, v: VerbForm) => P<T>[]): P<T> => (c, i) =>
+  [...c.lex.preds.values()].flatMap((p) => f(p, c.lex.verb(p, 'en')).flatMap((q) => q(c, i)));
+
+/** 用户定义的动词和性质。 */
+const verb = (form: VForm, skip?: 'one'): P<Cond> => eachPred((p, v) => {
+  const slots = skip ? p.places.map((_, k) => k).slice(1) : [undefined];
+  return slots.flatMap((k) => {
+    const out: P<Cond>[] = [];
+    const yes = inflect(v, form);
+    if (yes) out.push(map(pattern(yes, k), (args) => ({ t: 'pred', pred: p.id, args })));
+    if (form === 'sg' || form === 'pl') {
+      const no = inflect(v, isBe(v) ? 'be' : 'do');
+      if (no) out.push(seq([kw(NOT[form][isBe(v) ? 'be' : 'do']), pattern(no, k)], (_, args) => ({ t: 'pred', pred: p.id, args, neg: true, loose: true })));
+    }
+    return out;
+  });
+});
+
+const COMPARE: [string, Op][] = [
+  ['at most', '<='], ['at least', '>='], ['more than', '>'], ['less than', '<'], ['fewer than', '<'], ['exactly', '='],
+  ['on or before', '<='], ['on or after', '>='], ['before', '<'], ['after', '>'],
+];
+
+/** 系词句：比较、相等、属于某一种。 */
+const copula = (form: VForm): P<Cond> => {
+  const be = BE[form];
+  if (be === null) return () => [];
+  const body: P<Cond> = alt<Cond>(
+    ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b: b.np }))),
+    map(only(np, (s) => definite(s.np)), (b): Cond => ({ t: 'cmp', op: '=', a: { t: 'gap' }, b: b.np })),
+    seq([A, only(noun('sg'), (n) => !n.prop)], (_, n): Cond => ({ t: 'isa', a: { t: 'gap' }, kind: n.kind })),
+  );
+  if (!be) return body;
+  const yes = seq([kw(be), body], (_, c) => c);
+  return form === 'base' ? yes : alt(yes, seq([kw(`${be} not`), body], (_, c): Cond => ({ ...negate(c)!, loose: true })));
+};
+
+const having = (form: VForm): P<Cond> => {
+  if (form === 'be') return () => [];
+  const have = form === 'sg' ? 'has' : 'have';
+  const has = (attr: Id, neg?: boolean): Cond => (neg ? { t: 'has', attr, of: { t: 'gap' }, neg } : { t: 'has', attr, of: { t: 'gap' } });
+  return alt(
+    seq([kw(have), A, attrNoun('sg')], (_, __, a) => has(a)),
+    seq([kw(`${have} no`), attrNoun('sg')], (_, a) => has(a, true)),
+    ...(form === 'sg' || form === 'pl' ? [seq([kw(`${NOT[form].do} have`), A, attrNoun('sg')], (_, __, a): Cond => ({ ...has(a, true), loose: true }))] : []),
+  );
+};
+
+const vp1 = (form: VForm): P<Cond> => rule(`VP1.${form}`, () => alt(verb(form), copula(form), having(form)));
+const vp = (form: VForm): P<Cond> => rule(`VP.${form}`, () => chain(vp1(form), conj));
+
+/** 宾语被挖空的从句：Ann places __。 */
+const gapped = (form: VForm): P<Cond> => rule(`GAP.${form}`, () => verb(form, 'one'));
+const withSubject = (c: Cond, subj: NP): Cond => (c.t === 'pred' ? { ...c, args: openGap([subj, ...c.args.slice(1)]) } : c);
+
+function rel(n: 'sg' | 'pl'): P<Cond> {
+  return rule(`REL.${n}`, () => {
+    const who = words('who', 'that', 'which', 'whom');
+    const chainOf: P<(np: NP) => NP> = map(many(attrNoun('sg'), kw("'s")), (as) => (np: NP) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), np));
+    const one = alt<Cond>(
+      seq([who, vp(n)], (_, c) => c),
+      seq([who, bind(np1, (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)))], (_, c) => c),
+      seq([kw('whose'), chainOf, vp1('sg')], (_, of, c) => fill(c, of({ t: 'gap' }))),
+    );
+    return chain(one, conj);
+  });
+}
+
+const clause: P<Cond> = rule('CLAUSE', () =>
+  bind(only(np, (s) => s.np.t !== 'you'), (s) => map(vp(s.pl ? 'pl' : 'sg'), (c) => fill(c, s.np))));
+
+const some = (s: Sub) => s.np.t === 'new' || s.np.t === 'none' || s.np.t === 'count';
+const there: P<Cond> = alt(
+  seq([kw('there is'), only(np0, (s) => some(s) && !s.pl)], (_, s): Cond => ({ t: 'there', np: s.np })),
+  seq([kw('there are'), only(np0, (s) => some(s) && s.pl)], (_, s): Cond => ({ t: 'there', np: s.np })),
+);
+
+const S1: P<Cond> = rule('S1', () => alt(clause, there, block));
+const S: P<Cond> = rule('S', () => chain(S1, conj));
+const block: P<Cond> = rule('BLOCK', () => {
+  const list = bullets(S, [',', ';']);
+  const head = (w: string, t: 'and' | 'or' | 'nor') => seq([words(`${w} of these hold`, `${w} of these holds`), kw(':'), list], (_, __, xs): Cond => ({ t, xs }));
+  return alt(head('all', 'and'), head('any', 'or'), head('none', 'nor'));
+});
+
+type Concl = { mode: Mode; c: Cond };
+
+const act = (form: 'base'): P<Cond> => only(verb(form), (c) => c.t === 'pred');
+const you: NP = { t: 'you' };
+const isAction = (c: Ctx, x: Cond) => x.t === 'pred' && c.lex.preds.get(x.pred)!.action;
+const order: P<Concl> = (c, i) => {
+  const todo = alt(act('base'), seq([kw('do not'), act('base')], (_, x) => negate(x)!), seq([kw('you must'), act('base')], (_, x) => x), seq([kw('you must not'), act('base')], (_, x) => negate(x)!));
+  return todo(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { mode: 'do', c: fill(h.v, you) }, i: h.i }));
+};
+
+const must: P<Concl> = alt(
+  bind(only(np, (s) => s.np.t !== 'you' && s.np.t !== 'none'), (s) => alt(
+    seq([kw('must'), vp('base')], (_, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
+    seq([kw('must not'), vp1('base')], (_, c): Concl => ({ mode: 'must', c: fill(negate(c)!, s.np) })),
+  )),
+  seq([only(np0, (s) => s.np.t === 'none'), kw('may'), vp1('base')], (s, _, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
+  seq([kw('there must be'), only(np0, some)], (_, s): Concl => ({ mode: 'must', c: { t: 'there', np: s.np } })),
+);
+
+const concl: P<Concl> = rule('CONCL', () => alt(map(clause, (c): Concl => ({ mode: 'is', c })), map(there, (c): Concl => ({ mode: 'is', c })), must, order));
+const andSep = alt(kw('and'), seq([kw(','), kw('and')], () => ''));
+const concls = many(concl, andSep);
+const unless = seq([opt(kw(',')), kw('unless'), S], (_, __, c) => c);
+
+const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond }> = (() => {
+  const each = only(np0, (s) => s.np.t === 'each');
+  const all = seq([kw('for'), many(each, words('and', ',')), kw(',')], (_, xs) => xs.map((s) => s.np));
+  const done: P<Cond> = (c, i) => act('base')(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { ...fill(h.v, you), done: true } as Cond, i: h.i }));
+  const after = seq([kw('after you'), many(done, kw('and')), kw(',')], (_, xs) => xs);
+  const ifs = seq([kw('if'), S, alt(kw(', then'), kw('then'), kw(','))], (_, c) => c);
+  return seq([opt(all), opt(after), opt(ifs)], (all, after, c) => ({ ...(all && { all }), ...(after && { after }), ...(c && { if: c }) }));
+})();
+
+/** “An order is refundable if …”：主句先引入的东西，等于在最前面说 For every order。 */
+function hoist(then: Concl[]): { all: NP[]; then: Concl[] } {
+  const all: NP[] = [];
+  const out = then.map(({ mode, c }) => ({
+    mode,
+    c: mapNP(c, (x) => {
+      if (x.t !== 'new') return undefined;
+      const { t: _, letter, ...n } = x;
+      all.push(letter ? x : { t: 'each', ...n });
+      return letter ? { t: 'ref', letter } : { t: 'ref', noun: x.noun };
+    }),
+  }));
+  return { all, then: out };
+}
+
+const statement: P<RuleAst> = alt<RuleAst>(
+  seq([lead, concls, opt(unless)], (l, then, u) => ({ t: 'rule', ...l, then, ...(u && { unless: u }) })),
+  seq([concls, kw('if'), S, opt(unless)], (then, _, c, u) => {
+    const h = hoist(then);
+    return { t: 'rule', ...(h.all.length && { all: h.all }), if: c, then: h.then, ...(u && { unless: u }) };
+  }),
+);
+
+/** 倒装：Is O1 refundable / Does Ann place O1。 */
+const inverted: P<Cond> = rule('INV', () => {
+  const ask = (aux: string, plural: boolean | null, form: VForm) =>
+    seq([kw(aux), only(np, (s) => plural === null || s.pl === plural), opt(kw('not')), vp(form)], (_, s, not, c) => {
+      const body = not ? negate(c) : c;
+      return body && fill(body, s.np);
+    });
+  const one = only(alt<Cond | null>(
+    ask('is', false, 'be'), ask('are', true, 'be'), ask('does', false, 'do'), ask('do', true, 'do'),
+    seq([kw('is there'), only(np0, (s) => some(s) && !s.pl)], (_, s): Cond => ({ t: 'there', np: s.np })),
+    seq([kw('are there'), only(np0, (s) => some(s) && s.pl)], (_, s): Cond => ({ t: 'there', np: s.np })),
+  ), (c) => c !== null) as P<Cond>;
+  return chain(one, alt(map(kw('and'), () => 'and' as const), map(kw('or'), () => 'or' as const)));
+});
+
+const question: P<AskAst> = (() => {
+  const wh = (w: string, t: 'which' | 'howmany', n: 'sg' | 'pl') => seq([kw(w), N(n)], (_, x): Sub => ({ np: { t, ...x }, pl: n === 'pl' }));
+  const open = (q: Sub, form: 'which' | 'howmany'): P<AskAst> => {
+    const put = (c: Cond, subj: NP): AskAst => ({ t: 'ask', form, c: c.t === 'pred' ? { ...c, args: [subj, ...c.args.slice(1)].map((a) => (a.t === 'gap2' ? q.np : a)) } : c });
+    return alt(
+      map(vp(q.pl ? 'pl' : 'sg'), (c): AskAst => ({ t: 'ask', form, c: fill(c, q.np) })),
+      seq([kw('does'), only(np1, (s) => !s.pl), opt(kw('not')), gapped('do')], (_, s, not, c) => put(not ? negate(c)! : c, s.np)),
+      seq([kw('do'), only(np1, (s) => s.pl), opt(kw('not')), gapped('do')], (_, s, not, c) => put(not ? negate(c)! : c, s.np)),
+      seq([kw('is'), only(np1, (s) => !s.pl), opt(kw('not')), gapped('be')], (_, s, not, c) => put(not ? negate(c)! : c, s.np)),
+    );
+  };
+  return alt<AskAst>(
+    map(inverted, (c) => ({ t: 'ask', form: 'whether', c })),
+    seq([kw('why'), inverted], (_, c) => ({ t: 'ask', form: 'why', c })),
+    seq([words('what is', 'who is'), only(np, (s) => definite(s.np))], (_, s) => ({ t: 'ask', form: 'value', np: s.np })),
+    bind(alt(wh('which', 'which', 'pl'), wh('which', 'which', 'sg')), (q) => open(q, 'which')),
+    bind(wh('how many', 'howmany', 'pl'), (q) => open(q, 'howmany')),
+  );
+})();
+
+const answer: P<AnswerAst> = alt<AnswerAst>(
+  map(kw('yes'), () => ({ t: 'answer', a: { t: 'yes' } })),
+  map(kw('no'), () => ({ t: 'answer', a: { t: 'no' } })),
+  map(kw('none'), () => ({ t: 'answer', a: { t: 'none' } })),
+  map(literal, (v) => ({ t: 'answer', a: { t: 'lit', v } })),
+  map(many((c, i) => c.lex.nameWords(c.toks, i), alt(kw(','), kw('and'), seq([kw(','), kw('and')], () => ''))), (ids) => ({ t: 'answer', a: { t: 'names', ids } })),
+);
+
+export function parse(c: Ctx, end: '.' | '?', afterAsk: boolean): Ast[] {
+  if (end === '?') return whole(question, c);
+  return [...(afterAsk ? whole(answer, c) : []), ...whole(statement, c)];
+}
+
+// ── 定义句 ─────────────────────────────────────────────────────────────
+
+/** 句法骨架用的词，不能拿来当别的词的一部分。 */
+const RESERVED = new Set('a an the every no not if then unless and or that who which whom whose must may there you every each'.split(' '));
+
+function define(t: Tok[], lex: Lexicon): Draft | null {
+  const is = (i: number, s: string) => match(t, i, pieces(s)) >= 0;
+  const find = (s: string) => t.findIndex((_, i) => is(i, s));
+  const raw = (a: number, b: number) => t.slice(a, b).map((x) => x.raw).join(' ');
+  const art = (i: number) => t[i]?.k === 'word' && (t[i].s === 'a' || t[i].s === 'an');
+  const isArt = art(0);
+
+  /** [a,b) 这段词是一个新词。 */
+  const fresh = (a: number, b: number): string => {
+    if (b <= a) throw new Fault('cannot-read', { want: ['‹new word›'] }, a);
+    for (let i = a; i < b; i++) {
+      if (t[i].k === 'punct' || t[i].k === 'text' || t[i].k === 'bullet' || RESERVED.has(t[i].s)) throw new Fault('bad-word', { word: t[i].raw }, i);
+    }
+    return raw(a, b);
+  };
+  const kindAt = (i: number, n: 'sg' | 'pl' = 'sg') => lex.nouns('en', n, t, i).filter((h) => !h.v.prop).sort((x, y) => y.i - x.i)[0];
+  const kindTo = (i: number, end: number, n: 'sg' | 'pl' = 'sg'): Id => {
+    const h = lex.nouns('en', n, t, i).find((x) => x.i === end);
+    if (!h) throw new Fault('undefined', { word: raw(i, end) || '?' }, i);
+    if (h.v.prop) throw new Fault('prop-as-kind', { word: raw(i, end) }, i);
+    return h.v.kind;
+  };
+  const unitTo = (i: number, end: number): Id => {
+    const h = lex.unitWords('en', t, i).find((x) => x.i === end);
+    if (!h) throw new Fault('undefined', { word: raw(i, end) }, i);
+    return h.v;
+  };
+  /** 名字后面可以注明不规则的复数：A person (plural people) is … */
+  const nounForm = (a: number, b: number): NounForm => {
+    const p = t.findIndex((x, i) => i > a && i < b && x.s === '(');
+    const word = fresh(a, p < 0 ? b : p);
+    return { sg: word, pl: p >= 0 && is(p + 1, 'plural') ? raw(p + 2, b - 1) : plural(word) };
+  };
+  const names = (end: number): string[] => {
+    const out: string[] = [];
+    let from = 0;
+    for (let i = 0; i <= end; i++) {
+      if (i < end && t[i].s !== ',' && t[i].s !== 'and') continue;
+      if (i > from) out.push(fresh(from, i));
+      from = i + 1;
+    }
+    return out;
+  };
+
+  const kindOf = find('is a kind of');
+  if (kindOf > 0) {
+    if (!isArt) throw new Fault('kind-article', { word: raw(0, kindOf) }, 0);
+    return { d: 'kind', form: nounForm(1, kindOf), parent: kindTo(kindOf + 4, t.length) };
+  }
+  const oneOf = find('is one of');
+  if (oneOf > 0 && isArt) {
+    const from = oneOf + 3 + (t[oneOf + 3]?.s === ':' ? 1 : 0);
+    const values: string[] = [];
+    let a = from;
+    for (let i = from; i <= t.length; i++) {
+      if (i < t.length && t[i].s !== ',' && t[i].s !== 'and' && t[i].s !== 'or') continue;
+      if (i > a) values.push(fresh(a, i));
+      a = i + 1;
+    }
+    return { d: 'enum', form: nounForm(1, oneOf), values };
+  }
+  const unitAt = find('is a unit');
+  if (unitAt > 0 && unitAt + 3 === t.length) {
+    const w = fresh(isArt ? 1 : 0, unitAt);
+    return { d: 'unit', form: { sg: w, pl: /^[A-Z0-9]+$/.test(w) ? w : plural(w) } };
+  }
+  if (t[0].k === 'num' && t[0].s === '1' && t[1]?.k === 'word') {
+    const isAt = find('is');
+    if (isAt > 1 && t[isAt + 1]?.k === 'num') {
+      const w = fresh(1, isAt);
+      return { d: 'unit', form: { sg: w, pl: /^[A-Z0-9]+$/.test(w) ? w : plural(w) }, n: exact(t[isAt + 1].s), base: unitTo(isAt + 2, t.length) };
+    }
+  }
+
+  if (is(0, 'you can')) {
+    if (is(2, 'look up the')) {
+      const h = seq([attrNoun('sg'), kw('of'), A, noun('sg')], (attr, _, __, n) => ({ attr, n }))(new Ctx(t, lex), 5).find((x) => x.i === t.length && lex.isa(x.v.n.kind, lex.attrs.get(x.v.attr)!.of));
+      if (!h) throw new Fault('undefined', { word: raw(5, t.length) }, 5);
+      return { d: 'look', id: h.v.attr };
+    }
+    if (is(2, 'judge whether')) {
+      const c = new Ctx(t.slice(4), lex);
+      const got = whole(clause, c).find((x) => x.t === 'pred' && x.args.every((a) => a.t === 'new' && !a.rel) && !x.neg);
+      if (!got || got.t !== 'pred') throw new Fault('undefined', { word: raw(4, t.length) }, 4);
+      return { d: 'judge', id: got.pred };
+    }
+    return verbDraft(2, YOU, true);
+  }
+
+  // A customer can …；Person A can …
+  const canAt = find('can');
+  if (canAt > 0 && !['if', 'every', 'for', 'after', 'the', 'no', 'not', 'there', 'all', 'only', 'any', 'each'].includes(t[0].s)) {
+    const lettered = !isArt && t[canAt - 1].k === 'word' && /^[A-Z]$/.test(t[canAt - 1].raw);
+    if (!isArt && !lettered) throw new Fault('can-article', { word: raw(0, canAt) }, 0);
+    const kind = kindTo(isArt ? 1 : 0, canAt - (lettered ? 1 : 0));
+    if (is(canAt, 'can have') && art(canAt + 2)) return attrDraft(canAt + 3, kind, false);
+    return verbDraft(canAt + 1, { k: 'obj', kind }, false, lettered ? t[canAt - 1].raw : undefined);
+  }
+  if (isArt) {
+    const hasAt = find('has');
+    const kind = hasAt > 1 && art(hasAt + 1) ? lex.nouns('en', 'sg', t, 1).find((h) => h.i === hasAt) : undefined;
+    if (kind) {
+      if (kind.v.prop) throw new Fault('prop-as-kind', { word: raw(1, hasAt) }, 1);
+      return attrDraft(hasAt + 2, kind.v.kind, true);
+    }
+  }
+
+  // Ann is a customer；O1 and O2 are orders；The refund window is 30 days
+  const isAt = t.findIndex((x) => x.k === 'word' && (x.s === 'is' || x.s === 'are'));
+  if (isAt > 0) {
+    const known = np(new Ctx(t.slice(0, isAt), lex), 0).some((h) => h.i === isAt);
+    if (!known && t.slice(0, isAt).every((x) => x.s !== "'s" && x.s !== 'of')) {
+      const pl = t[isAt].s === 'are';
+      if (pl ? kindAt(isAt + 1, 'pl')?.i === t.length : art(isAt + 1)) {
+        const list = names(isAt);
+        return { d: 'name', names: list, kind: pl ? kindTo(isAt + 1, t.length, 'pl') : kindTo(isAt + 2, t.length) };
+      }
+      const v = literal(new Ctx(t, lex), isAt + 1).find((h) => h.i === t.length);
+      if (v && !pl) return { d: 'const', form: (t[0].s === 'the' ? 'the ' : '') + fresh(t[0].s === 'the' ? 1 : 0, isAt), v: v.v };
+    }
+  }
+  return null;
+
+  function attrDraft(i: number, of: Id, total: boolean): Draft {
+    let end = t.findIndex((x, k) => k >= i && (x.s === 'in' || x.s === ','));
+    if (end < 0) end = t.length;
+    const word = t.slice(i, end).some((x) => x.k !== 'word') ? fresh(i, end) : raw(i, end);
+    const form = { sg: word, pl: plural(word) };
+    if (end === t.length) {
+      const h = lex.nouns('en', 'sg', t, i).find((x) => x.i === end && !x.v.prop);
+      if (!h) throw new Fault('attr-type', { word }, i);
+      return { d: 'attr', form, of, type: lex.typeOf(h.v.kind), total };
+    }
+    if (t[end].s === 'in') {
+      if (is(end + 1, 'percent') && end + 2 === t.length) return { d: 'attr', form, of, type: { k: 'num', dim: null }, total, pct: true };
+      const unit = unitTo(end + 1, t.length);
+      return { d: 'attr', form, of, type: { k: 'num', dim: lex.units.get(unit)!.dim }, total, unit };
+    }
+    if (!is(end, ', which is a') && !is(end, ', which is an')) throw new Fault('cannot-read', { want: [', which is a …'] }, end);
+    return { d: 'attr', form, of, type: lex.typeOf(kindTo(end + 4, t.length)), total };
+  }
+
+  /** 冠词加已知名词的地方是空位，其余的字是动词的一部分。 */
+  function verbDraft(i: number, subject: Type, action: boolean, subjLetter?: string): Draft {
+    const parts: Part[] = [];
+    const places: { type: Type; letter?: string }[] = [{ type: subject, ...(subjLetter && { letter: subjLetter }) }];
+    let lit: string[] = [];
+    const flush = () => {
+      if (lit.length) parts.push({ lit: lit.join(' ') });
+      lit = [];
+    };
+    const start = i;
+    while (i < t.length) {
+      const x = t[i];
+      const open = x.k === 'word' && (x.s === 'a' || x.s === 'an' || x.s === 'another');
+      const h = kindAt(open ? i + 1 : i);
+      const mark = h && t[h.i]?.k === 'word' && /^[A-Z]$/.test(t[h.i].raw) ? t[h.i].raw : undefined;
+      if (h && (open || mark)) {
+        if (lit.join(' ') === 'be' && !parts.length && !mark) throw new Fault('kind-as-prop', { word: raw(i + 1, h.i) }, i);
+        flush();
+        parts.push({ slot: places.length });
+        places.push({ type: lex.typeOf(h.v.kind), ...(mark && { letter: mark }) });
+        i = h.i + (mark ? 1 : 0);
+        continue;
+      }
+      if (open && !(lit[0] === 'be' && !parts.length && lit.length === 1)) throw new Fault('undefined', { word: t[i + 1]?.raw ?? '?', place: true }, i + 1);
+      if (x.k === 'num' || x.k === 'date' || x.k === 'text') throw new Fault('value-in-definition', { word: x.raw }, i);
+      if (x.k === 'punct' || x.k === 'bullet' || (RESERVED.has(x.s) && !open && x.s !== 'the')) throw new Fault('bad-word', { word: x.raw }, i);
+      lit.push(x.raw);
+      i++;
+    }
+    flush();
+    if (!parts.length || !('lit' in parts[0])) throw new Fault('cannot-read', { want: ['‹verb›'] }, start);
+    const only = parts.length === 1 && /^be an? /.test(parts[0].lit) ? parts[0].lit.replace(/^be an? /, '') : undefined;
+    return { d: 'pred', form: { parts, ...(only && { noun: { sg: only, pl: plural(only) } }) }, places, action };
+  }
+}
+
+// ── 呈现 ───────────────────────────────────────────────────────────────
+
+/** 这句话在这种句式里说不出来，要换一种句式。 */
+export class Unsayable extends Error {}
+
+const OPS: Record<Op, string> = { '=': '', '!=': 'not', '<': 'less than', '<=': 'at most', '>': 'more than', '>=': 'at least' };
+const COUNT: Record<Op, string> = { '=': 'exactly', '!=': '', '<': 'fewer than', '<=': 'at most', '>': 'more than', '>=': 'at least' };
+const DATES: Record<Op, string> = { '=': '', '!=': 'not', '<': 'before', '<=': 'on or before', '>': 'after', '>=': 'on or after' };
+
+export class Say {
+  readonly lex: Lexicon;
+  constructor(lex: Lexicon) { this.lex = lex; }
+
+  noun(n: Noun, num: 'sg' | 'pl' = 'sg'): string {
+    const f = n.prop ? this.lex.verb(this.lex.preds.get(n.prop)!, 'en').noun! : this.lex.noun(this.lex.kinds.get(n.kind)!, 'en');
+    return f[num] ?? f.sg;
+  }
+  attr(id: Id, num: 'sg' | 'pl' = 'sg'): string {
+    const f = this.lex.noun(this.lex.attrs.get(id)!, 'en');
+    return f[num] ?? f.sg;
+  }
+
+  lit(v: Lit): string {
+    if (v.t === 'text') return `"${v.s}"`;
+    if (v.t === 'date') return v.d;
+    const n = Rat.of(v.n);
+    if (v.pct) return `${n.mul(Rat.of(100)).show()}%`;
+    if (!v.unit) return n.show();
+    const f = this.lex.noun(this.lex.units.get(v.unit)!, 'en');
+    return `${n.show()} ${n.toString() === '1' ? f.sg : f.pl ?? f.sg}`;
+  }
+
+  plural(np: NP): boolean {
+    return np.t === 'you' || (np.t === 'count' && !(np.n === '1' && np.op !== '<')) || np.t === 'which' || np.t === 'howmany';
+  }
+
+  np(x: NP): string {
+    const more = (n: { noun: Noun; rel?: Cond }, num: 'sg' | 'pl') => this.noun(n.noun, num) + (n.rel ? ` ${this.rel(n.rel, n.noun, num)}` : '');
+    switch (x.t) {
+      case 'name': return this.lex.word(this.lex.names.get(x.id)!, 'en');
+      case 'const': return this.lex.word(this.lex.consts.get(x.id)!, 'en');
+      case 'you': return 'you';
+      case 'lit': return this.lit(x.v);
+      case 'new': {
+        const n = this.noun(x.noun);
+        const tail = x.rel ? ` ${this.rel(x.rel, x.noun, 'sg')}` : '';
+        return x.letter ? `${n} ${x.letter}${tail}` : `${article(n)} ${n}${tail}`;
+      }
+      case 'ref': return x.letter ?? `the ${this.noun(x.noun!)}`;
+      case 'each': return `every ${more(x, 'sg')}`;
+      case 'none': return `no ${more(x, 'sg')}`;
+      case 'notall': return `not every ${more(x, 'sg')}`;
+      case 'which': return `which ${more(x, 'pl')}`;
+      case 'howmany': return `how many ${more(x, 'pl')}`;
+      case 'count': {
+        if (!COUNT[x.op]) throw new Unsayable();
+        return `${COUNT[x.op]} ${x.n} ${more(x, this.plural(x) ? 'pl' : 'sg')}`;
+      }
+      case 'attr': {
+        const long = 'rel' in x.of && x.of.rel;
+        return long || x.of.t === 'agg' || x.of.t === 'count' ? `the ${this.attr(x.attr)} of ${this.np(x.of)}` : `${this.np(x.of)}'s ${this.attr(x.attr)}`;
+      }
+      case 'calc': return x.xs.map((y) => (y.t === 'calc' || y.t === 'part' ? `(${this.np(y)})` : this.np(y))).join(` ${x.op === '*' ? '×' : x.op} `);
+      case 'part': return `${Rat.of(x.n).mul(Rat.of(100)).show()}% of ${this.np(x.of)}`;
+      case 'agg': {
+        if (x.op === 'number') return `the number of ${more(x, 'pl')}`;
+        if (x.op === 'sum') return `the sum of the ${this.attr(x.attr!, 'pl')} of the ${more(x, 'pl')}`;
+        return `the ${x.op === 'max' ? 'largest' : 'smallest'} ${this.attr(x.attr!)} of the ${more(x, 'pl')}`;
+      }
+      default: throw new Unsayable();
+    }
+  }
+
+  /** 关系从句。每一项都重复 that / who，免得“and”接到别处去。 */
+  rel(c: Cond, head: Noun, num: 'sg' | 'pl'): string {
+    if (c.t === 'and' || c.t === 'or') {
+      if (c.xs.some((x) => x.t === 'and' || x.t === 'or')) throw new Unsayable();
+      return c.xs.map((x) => this.rel(x, head, num)).join(` ${c.t} `);
+    }
+    const who = animate(this.lex, head.kind) ? 'who' : 'that';
+    const subj = c.t === 'pred' ? c.args[0] : c.t === 'cmp' || c.t === 'isa' ? c.a : c.t === 'has' ? c.of : undefined;
+    if (!subj) throw new Unsayable();
+    if (subj.t === 'gap') return `${who} ${this.vp(c, num)}`;
+    const path: string[] = [];
+    let at: NP = subj;
+    while (at.t === 'attr') {
+      path.unshift(this.attr(at.attr));
+      at = at.of;
+    }
+    if (at.t === 'gap') return `whose ${path.join("'s ")} ${this.vp(c, 'sg')}`;
+    if (c.t === 'pred' && c.args.filter((a) => a.t === 'gap').length === 1) return `that ${this.np(subj)} ${this.vp(c, this.plural(subj) ? 'pl' : 'sg')}`;
+    throw new Unsayable();
+  }
+
+  /** 填进句式。空位（gap）什么都不写。 */
+  private pattern(parts: Part[], args: NP[]): string {
+    return parts.map((p) => ('lit' in p ? p.lit : args[p.slot].t === 'gap' || args[p.slot].t === 'gap2' ? '' : this.np(args[p.slot]))).filter(Boolean).join(' ');
+  }
+
+  /** 谓语，主语不写。 */
+  vp(c: Cond, form: VForm): string {
+    const be = BE[form];
+    const not = (kind: 'be' | 'do') => (form === 'sg' || form === 'pl' ? NOT[form][kind] : 'not');
+    switch (c.t) {
+      case 'pred': {
+        const v = this.lex.verb(this.lex.preds.get(c.pred)!, 'en');
+        if (!c.neg) {
+          const p = inflect(v, form);
+          if (!p) throw new Unsayable();
+          return this.pattern(p, c.args);
+        }
+        if (isBe(v)) {
+          if (be === null) throw new Unsayable();
+          return `${form === 'base' ? 'not be' : not('be')} ${this.pattern(inflect(v, 'be')!, c.args)}`;
+        }
+        if (form === 'be') throw new Unsayable();
+        return `${not('do')} ${this.pattern(inflect(v, 'do')!, c.args)}`;
+      }
+      case 'cmp': {
+        if (be === null) throw new Unsayable();
+        const date = this.isDate(c.b) || this.isDate(c.a);
+        return [be, (date ? DATES : OPS)[c.op], this.np(c.b)].filter(Boolean).join(' ');
+      }
+      case 'isa': {
+        if (be === null) throw new Unsayable();
+        const n = this.noun({ kind: c.kind });
+        return [be, c.neg ? 'not' : '', article(n), n].filter(Boolean).join(' ');
+      }
+      case 'has': {
+        if (form === 'be') throw new Unsayable();
+        const n = this.attr(c.attr);
+        return `${form === 'sg' ? 'has' : 'have'} ${c.neg ? 'no' : article(n)} ${n}`;
+      }
+      case 'and':
+      case 'or': {
+        if (c.xs.some((x) => x.t === 'and' || x.t === 'or')) throw new Unsayable();
+        return c.xs.map((x) => this.vp(x, form)).join(` ${c.t} `);
+      }
+      default: throw new Unsayable();
+    }
+  }
+
+  isDate(x: NP): boolean {
+    if (x.t === 'lit') return x.v.t === 'date';
+    if (x.t === 'const') return this.lex.consts.get(x.id)!.type.k === 'date';
+    if (x.t === 'attr') return this.lex.attrs.get(x.attr)!.type.k === 'date';
+    return x.t === 'calc' && x.op !== '-' && x.xs.some((y) => this.isDate(y));
+  }
+
+  subject(c: Cond): NP {
+    switch (c.t) {
+      case 'pred': return c.args[0];
+      case 'cmp':
+      case 'isa': return c.a;
+      case 'has': return c.of;
+      case 'apply': return c.subj;
+      default: throw new Unsayable();
+    }
+  }
+
+  clause(c: Cond): string {
+    if (c.t === 'there') return `there ${this.plural(c.np) ? 'are' : 'is'} ${this.np(c.np)}`;
+    if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'mixed') throw new Unsayable();
+    const s = this.subject(c);
+    return `${this.np(s)} ${this.vp(c.t === 'apply' ? c.body : c, this.plural(s) ? 'pl' : 'sg')}`;
+  }
+
+  /** 条件：同一种连词写在一行；一混用就改成逐条列出。 */
+  cond(c: Cond, indent = ''): string {
+    if (c.t !== 'and' && c.t !== 'or' && c.t !== 'nor') return this.clause(c);
+    const flat = (x: Cond) => x.t !== 'and' && x.t !== 'or' && x.t !== 'nor' && !(x.t === 'apply' && (x.body.t === 'and' || x.body.t === 'or') && x.body.t !== c.t);
+    if (c.t !== 'nor' && c.xs.every(flat)) return c.xs.map((x) => this.clause(x)).join(` ${c.t} `);
+    const head = c.t === 'and' ? 'all of these hold' : c.t === 'or' ? 'any of these holds' : 'none of these holds';
+    return `${head}:\n${c.xs.map((x) => `${indent}- ${this.cond(x, `${indent}  `)}`).join('\n')}\n${indent}`.trimEnd();
+  }
+
+  concl({ mode, c }: Concl): string {
+    if (mode === 'is') return this.clause(c);
+    if (mode === 'do') {
+      if (c.t !== 'pred') throw new Unsayable();
+      return this.vp(c, 'base').replace(/^not /, 'do not ');
+    }
+    if (c.t === 'there') return `there must be ${this.np(c.np)}`;
+    const s = this.subject(c);
+    const body = c.t === 'apply' ? c.body : c;
+    if (s.t === 'none') return `${this.np(s)} may ${this.vp(body, 'base')}`;
+    return `${this.np(s)} must ${this.vp(body, 'base')}`;
+  }
+
+  rule(r: RuleAst): string {
+    const lead: string[] = [];
+    if (r.all) lead.push(`for ${r.all.map((x) => (x.t === 'new' ? `every ${this.np(x)}` : this.np(x))).join(' and ')},`);
+    if (r.after) lead.push(`after you ${r.after.map((c) => this.vp(c, 'base')).join(' and ')},`);
+    if (r.if) {
+      const c = this.cond(r.if);
+      lead.push(`if ${c}${c.includes('\n') ? '\nthen' : ', then'}`);
+    }
+    const u = r.unless ? `, unless ${this.cond(r.unless)}` : '';
+    return `${[...lead, r.then.map((x) => this.concl(x)).join(' and ')].join(' ')}${u}`;
+  }
+
+  invert(c: Cond): string {
+    if (c.t === 'and' || c.t === 'or') return c.xs.map((x) => this.invert(x)).join(` ${c.t} `);
+    if (c.t === 'there') return `${this.plural(c.np) ? 'are' : 'is'} there ${this.np(c.np)}`;
+    const s = this.subject(c);
+    const body = c.t === 'apply' ? c.body : c;
+    const plural = this.plural(s);
+    const be = (x: Cond): boolean => (x.t === 'and' || x.t === 'or' ? x.xs.every(be) : x.t === 'cmp' || x.t === 'isa' || (x.t === 'pred' && isBe(this.lex.verb(this.lex.preds.get(x.pred)!, 'en'))));
+    if (be(body)) return `${plural ? 'are' : 'is'} ${this.np(s)} ${this.vp(body, 'be')}`;
+    return `${plural ? 'do' : 'does'} ${this.np(s)} ${this.vp(body, 'do')}`;
+  }
+
+  ask(a: AskAst): string {
+    if (a.form === 'value') return `what is ${this.np(a.np!)}`;
+    const c = a.c!;
+    if (a.form === 'whether') return this.invert(c);
+    if (a.form === 'why') return `why ${this.invert(c)}`;
+    if (c.t !== 'pred') return this.clause(c);
+    const k = c.args.findIndex((x) => x.t === 'which' || x.t === 'howmany');
+    if (k <= 0) return this.clause(c);
+    const q = this.np(c.args[k]);
+    return `${q} ${this.invert({ ...c, args: c.args.map((x, i) => (i === k ? { t: 'gap2' } : x)) })}`;
+  }
+
+  answer({ a }: AnswerAst): string {
+    if (a.t === 'names') return list(a.ids.map((id) => this.np({ t: 'name', id })));
+    return a.t === 'lit' ? this.lit(a.v) : a.t;
+  }
+
+  def(d: DefAst): string {
+    const L = this.lex;
+    const withArt = (s: string) => `${article(s)} ${s}`;
+    switch (d.d) {
+      case 'kind': {
+        const k = L.kinds.get(d.id)!;
+        const f = L.noun(k, 'en');
+        const odd = f.pl && f.pl !== plural(f.sg) && f.pl !== f.sg ? ` (plural ${f.pl})` : '';
+        return `${withArt(f.sg)}${odd} is a kind of ${L.noun(L.kinds.get(k.parent ?? THING)!, 'en').sg}`;
+      }
+      case 'enum': {
+        const k = L.kinds.get(d.id)!;
+        return `${withArt(L.noun(k, 'en').sg)} is one of: ${k.values!.map((id) => this.np({ t: 'name', id })).join(', ')}`;
+      }
+      case 'unit': {
+        const u = L.units.get(d.id)!;
+        const f = L.noun(u, 'en');
+        if (u.dim === u.id) return `${/^[A-Z0-9]+$/.test(f.sg) ? f.sg : withArt(f.sg)} is a unit`;
+        const base = L.units.get(u.dim)!;
+        return `1 ${f.sg} is ${this.lit({ t: 'num', n: u.factor, unit: base.id })}`;
+      }
+      case 'const': {
+        const c = L.consts.get(d.id)!;
+        return `${L.word(c, 'en')} is ${this.lit(c.v)}`;
+      }
+      case 'name': {
+        const ns = d.ids.map((id) => this.np({ t: 'name', id }));
+        const kind = { kind: L.names.get(d.ids[0])!.kind };
+        return ns.length > 1 ? `${list(ns)} are ${this.noun(kind, 'pl')}` : `${ns[0]} is ${withArt(this.noun(kind))}`;
+      }
+      case 'attr': {
+        const a = L.attrs.get(d.id)!;
+        const f = this.attr(d.id);
+        const head = `${withArt(this.noun({ kind: a.of }))} ${a.total ? 'has' : 'can have'} ${withArt(f)}`;
+        if (a.pct) return `${head} in percent`;
+        if (a.unit) return `${head} in ${L.noun(L.units.get(a.unit)!, 'en').pl}`;
+        const type = this.noun({ kind: a.type.k === 'obj' ? a.type.kind : `k:${a.type.k === 'num' ? 'number' : a.type.k}` });
+        return type === f ? head : `${head}, which is ${withArt(type)}`;
+      }
+      case 'pred': {
+        const p = L.preds.get(d.id)!;
+        return `${p.action ? 'you' : this.place(p, 0)} can ${this.places(p)}`;
+      }
+      case 'look': {
+        const a = L.attrs.get(d.id)!;
+        return `you can look up the ${this.attr(d.id)} of ${withArt(this.noun({ kind: a.of }))}`;
+      }
+      case 'judge': {
+        const p = L.preds.get(d.id)!;
+        return `you can judge whether ${this.clause({ t: 'pred', pred: p.id, args: p.places.map((t) => ({ t: 'new', noun: { kind: t.k === 'obj' ? t.kind : THING } })) })}`;
+      }
+    }
+  }
+  private place(p: Pred, i: number): string {
+    const t = p.places[i];
+    const n = this.noun({ kind: t.k === 'obj' ? t.kind : `k:${t.k === 'num' ? 'number' : t.k}` });
+    return p.letters?.[i] ? `${n} ${p.letters[i]}` : `${article(n)} ${n}`;
+  }
+  private places(p: Pred): string {
+    return this.lex.verb(p, 'en').parts.map((x) => ('lit' in x ? x.lit : this.place(p, x.slot))).join(' ');
+  }
+
+  say(ast: Ast): string {
+    const s = ast.t === 'rule' ? this.rule(ast) : ast.t === 'ask' ? this.ask(ast) : ast.t === 'answer' ? this.answer(ast) : this.def(ast);
+    return s[0].toUpperCase() + s.slice(1) + (ast.t === 'ask' ? '?' : '.');
+  }
+}
+
+const list = (xs: string[]) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+
+export const en = {
+  lang: 'en' as const,
+  parse,
+  define,
+  say: (ast: Ast, lex: Lexicon) => new Say(lex).say(ast),
+  /** 没定义过、又不是文法用词的第一个词。 */
+  keywords: new Set(
+    `a an the every no not if then unless and or that who which whom whose is are be does do has have must may there you for after at least most more less fewer than exactly
+    before on what how many why yes none can kind unit one of all any these hold holds number sum largest smallest 's`.split(/\s+/),
+  ),
+  words: lexWords,
+  day: DAY,
+};
