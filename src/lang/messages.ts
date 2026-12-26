@@ -71,8 +71,8 @@ export const TEXTS: Record<string, Text> = {
   },
   trap: {
     ref: '3.323',
-    en: (a) => `${q(a.word)} has more than one reading: ${(a.trap as Trap).why.en}. Write ${(a.trap as Trap).say.en}.`,
-    zh: (a) => `${q(a.word)}有不止一种理解：${(a.trap as Trap).why.zh}。可以写成：${(a.trap as Trap).say.zh}。`,
+    en: (a) => `${q(a.word)} is left out of this language: ${(a.trap as Trap).why.en}. Write ${(a.trap as Trap).say.en}.`,
+    zh: (a) => `这门语言里没有${q(a.word)}：${(a.trap as Trap).why.zh}。可以这样写：${(a.trap as Trap).say.zh}。`,
   },
   'odd-date': {
     ref: '3.323',

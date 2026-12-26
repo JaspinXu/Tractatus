@@ -77,7 +77,7 @@ export function bullets(item: P<Cond>, tail: string[]): P<Cond[]> {
             const after = c.toks[h.i + skip];
             if (!after || after.k === 'bullet' || after.nl) next.push({ v: [...s.v, h.v], i: h.i + skip });
           }
-        } else if (s.v.length > 1) out.push(s);
+        } else if (s.v.length) out.push(s);
       }
       open = next;
     }

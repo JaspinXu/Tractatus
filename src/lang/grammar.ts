@@ -50,8 +50,19 @@ export function match(toks: Tok[], i: number, seq: string[]): number {
   return i + seq.length;
 }
 
+const KEYWORDS = new Set<string>();
+/** 具名规则只建一次；名字里带着语言，两种文法互不相干。 */
+const RULES = new Map<string, { parse: P<any>; build: () => void }>();
+
+/** 文法里用到的所有关键词。诊断时靠它分清“认识的词”和“没定义的词”。 */
+export function keywords(): string[] {
+  for (const r of RULES.values()) r.build();
+  return [...KEYWORDS];
+}
+
 /** 关键词（可以是几个词）。 */
 export function kw(s: string): P<string> {
+  KEYWORDS.add(s);
   const seq = pieces(s);
   return (c, i) => {
     const j = match(c.toks, i, seq);
@@ -120,8 +131,10 @@ export function many<T>(p: P<T>, sep: P<unknown>): P<T[]> {
  * 中途用到了半成品的内层规则不记忆，等外层算定了再重算。
  */
 export function rule<T>(name: string, make: () => P<T>): P<T> {
+  const old = RULES.get(name);
+  if (old) return old.parse;
   let p: P<T> | undefined;
-  return (c, i) => {
+  const parse: P<T> = (c, i) => {
     let row = c.memo.get(name);
     if (!row) c.memo.set(name, (row = new Map()));
     const known = row.get(i);
@@ -146,6 +159,8 @@ export function rule<T>(name: string, make: () => P<T>): P<T> {
     if (!me.partial) row.set(i, me.hits);
     return me.hits as Hit<T>[];
   };
+  RULES.set(name, { parse, build: () => void (p ??= make()) });
+  return parse;
 }
 
 function unique<T>(hits: Hit<T>[]): Hit<T>[] {

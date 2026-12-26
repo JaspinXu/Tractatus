@@ -15,10 +15,15 @@ const TRUE: Form = { t: 'true' };
 /** 合取，去掉空的，摊平嵌套。 */
 export function and(...fs: Form[]): Form {
   const out: Form[] = [];
-  for (const f of fs) {
+  const autos = new Set<string>();
+  for (const f of fs.flatMap((x) => (x.t === 'and' ? x.fs : [x]))) {
     if (f.t === 'true') continue;
-    if (f.t === 'and') out.push(...f.fs);
-    else out.push(f);
+    if (f.t === 'cmp' && f.auto) {
+      const key = [f.a, f.b].map((x) => JSON.stringify(x)).sort().join();
+      if (autos.has(key)) continue;
+      autos.add(key);
+    }
+    out.push(f);
   }
   return out.length === 0 ? TRUE : out.length === 1 ? out[0] : { t: 'and', fs: out };
 }
@@ -67,8 +72,6 @@ interface Out {
   type: Type;
   q?: Quant;
   pre: Form[];
-  /** 就是在这里引入的。 */
-  fresh?: true;
 }
 
 interface Cx {
@@ -106,7 +109,7 @@ class Elab {
     if (noun.prop) pre.push({ t: 'pred', p: noun.prop, xs: [x] });
     const type: Type = { k: 'obj', kind: noun.kind };
     if (rel) pre.push(this.cond(rel, { ...cx, gap: { x, type }, top: false }));
-    return { x, type, pre, fresh: true };
+    return { x, type, pre };
   }
 
   private refer(noun: Noun | undefined, letter: string | undefined): Out {
@@ -217,20 +220,23 @@ class Elab {
     return count({ t: 'num', v, kind, when, f, op: q.op!, n: q.n! });
   }
 
-  /** 同一个关系的不同位置上，不同的记号就是不同的东西。 */
-  private apart(args: Out[]): void {
-    args.forEach((a, i) => {
-      const { x, type } = a;
-      if (x.t !== 'var' || type.k !== 'obj' || !(a.q || a.fresh)) return;
-      const others = args.filter((b, j) => {
-        if (i === j || b.type.k !== 'obj' || !this.lex.overlap(type.kind, b.type.kind)) return false;
-        // 两个都是新引入的，introduce 已经写过不等；两个都是量词，由后说的那个去避开先说的
-        return b.x.t === 'obj' || (b.x.t === 'var' && b.x.v !== x.v && !!a.q && !(b.q && j > i));
-      });
-      const more = others.map((b): Form => ({ t: 'cmp', op: '!=', a: x, b: b.x, auto: true }));
-      if (a.q) a.q.when = and(a.q.when, ...more);
-      else a.pre.push(...more);
-    });
+  /**
+   * 5.53 不同的记号，不同的东西：在一个关系里，两个位置用了不同的记号，说的就是两样东西。
+   * “每个顾客都推荐小安”不包括小安推荐她自己；要说她自己，两处就写同一个记号。
+   */
+  private apart(args: Out[]): Form[] {
+    const out: Form[] = [];
+    const direct = (a: Out) => a.x.t === 'var' || a.x.t === 'obj';
+    args.forEach((b, j) => args.slice(0, j).forEach((a) => {
+      if (!direct(a) || !direct(b) || (a.x.t === 'obj' && b.x.t === 'obj') || JSON.stringify(a.x) === JSON.stringify(b.x)) return;
+      if (a.type.k !== 'obj' || b.type.k !== 'obj' || !this.lex.overlap(a.type.kind, b.type.kind)) return;
+      const ne: Form = { t: 'cmp', op: '!=', a: b.x, b: a.x, auto: true };
+      // 量词去避开别的位置；两个都是量词，后说的避开先说的
+      const q = b.q ?? a.q;
+      if (q) q.when = and(q.when, ne);
+      else out.push(ne);
+    }));
+    return out;
   }
 
   cond(c: Cond, cx: Cx): Form {
@@ -241,12 +247,12 @@ class Elab {
         args.forEach((a, i) => {
           if (!this.lex.fits(a.type, p.places[i])) throw new Fault('wrong-kind', { pred: c.pred, place: i, want: p.places[i], got: a.type });
         });
-        this.apart(args);
+        const apart = this.apart(args);
         let f: Form = { t: 'pred', p: c.pred, xs: args.map((a) => a.x), ...(c.done && { done: true }) };
         for (let i = args.length - 1; i > 0; i--) f = this.wrap(args[i].q, f);
         if (c.neg) f = not(f);
         f = this.wrap(args[0].q, f);
-        return and(...args.flatMap((a) => a.pre), f);
+        return and(...args.flatMap((a) => a.pre), ...apart, f);
       }
       case 'cmp': {
         const a = this.np(c.a, cx);
@@ -270,7 +276,8 @@ class Elab {
         return and(...of.pre, this.wrap(of.q, c.neg ? not(f) : f));
       }
       case 'there': {
-        const x = this.np(c.np, cx);
+        // 结论里的“有一个……”说的是存在，不是对整句话全称
+        const x = this.np(c.np.t === 'new' && cx.top ? { ...c.np, t: 'count', op: '>=', n: '1' } : c.np, cx);
         if (!x.q) return and(...x.pre);
         const { when } = x.q;
         const fs = when.t === 'and' ? when.fs : when.t === 'true' ? [] : [when];
@@ -338,6 +345,10 @@ class Elab {
           f = not(f.f);
         } else break;
       }
+      // “不同的东西”是说这句话的前提，不是要断言的内容
+      const parts = f.t === 'and' ? f.fs : [f];
+      when.push(...parts.filter((x) => x.t === 'cmp' && x.auto));
+      f = and(...parts.filter((x) => !(x.t === 'cmp' && x.auto)));
       if (!one) for (const x of this.refs.slice(from)) x.live = false;
       return { mode, f, vars: one ? [] : mine, when: one ? TRUE : and(...when) };
     });

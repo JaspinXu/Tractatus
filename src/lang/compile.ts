@@ -4,10 +4,11 @@
  * 逐句往下读：每句话只能用它前面已经定义的词，所以后面加的定义不会改变前面句子的意思。
  * 每句话都用两种语言的文法各读一遍，把所有读得通的意思收集起来，恰好一个才收下（3.25）。
  */
+import { plainAst } from './canon.ts';
 import { elaborate } from './elaborate.ts';
-import { en } from './en.ts';
+import { en, inflections, Unsayable } from './en.ts';
 import { Fault } from './fault.ts';
-import { Ctx } from './grammar.ts';
+import { Ctx, keywords } from './grammar.ts';
 import { identify } from './identity.ts';
 import { bones } from './bones.ts';
 import { Lexicon } from './lexicon.ts';
@@ -82,6 +83,9 @@ interface Read {
 }
 
 const hasHan = (toks: Tok[]) => toks.some((t) => t.k === 'han');
+/** 英文按词、中文按短语，记住文法自己用的词。 */
+const EN_WORDS = new Set(keywords().filter((s) => !/\p{Script=Han}/u.test(s)).flatMap(pieces));
+const ZH_WORDS = keywords().filter((s) => /\p{Script=Han}/u.test(s));
 
 export class Program {
   readonly src: string;
@@ -208,17 +212,17 @@ export class Program {
   /** 接不下去的时候，找出是哪个词的缘故：易歧义的词、没定义的词，或者就是句式不对。 */
   private unreadable(c: Ctx, lang: Lang): Fault {
     const { toks } = c;
-    const s = SURFACES[lang];
     const text = (a: number, b: number) => this.src.slice(toks[a].a, toks[b - 1].b);
     const starts = (i: number, w: string) => {
       const seq = pieces(w);
       return seq.length > 0 && seq.every((x, k) => toks[i + k]?.s === x && toks[i + k].k !== 'text') ? seq.length : 0;
     };
     for (let i = 0; i < toks.length - 2; i++) {
-      if (toks[i].k === 'num' && toks[i + 2].k === 'num' && toks[i + 1].b === toks[i + 2].a && toks[i].b === toks[i + 1].a) {
-        if (toks[i + 1].s === '/') return new Fault('odd-date', { word: this.src.slice(toks[i].a, toks[i + 2].b) }, i);
-        if (toks[i + 1].raw === ',') return new Fault('odd-number', { word: this.src.slice(toks[i].a, toks[i + 2].b) }, i);
-      }
+      const mark = toks[i + 1].raw;
+      if (toks[i].k !== 'num' || (mark !== '/' && mark !== ',')) continue;
+      let j = i;
+      while (toks[j + 1]?.raw === mark && toks[j + 1].a === toks[j].b && toks[j + 2]?.k === 'num' && toks[j + 2].a === toks[j + 1].b) j += 2;
+      if (j > i) return new Fault(mark === '/' ? 'odd-date' : 'odd-number', { word: text(i, j + 1) }, i);
     }
     const trapAt = (i: number) => {
       let best: { n: number; word: string; trap: unknown } | undefined;
@@ -238,31 +242,26 @@ export class Program {
     };
     const far = Math.max(0, Math.min(c.far, toks.length - 1));
     if (lang === 'en') {
+      const verbs = new Set([...this.lex.preds.values()].flatMap((p) => inflections(this.lex.verb(p, 'en'))));
       for (let i = 0; i < toks.length; i++) {
         const t = toks[i];
         if (t.k !== 'word' && t.k !== 'punct') continue;
-        const isKnown = t.k === 'punct' || s.keywords.has(t.s) || this.lex.knows('en', t.s) || (/^[A-Z]$/.test(t.raw) && t.raw !== 'I');
+        const isKnown = t.k === 'punct' || EN_WORDS.has(t.s) || verbs.has(t.s) || this.lex.knows('en', t.s) || (/^[A-Z]$/.test(t.raw) && t.raw !== 'I');
         const trap = trapAt(i);
         if (trap && (!isKnown || (i >= far - 1 && i <= far + 1 && !known(i)))) return new Fault('trap', { word: text(i, i + trap.n), trap: trap.trap }, i);
         if (!isKnown) return new Fault('undefined', { word: t.raw, near: this.near(t.raw) }, i);
       }
     } else {
       // 汉字之间没有空格：从接不下去的地方往后，直到下一个认识的词为止，就是那个没定义的词
-      let i = 0;
-      while (i < toks.length) {
-        const n = known(i);
-        if (n) {
-          i += n;
-          continue;
-        }
-        if (i >= far - 2) {
-          const trap = trapAt(i);
-          if (trap) return new Fault('trap', { word: text(i, i + trap.n), trap: trap.trap }, i);
-        }
-        i++;
+      const phrase = (i: number) => Math.max(0, ...ZH_WORDS.map((w) => starts(i, w)));
+      for (let i = 0; i < toks.length; ) {
+        const n = Math.max(known(i), phrase(i));
+        const trap = i >= far - 2 ? trapAt(i) : undefined;
+        if (trap && trap.n >= n && (!n || i >= far - 1)) return new Fault('trap', { word: text(i, i + trap.n), trap: trap.trap }, i);
+        i += n || 1;
       }
       let j = far;
-      while (j < toks.length && (toks[j].k === 'han' || toks[j].k === 'word') && !known(j) && !(toks[j].k === 'han' && s.keywords.has(toks[j].s))) j++;
+      while (j < toks.length && (toks[j].k === 'han' || toks[j].k === 'word') && !known(j) && (j === far || !phrase(j))) j++;
       if (j > far) return new Fault('undefined', { word: text(far, j), near: this.near(text(far, j)) }, far);
     }
     const want = [...c.want].filter(Boolean).slice(0, 8);
@@ -282,7 +281,8 @@ export class Program {
     let least = Math.max(1, Math.floor(w.length / 3)) + 1;
     for (const x of new Set(all)) {
       const d = distance(w, x.toLowerCase());
-      if (d < least && d < Math.max(w.length, x.length)) [best, least] = [x, d];
+      // 两三个字的中文词差一个字就是另一个词了
+      if (d < least && d * 3 <= Math.max(w.length, x.length)) [best, least] = [x, d];
     }
     return best;
   }
@@ -325,16 +325,20 @@ export class Program {
   }
 
   private voice(ast: Ast, sense: Sense, lang: Lang): string {
+    if (ast.t === 'def' || ast.t === 'answer') return SURFACES[lang].say(ast, this.lex);
     const want = identify(sense, this.lex).key;
-    let text: string;
-    try {
-      text = SURFACES[lang].say(ast, this.lex);
-    } catch {
-      throw new Fault('internal', { lang });
+    const tried: string[] = [];
+    // 先照原来的句式说；说出来有歧义，或者这种语言没有这种句式，就换成最直白的说法
+    for (const make of [() => ast, () => plainAst(sense, this.lex)]) {
+      try {
+        const text = SURFACES[lang].say(make(), this.lex);
+        if (this.means(text) === want) return text;
+        tried.push(text);
+      } catch (e) {
+        if (!(e instanceof Unsayable)) throw e;
+      }
     }
-    if (ast.t === 'def' || ast.t === 'answer') return text;
-    if (this.means(text) === want) return text;
-    throw new Fault('internal', { lang, text });
+    throw new Fault('internal', { lang, tried });
   }
 
   /** 一句话的规范形；读不出唯一的意思就返回 null。 */

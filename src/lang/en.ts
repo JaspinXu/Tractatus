@@ -2,9 +2,9 @@
 import { bullets, chain, definite, fill, mapNP, negate, openGap } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
-import { DAY, THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
+import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
 import { Rat } from './rational.ts';
-import { lex as lexWords, pieces, type Tok } from './text.ts';
+import { pieces, type Tok } from './text.ts';
 import type { AnswerAst, AskAst, Ast, Cond, DefAst, Id, Lit, Mode, Noun, NP, Op, RuleAst, Type } from './types.ts';
 
 // ── 词形变化 ───────────────────────────────────────────────────────────
@@ -63,6 +63,9 @@ function animate(lex: Lexicon, kind: Id): boolean {
 type VForm = 'sg' | 'pl' | 'base' | 'do' | 'be';
 const BE: Record<VForm, string | null> = { sg: 'is', pl: 'are', base: 'be', do: null, be: '' };
 const NOT: Record<'sg' | 'pl', { be: string; do: string }> = { sg: { be: 'is not', do: 'does not' }, pl: { be: 'are not', do: 'do not' } };
+
+/** 一个动词在句子里会出现的各种样子。 */
+export const inflections = (f: VerbForm): string[] => (['sg', 'pl', 'base'] as const).flatMap((x) => (inflect(f, x) ?? []).flatMap((p) => ('lit' in p ? pieces(p.lit) : [])));
 
 const isBe = (f: VerbForm) => 'lit' in f.parts[0] && /^be\b/.test(f.parts[0].lit);
 
@@ -143,16 +146,16 @@ const quantity: P<{ op: Op; n: string }> = seq(
   (op, n) => ({ op, n: exact(n) }),
 );
 
-const N = (n: 'sg' | 'pl'): P<NounPhrase> => rule(`N.${n}`, () => seq([noun(n), opt(rel(n))], (noun, rel) => (rel ? { noun, rel } : { noun })));
+const N = (n: 'sg' | 'pl'): P<NounPhrase> => rule(`en.N.${n}`, () => seq([noun(n), opt(rel(n))], (noun, rel) => (rel ? { noun, rel } : { noun })));
 
-const agg: P<NP> = rule('AGG', () => alt<NP>(
+const agg: P<NP> = rule('en.AGG', () => alt<NP>(
   seq([kw('the number of'), N('pl')], (_, n) => ({ t: 'agg', op: 'number', ...n })),
   seq([kw('the sum of the'), attrNoun('pl'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'sum', attr, ...n })),
   seq([kw('the largest'), attrNoun('sg'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'max', attr, ...n })),
   seq([kw('the smallest'), attrNoun('sg'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'min', attr, ...n })),
 ));
 
-const np0: P<Sub> = rule('NP0', () => alt<Sub>(
+const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   (c, i) => {
     const hits = c.lex.nameWords(c.toks, i);
     return hits.length ? hits.map((h) => ({ v: sg({ t: 'name', id: h.v }), i: h.i })) : c.miss(i, '‹name›');
@@ -162,7 +165,7 @@ const np0: P<Sub> = rule('NP0', () => alt<Sub>(
   map(kw('you'), () => ({ np: { t: 'you' }, pl: true })),
   seq([THE, noun('sg')], (_, noun) => sg({ t: 'ref', noun })),
   seq([A, N('sg')], (_, n) => sg({ t: 'new', ...n })),
-  seq([noun('sg'), letter, opt(rel('sg'))], (noun, letter, rel) => sg(rel ? { t: 'new', noun, letter, rel } : { t: 'new', noun, letter })),
+  seq([opt(A), noun('sg'), letter, opt(rel('sg'))], (_, noun, letter, rel) => sg(rel ? { t: 'new', noun, letter, rel } : { t: 'new', noun, letter })),
   seq([kw('every'), N('sg')], (_, n) => sg({ t: 'each', ...n })),
   seq([kw('not every'), N('sg')], (_, n) => sg({ t: 'notall', ...n })),
   seq([kw('no'), N('sg')], (_, n) => sg({ t: 'none', ...n })),
@@ -177,7 +180,7 @@ const np0: P<Sub> = rule('NP0', () => alt<Sub>(
 ));
 
 /** Ann's … 's …，每个长度都算。 */
-const np1: P<Sub> = rule('NP1', () => (c, i) => {
+const np1: P<Sub> = rule('en.NP1', () => (c, i) => {
   const step = seq([kw("'s"), attrNoun('sg')], (_, a) => a);
   const out = [...np0(c, i)];
   for (let k = 0; k < out.length; k++) for (const h of step(c, out[k].i)) out.push({ v: sg({ t: 'attr', attr: h.v, of: out[k].v.np }), i: h.i });
@@ -187,13 +190,13 @@ const np1: P<Sub> = rule('NP1', () => (c, i) => {
 const part: P<NP> = seq([number, kw('%'), kw('of'), np1], (n, _, __, of) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of: of.np }));
 
 /** 算式只能一种运算连着写；要混用就加括号，不靠“先乘除后加减”。 */
-const calc: P<NP> = rule('CALC', () => (c, i) => {
+const calc: P<NP> = rule('en.CALC', () => (c, i) => {
   const operand: P<NP> = alt(map(np1, (s) => s.np), seq([kw('('), alt(calc, part), kw(')')], (_, x) => x));
   return (['+', '-', '*', '/'] as const).flatMap((op) =>
     only(many(operand, kw(op)), (xs) => xs.length > 1 && (op === '+' || op === '*' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
 });
 
-const np: P<Sub> = rule('NP', () => alt(np1, map(calc, sg), map(part, sg)));
+const np: P<Sub> = rule('en.NP', () => alt(np1, map(calc, sg), map(part, sg)));
 
 /** 句式：固定的字对上，空位里放名词短语；skip 是从句里挖掉的那个空位。 */
 function pattern(parts: Part[], skip?: number): P<NP[]> {
@@ -269,15 +272,15 @@ const having = (form: VForm): P<Cond> => {
   );
 };
 
-const vp1 = (form: VForm): P<Cond> => rule(`VP1.${form}`, () => alt(verb(form), copula(form), having(form)));
-const vp = (form: VForm): P<Cond> => rule(`VP.${form}`, () => chain(vp1(form), conj));
+const vp1 = (form: VForm): P<Cond> => rule(`en.VP1.${form}`, () => alt(verb(form), copula(form), having(form)));
+const vp = (form: VForm): P<Cond> => rule(`en.VP.${form}`, () => chain(vp1(form), conj));
 
 /** 宾语被挖空的从句：Ann places __。 */
-const gapped = (form: VForm): P<Cond> => rule(`GAP.${form}`, () => verb(form, 'one'));
+const gapped = (form: VForm): P<Cond> => rule(`en.GAP.${form}`, () => verb(form, 'one'));
 const withSubject = (c: Cond, subj: NP): Cond => (c.t === 'pred' ? { ...c, args: openGap([subj, ...c.args.slice(1)]) } : c);
 
 function rel(n: 'sg' | 'pl'): P<Cond> {
-  return rule(`REL.${n}`, () => {
+  return rule(`en.REL.${n}`, () => {
     const who = words('who', 'that', 'which', 'whom');
     const chainOf: P<(np: NP) => NP> = map(many(attrNoun('sg'), kw("'s")), (as) => (np: NP) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), np));
     const one = alt<Cond>(
@@ -289,7 +292,7 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
   });
 }
 
-const clause: P<Cond> = rule('CLAUSE', () =>
+const clause: P<Cond> = rule('en.CLAUSE', () =>
   bind(only(np, (s) => s.np.t !== 'you'), (s) => map(vp(s.pl ? 'pl' : 'sg'), (c) => fill(c, s.np))));
 
 const some = (s: Sub) => s.np.t === 'new' || s.np.t === 'none' || s.np.t === 'count';
@@ -298,9 +301,9 @@ const there: P<Cond> = alt(
   seq([kw('there are'), only(np0, (s) => some(s) && s.pl)], (_, s): Cond => ({ t: 'there', np: s.np })),
 );
 
-const S1: P<Cond> = rule('S1', () => alt(clause, there, block));
-const S: P<Cond> = rule('S', () => chain(S1, conj));
-const block: P<Cond> = rule('BLOCK', () => {
+const S1: P<Cond> = rule('en.S1', () => alt(clause, there, block));
+const S: P<Cond> = rule('en.S', () => chain(S1, conj));
+const block: P<Cond> = rule('en.BLOCK', () => {
   const list = bullets(S, [',', ';']);
   const head = (w: string, t: 'and' | 'or' | 'nor') => seq([words(`${w} of these hold`, `${w} of these holds`), kw(':'), list], (_, __, xs): Cond => ({ t, xs }));
   return alt(head('all', 'and'), head('any', 'or'), head('none', 'nor'));
@@ -325,9 +328,11 @@ const must: P<Concl> = alt(
   seq([kw('there must be'), only(np0, some)], (_, s): Concl => ({ mode: 'must', c: { t: 'there', np: s.np } })),
 );
 
-const concl: P<Concl> = rule('CONCL', () => alt(map(clause, (c): Concl => ({ mode: 'is', c })), map(there, (c): Concl => ({ mode: 'is', c })), must, order));
+const concl: P<Concl> = rule('en.CONCL', () => alt(map(clause, (c): Concl => ({ mode: 'is', c })), map(there, (c): Concl => ({ mode: 'is', c })), must, order));
+/** “A or B”不能断言，但要读得懂，才说得出为什么不能。 */
+const orClaim: P<Concl[]> = map(only(S, (c) => c.t === 'or'), (c) => [{ mode: 'is', c }]);
 const andSep = alt(kw('and'), seq([kw(','), kw('and')], () => ''));
-const concls = many(concl, andSep);
+const concls = alt(many(concl, andSep), orClaim);
 const unless = seq([opt(kw(',')), kw('unless'), S], (_, __, c) => c);
 
 const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond }> = (() => {
@@ -363,7 +368,7 @@ const statement: P<RuleAst> = alt<RuleAst>(
 );
 
 /** 倒装：Is O1 refundable / Does Ann place O1。 */
-const inverted: P<Cond> = rule('INV', () => {
+const inverted: P<Cond> = rule('en.INV', () => {
   const ask = (aux: string, plural: boolean | null, form: VForm) =>
     seq([kw(aux), only(np, (s) => plural === null || s.pl === plural), opt(kw('not')), vp(form)], (_, s, not, c) => {
       const body = not ? negate(c) : c;
@@ -528,10 +533,11 @@ function define(t: Tok[], lex: Lexicon): Draft | null {
     const known = np(new Ctx(t.slice(0, isAt), lex), 0).some((h) => h.i === isAt);
     if (!known && t.slice(0, isAt).every((x) => x.s !== "'s" && x.s !== 'of')) {
       const pl = t[isAt].s === 'are';
-      if (pl ? kindAt(isAt + 1, 'pl')?.i === t.length : art(isAt + 1)) {
-        const list = names(isAt);
-        return { d: 'name', names: list, kind: pl ? kindTo(isAt + 1, t.length, 'pl') : kindTo(isAt + 2, t.length) };
-      }
+      const plain = t.slice(0, isAt).every((x, i) => (x.k !== 'punct' || x.s === ',') && x.k !== 'bullet' && (x.s === 'and' || x.s === ',' || !RESERVED.has(x.s) || (i === 0 && x.s === 'the')));
+      const from = pl ? isAt + 1 : isAt + 2;
+      const kind = plain && (pl || art(isAt + 1)) ? lex.nouns('en', pl ? 'pl' : 'sg', t, from).find((h) => h.i === t.length) : undefined;
+      if (kind && !kind.v.prop) return { d: 'name', names: names(isAt), kind: kind.v.kind };
+      if (kind || !plain) return null;
       const v = literal(new Ctx(t, lex), isAt + 1).find((h) => h.i === t.length);
       if (v && !pl) return { d: 'const', form: (t[0].s === 'the' ? 'the ' : '') + fresh(t[0].s === 'the' ? 1 : 0, isAt), v: v.v };
     }
@@ -897,11 +903,4 @@ export const en = {
   parse,
   define,
   say: (ast: Ast, lex: Lexicon) => new Say(lex).say(ast),
-  /** 没定义过、又不是文法用词的第一个词。 */
-  keywords: new Set(
-    `a an the every no not if then unless and or that who which whom whose is are be does do has have must may there you for after at least most more less fewer than exactly
-    before on what how many why yes none can kind unit one of all any these hold holds number sum largest smallest 's`.split(/\s+/),
-  ),
-  words: lexWords,
-  day: DAY,
 };

@@ -38,7 +38,6 @@ function heads(f: Form, yes: boolean): Part[] {
       return bind({ v: f.v, kind: f.kind }, f.when, heads(f.f, false));
     }
     case 'cmp': {
-      if (f.auto) return [];
       const [a, b] = f.a.t === 'attr' ? [f.a, f.b] : [f.b, f.a];
       if (a.t !== 'attr' || (f.op !== '=' && f.op !== '!=')) throw new Fault('bound-claim');
       return one({ t: 'attr', f: a.f, x: a.x, val: b, neg: (f.op === '!=') === yes });
