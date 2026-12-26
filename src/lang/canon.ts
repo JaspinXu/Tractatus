@@ -226,7 +226,11 @@ export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list 
       seen.add(v);
       return { t: 'new', noun: n.noun, ...(n.letter && { letter: n.letter }) };
     };
-    const inline = !done.length && body.every(simple) && !late.length && s.vars.every((x) => {
+    // “如果某订单的总额不低于 O1 的总额”听不出 O1 自己算不算；“对于每个订单，如果该订单的总额……”就是都算
+    const bare = (t: Term): Term => (t.t === 'attr' ? bare(t.x) : t);
+    const path = (t: Term): string => (t.t === 'attr' ? `${t.f} ${path(t.x)}` : '');
+    const touchy = body.some((f) => f.t === 'cmp' && ((['=', '<=', '>='].includes(f.op) && f.a.t === 'attr' && path(f.a) === path(f.b) && (bare(f.a).t === 'var') !== (bare(f.b).t === 'var')) || (f.op === '!=' && bare(f.b).t === 'var')));
+    const inline = !done.length && !touchy && body.every(simple) && !late.length && s.vars.every((x) => {
       const first = body.find((f) => mentions(f, x.v));
       return first && first.t !== 'not' && seat(first, x.v) >= 0;
     });

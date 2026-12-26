@@ -96,7 +96,9 @@ class Key {
     const flat = items.flatMap((f) => (f.t === 'and' ? f.fs : f.t === 'true' ? [] : [f]));
     const head = tag ? items.at(-1)! : undefined;
     const ser = (f: Form, at: Label) => (f === head ? `=>${tag}` : '') + this.form(f, at, 0);
-    const list = head ? [...flat.filter((f) => f !== head), head] : flat;
+    // 说了两遍的只算一遍，不然颜色会不一样
+    const said = new Set<string>();
+    const list = (head ? [...flat.filter((f) => f !== head), head] : flat).filter((f) => { const s = ser(f, (v) => v); return !said.has(s) && said.add(s); });
     for (let round = 0; round < 3; round++) {
       const next = new Map<string, string>();
       for (const v of color.keys()) {

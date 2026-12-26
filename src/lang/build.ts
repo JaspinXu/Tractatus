@@ -96,7 +96,11 @@ export function negate(c: Cond): Cond | null {
     // “不比任何订单多”就是“至多和每个订单一样多”
     case 'cmp': {
       const { flipped, ...rest } = c;
-      return { ...rest, op: NEGATED[c.op], b: every(c.b), ...(!flipped && ['count', 'each'].includes(root(c.b).t) && { flipped: true }) };
+      const r = root(c.b);
+      const op = NEGATED[c.op];
+      // “不超过 O1 或 O2 的总额”：“不”只管“超过”，还是整个都管？只指着一样东西时，两种说法一样
+      const deep = ['count', 'each', 'none', 'notall'].includes(r.t) || (r.t === 'new' && !r.letter) || (r.t === 'list' && op !== '!=');
+      return { ...rest, op, b: every(c.b), ...(!flipped && deep && { flipped: true }) };
     }
     default: return null;
   }

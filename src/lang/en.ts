@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { ahead, anyOf, ban, bullets, chain, definite, fill, isNeg, mention, names, negate, negative, openGap, root, sameScope, unlessFirst, whoAsks } from './build.ts';
+import { ahead, anyOf, ban, bullets, chain, definite, fill, isNeg, mention, names, negate, negative, openGap, root, sameScope, spread, unlessFirst, whoAsks } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -348,7 +348,7 @@ const under = (form: 'sg' | 'pl', aux: 'be' | 'do'): P<Cond> =>
 const together = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
   const after = AFTER_BE[form];
   const item = alt(vp1(after), seq([kw('not'), only(vp1(after), (c) => !!negate(c))], (_, c) => negate(c)!));
-  return seq([kw(BE[form]!), only(chain(item, conj), (c) => c.t === 'and' || c.t === 'or')], (_, c) => c);
+  return seq([kw(BE[form]!), only(chain(item, conj), (c) => c.t === 'and' || c.t === 'or')], (_, c) => spread(c));
 };
 /** is both damaged and late / is neither damaged nor late / neither places O1 nor refers Ann */
 const pairs = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
@@ -363,8 +363,19 @@ const pairs = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
     neither(form),
   );
 };
+/** (be) both damaged and late */
+const twofold = (form: 'base' | 'bases'): P<Cond & { t: 'and' }> => {
+  const and = (f: VForm) => only(parallel(f), (c) => c.t === 'and') as P<Cond & { t: 'and' }>;
+  return alt(seq([kw(BE[form]!), kw('both'), and(AFTER_BE[form])], (_, __, c) => c), seq([kw('both'), and(form)], (_, c) => c));
+};
+/** Is O1 both damaged and late? / Is O1 damaged and not late? */
+const asked = (form: 'be' | 'bes' | 'do'): P<Cond> => alt(
+  seq([kw('both'), only(parallel(form), (c) => c.t === 'and')], (_, c): Cond => ({ ...c, joint: true })),
+  only(chain(alt(vp1(form), map(only(seq([kw('not'), vp1(form)], (_, c) => negate(c)), Boolean), (c): Cond => c!)), conj), (c) => (c.t === 'and' || c.t === 'or') && !isNeg(c.xs[0]) && c.xs.some(isNeg)),
+);
 const vp = (form: VForm): P<Cond> => rule(`en.VP.${form}`, () => alt(
   chain(vp1(form), conj),
+  ...(form === 'be' || form === 'bes' || form === 'do' ? [asked(form)] : []),
   ...(form === 'sg' || form === 'pl' || form === 'base' || form === 'bases' ? [together(form), pairs(form)] : []),
   ...(form === 'sg' || form === 'pl' ? [under(form, 'be'), under(form, 'do')] : []),
 ));
@@ -435,6 +446,8 @@ const must: P<Concl> = alt(
     seq([MUST, vp(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
     map(duties(s.pl ? 'bases' : 'base'), (c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
     seq([MUST_NOT, vp1(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', not: true, c: fill(negate(c)!, s.np) })),
+    // must not be both damaged and late：不许两样都有
+    seq([MUST_NOT, twofold(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', not: true, c: fill({ t: 'or', xs: c.xs.map((x) => negate(x)!) }, s.np) })),
     // must not be damaged or refundable：两样都不许，还是不许都……？
     seq([MUST_NOT, alt(together(s.pl ? 'bases' : 'base'), parallel(s.pl ? 'bases' : 'base'))], (_, c): Concl => ({ mode: 'must', not: true, c: fill({ ...(c as Cond & { t: 'and' }), xs: (c as { xs: Cond[] }).xs.map((x) => negate(x)!), either: 'list-not' }, s.np) })),
   )),

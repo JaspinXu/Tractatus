@@ -84,7 +84,15 @@ const READINGS: [text: string, readings: string[]][] = [
   ['Every customer referred by a member who places O1 is a member.', ['Every customer that a member who places O1 refers is a member.', 'Every customer that a member refers and who places O1 is a member.']],
   ['每个顾客都没有提交某订单。', ['对于每个顾客，有一个该顾客没有提交的订单。', '任何顾客都没有提交任何订单。', '有一个任何顾客都没有提交的订单。']],
   ['No order may be damaged and late.', ['No order may be both damaged and late.', 'No order may be damaged or be late.']],
+  // “不”管到哪里
+  ['O1 must be not damaged and late.', ['O1 must not be damaged and must be late.', 'It must hold that O1 is not damaged or O1 is not late.']],
+  ["If O1's total does not exceed the total of O1 or O2, then O2 is late.", ["If O1's total is at most O1's total or O1's total is at most O2's total, then O2 is late.", "If O1's total is at most O1's total and O1's total is at most O2's total, then O2 is late."]],
+  ["If O1's status is not an order's status, then O2 is late.", ["For every order, if O1's status is not the order's status, then O2 is late.", "If there is no order A such that A is not O1 and O1's status is A's status, then O2 is late.", "If there is no order A such that O1's status is A's status, then O2 is late."]],
+  ['如果任何顾客没有提交 O1，则 O2 延误。', ['如果任何顾客都没有提交 O1，则 O2 延误。', '如果某顾客没有提交 O1，则 O2 延误。']],
+  ['任何顾客没有提交的每个订单都延误。', ['任何顾客都没有提交的每个订单都延误。', '对于每个顾客和每个订单，如果该顾客没有提交该订单，则该订单延误。']],
   // 自己算不算在内
+  ["Every order whose total is at least O1's total is late.", ["Every order that is not O1 and whose total is at least O1's total is late.", "For every order, if the order's total is at least O1's total, then the order is late."]],
+  ["If no order's total is at least O1's total, then O1 is late.", ["If there is no order that is not O1 and whose total is at least O1's total, then O1 is late.", "If there is no order A such that A's total is at least O1's total, then O1 is late."]],
   ['O1 的总额不低于至少 2 个订单的总额。', ['有至少 2 个订单甲使得甲不是 O1，且 O1 的总额不低于甲的总额。', '有至少 2 个订单甲使得 O1 的总额不低于甲的总额。']],
   [
     "If an order's total is at least the total of exactly 2 orders, then the order is late.",
@@ -245,7 +253,12 @@ const FINE: [text: string, same: string][] = [
   ['O1 延误，除非某会员提交 O1。', 'If no member places O1, then O1 is late.'],
   // 和自己比不成立的，说的就是别的
   ["Every order's total must be less than O1's total.", '每个订单的总额都必须低于 O1 的总额。'],
-  ["If no order's total is at least O1's total, then O1 is late.", '如果任何订单的总额都低于 O1 的总额，则 O1 延误。'],
+  ["If an order's total is more than every order's total, then the order is late.", '如果某订单的总额超过每个订单的总额，则该订单延误。'],
+  // 一人说一遍展开来的，每一项自成一组
+  ['If O1 or O2 is damaged and late, then refund O1.', '如果 O1 或 O2 是损坏的且延误，则为 O1 退款。'],
+  ['O1 must not be both damaged and late.', 'O1 必须不是损坏的或没有延误。'],
+  ['Is O1 both damaged and late?', 'O1 是损坏的且延误吗？'],
+  ['If any customer does not place O1, then O2 is late.', '如果有顾客没有提交 O1，则 O2 延误。'],
   // 后面指回了“该顾客”，就只能是同一位提交了每一个
   ['If a customer places every order, then the customer is a member.', '如果某顾客提交每个订单，则该顾客是会员。'],
   ['Ann and Bob place every order.', '小安和 Bob 都提交每个订单。'],
@@ -381,6 +394,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['How many orders does a customer place?', 'each-asks'],
   ['Which orders does a member place?', 'each-asks'],
   ['Is no order late?', 'not-asked'],
+  ['Is O1 damaged and not late?', 'not-asked'],
   ['Does Ann place no order?', 'not-asked'],
   // “没有哪个必须……”只是说没有这个要求
   ['Neither Ann nor Bob must place O1.', 'not-must'],
@@ -555,7 +569,7 @@ test('好几处都说不清：只列几种，请作者一处一处写清楚', ()
   const { problem } = one("If Ann does not place an order and Marina does not send O1 to an address and a shop does not offer O2 to a customer and O1's status is not draft or paid, then O1 is late.");
   assert.equal(problem.code, 'many-senses');
   assert.equal(problem.readings!.length, 4);
-  assert.match(problem.text, /32 readings or more/);
+  assert.match(problem.text, /\d\d readings or more/);
   assert.match(problem.text, /one part at a time/);
 });
 

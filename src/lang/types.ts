@@ -50,8 +50,11 @@ export type NP =
   | { t: 'each'; noun: Noun; rel?: Cond; whole?: true | 'all' }
   | { t: 'none'; noun: Noun; rel?: Cond }
   /** any / 任何：意思由它站的地方决定，读法展开（readings.ts）之后就没有它了。 */
-  /** unsaid：“没有员工批准的订单”，前面没有写明是哪些，只拿来和别的读法比；值是它在句子里的位置。 */
-  | { t: 'any'; noun: Noun; rel?: Cond; unsaid?: [number, number] }
+  /**
+   * unsaid：“没有员工批准的订单”，前面没有写明是哪些，只拿来和别的读法比；值是它在句子里的位置。
+   * alone：“任何顾客没有……”，后面没有写“都”。
+   */
+  | { t: 'any'; noun: Noun; rel?: Cond; unsaid?: [number, number]; alone?: true }
   | { t: 'notall'; noun: Noun; rel?: Cond }
   | { t: 'which'; noun: Noun; rel?: Cond }
   | { t: 'howmany'; noun: Noun; rel?: Cond }
@@ -74,8 +77,11 @@ export type NP =
 export type Cond = (
   /** order：各位置说出来的先后，和编号一致时不写。量词谁管谁由它决定。 */
   | { t: 'pred'; pred: Id; args: NP[]; neg?: boolean; done?: boolean; order?: number[] }
-  /** flipped：由“不……”翻过来的比较。“不得超过至少 2 个订单的总额”，否定管不管得到后面的个数，有两说。 */
-  | { t: 'cmp'; op: Op; a: NP; b: NP; flipped?: true }
+  /**
+   * flipped：由“不……”翻过来的比较。“不得超过至少 2 个订单的总额”，否定管不管得到后面的个数，有两说。
+   * literal：“总额不低于 O1 的总额的订单”，已经说定了 O1 自己也算（读法展开时用）。
+   */
+  | { t: 'cmp'; op: Op; a: NP; b: NP; flipped?: true; literal?: true }
   /**
    * rel：“O1 是损坏的订单”“the buyer is a customer who refers Ann”。读法展开时拆成两句：是订单（soft），而且损坏。
    * soft：本来就是这一种，就等于没说；不当作废话来报。

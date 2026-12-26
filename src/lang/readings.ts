@@ -247,7 +247,8 @@ class Expand {
           const { spread: _, ...apart } = c;
           return again('spread', apart as Cond, overAll(c));
         }
-        const flat = c.t === 'and' && c.apart ? null : this.crossed(c);
+        // 一人说一遍展开来的，每一项自成一组，不和别的混着算
+        const flat = c.apart ? null : this.crossed(c);
         if (flat) return again('and-or', ...flat);
         return each(product(c.xs.map((x) => this.cond(x, pos))), (xs) => ({ ...c, xs }));
       }
@@ -273,7 +274,7 @@ class Expand {
     if (r.t === 'list' && r.none) throw new Fault('list-mixed');
     // 小安和小博是会员，且提交 O1
     if (r.t === 'list' && /"t":"(new|count|any|each|none|notall)"/.test(JSON.stringify(c.body))) throw new Fault('list-mixed');
-    if (r.t === 'list') return this.cond({ t: r.op, xs: r.xs.map((x) => put(x)), ...(r.op === 'and' && { apart: true }) } as Cond, pos);
+    if (r.t === 'list') return this.cond({ t: r.op, xs: r.xs.map((x) => put(x)), apart: true } as Cond, pos);
     if (isWhole(c.subj)) return this.apply(put({ t: 'each', ...plain(r as Full) }) as typeof c, pos);
     if (bare(c.subj)) return exactly(r).flatMap((x) => this.apply(put(x) as typeof c, pos)).map((x) => ({ ...x, code: 'how-many' }));
     if (r.t === 'any') return this.apply(put(this.asking || pos === 'fixed' || pos === 'sum' ? one(r) : pos === 'concl' ? { ...r, t: 'each' } : { ...r, t: 'new' }) as typeof c, pos);
@@ -297,7 +298,8 @@ class Expand {
     const xs = fields(c);
     const q = xs.map(kindOf);
     const neg = denies(c);
-    const again = (code: string, ...cs: Cond[]) => cs.flatMap((x) => this.cond(x, pos).map((y) => ({ ...y, code })));
+    // 只有一种改写时，分歧不在这里，里面说的是什么就是什么
+    const again = (code: string, ...cs: Cond[]) => cs.flatMap((x) => this.cond(x, pos).map((y) => (cs.length > 1 ? { ...y, code } : y)));
     const put = (k: number, y: NP) => refill(c, xs.map((x, m) => (m === k ? reroot(x, y) : x)));
     /** 第 k 个位置“一个都没有”：否定由它来说，动词就不再否定。 */
     const zero = (k: number) => tight(neg ? negate(put(k, none(root(xs[k]) as Full)))! : put(k, none(root(xs[k]) as Full)));
@@ -326,8 +328,9 @@ class Expand {
     if (c.t === 'cmp' && c.flipped) {
       const { flipped: _, ...x } = c;
       const back: Cond = { ...x, op: NEGATED[c.op] };
-      const not: Cond = kindOf(c.a) ? { t: 'apply', subj: c.a, body: { t: 'nor', xs: [{ ...back, a: { t: 'gap' } }] }, made: true } : { t: 'nor', xs: [back], made: true };
-      return again('not-count', x, not);
+      // 主语先说，“不”管不到它
+      const not: Cond = opens(c.a) ? { t: 'apply', subj: c.a, body: { t: 'nor', xs: [{ ...back, a: { t: 'gap' } }] }, made: true } : { t: 'nor', xs: [back], made: true };
+      return again(kindOf(c.b) === 'count' ? 'not-count' : 'not-far', x, not);
     }
     const known = pos === 'concl' ? this.known(c, pos) : undefined;
     if (known) return known;
@@ -424,23 +427,41 @@ class Expand {
 
   /**
    * O1 的总额不低于至少 2 个订单的总额：和自己比也成立，那么数个数时它自己算不算？
-   * 只有 1 个或者一个都没有时不用问，算上自己就没意思了（见 elaborate 的 others）。
+   * 总额不低于 O1 的总额的订单：一样，O1 自己算不算？
    */
   private itself(c: Extract<Cond, { t: 'cmp' }>, pos: Pos): V<Cond>[] | undefined {
-    if (!['=', '<=', '>='].includes(c.op)) return undefined;
+    if (!['=', '<=', '>='].includes(c.op) || c.literal) return undefined;
     const xs = [c.a, c.b];
-    const k = xs.findIndex((x) => { const r = root(x); return r.t === 'count' && !(r.op === '>=' && r.n === '1') && !(r.op === '<=' && r.n === '0'); });
     const what = (x: NP): string => (x.t === 'attr' ? `${x.attr} ${what(x.of)}` : x.t === 'part' ? '%' : '');
-    if (k < 0 || !what(xs[0]) || what(xs[0]) !== what(xs[1])) return undefined;
-    const n = root(xs[k]) as Extract<NP, { t: 'count' }>;
-    const it = root(xs[1 - k]);
+    if (!what(xs[0]) || what(xs[0]) !== what(xs[1])) return undefined;
     const code = 'itself';
-    if (it.t === 'new') return pos === 'intro' || pos === 'rel' ? this.first(it, c, 1 - k, pos, code) : undefined;
+    const roots = xs.map(root);
+    const known = roots.find((x) => x.t === 'name' || x.t === 'ref' || x.t === 'role');
+    const at = roots.findIndex((x) => x.t === 'gap' || (x.t === 'new' && !x.letter && (pos === 'intro' || pos === 'rel')));
+    if (known && at >= 0) {
+      const not = (a: NP): Cond => ({ t: 'cmp', op: '!=', a, b: known });
+      const any = roots[at];
+      if (any.t === 'new') {
+        const letter = `~${this.letter()}`;
+        return this.first({ ...any, letter }, c, at, pos, code).flatMap((x) => [{ ...x, v: all(not({ t: 'ref', letter }), x.v) }, x]);
+      }
+      const same: Cond = { ...c, literal: true };
+      return [all(not(any), same), same].flatMap((x) => this.cond(x, pos)).map((x) => ({ ...x, code }));
+    }
+    // 两边都有个数时，先说的管着后说的
+    const k = xs.findLastIndex((x) => ['count', 'none'].includes(root(x).t));
+    if (k < 0) return undefined;
+    const r = root(xs[k]) as Full1;
+    const n = r.t === 'count' ? r : { ...r, op: '<=' as const, n: '0' };
+    const it = root(xs[1 - k]);
+    // 说在个数后面的“某订单”，还可能在它的管辖之下，留给后面去分
+    if (it.t === 'new') return k > 0 && (pos === 'intro' || pos === 'rel') ? this.first(it, c, 1 - k, pos, code) : undefined;
+    if (it.t === 'notall') return this.cond({ t: 'nor', xs: [this.such(it, c, 1 - k, { all: true })], made: true }, pos).map((x) => ({ ...x, code }));
     if (it.t === 'each' || it.t === 'none') return this.cond(this.such(it, c, 1 - k, it.t === 'each' ? { all: true } : { op: '<=', n: '0' }), pos).map((x) => ({ ...x, code }));
     if (!['name', 'ref', 'gap', 'role'].includes(it.t)) return undefined;
-    const all = this.such(n, c, k, { op: n.op, n: n.n }) as Extract<Cond, { t: 'such' }>;
-    const others: Cond = { ...all, body: { t: 'and', xs: [{ t: 'cmp', op: '!=', a: { t: 'ref', letter: all.letter }, b: it }, ...(all.body.t === 'and' ? all.body.xs : [all.body])] } };
-    return [others, all].flatMap((x) => this.cond(x, pos)).map((x) => ({ ...x, code }));
+    const counted = this.such(n, c, k, { op: n.op, n: n.n }) as Extract<Cond, { t: 'such' }>;
+    const others: Cond = { ...counted, body: all({ t: 'cmp', op: '!=', a: { t: 'ref', letter: counted.letter }, b: it }, counted.body) };
+    return [others, counted].flatMap((x) => this.cond(x, pos)).map((x) => ({ ...x, code }));
   }
 
   /** 每个员工各有一个订单没有批准。c 是带着否定的原话，主语是“每个”。 */
@@ -460,9 +481,9 @@ class Expand {
       // Neither Ann nor Bob does not place every order、O1 is not placed by neither Ann nor Bob：绕了几层，谁也说不准
       if (denies(c) && (at > 0 || xs.some((x, i) => i !== at && (opens(x) || x.t === 'list')))) throw new Fault('list-mixed');
       const yes = refill(c, xs.map((x, i) => (i === at ? { ...more, op, xs: names, all: '都' } : x)));
-      const not = negate(yes);
-      if (!not) throw new Fault('list-mixed');
-      return this.cond(not, pos);
+      const no = negate(yes);
+      if (!no) throw new Fault('list-mixed');
+      return this.cond(no, pos);
     }
     if (at === 0) return this.people(c, pos, xs[0] as List, again);
     const put = (x: NP, s: NP = xs[0]) => refill(c, xs.map((y, i) => (i === at ? x : i ? y : s)));
@@ -477,10 +498,11 @@ class Expand {
     const open = xs.some((x) => x.t === 'gap' || ['which', 'howmany'].includes(root(x).t)) || (c.t === 'pred' && c.args[0] === xs[at] && !!kindOf(xs[0]));
     if (op === 'and' && !said && c.t === 'pred' && c.args[0].t !== 'gap' && open) return again('list-both', all('and'), all('or'));
     // At least 2 customers place O1 and O2：同样的两位，还是每个订单各有两位？
-    if (op === 'and' && !more.all && !denies(c) && kindOf(xs[0]) === 'count') return again('scope', all('and'), { t: 'and', xs: names.map((x) => put(x)), apart: true });
+    const not = denies(c) || (c.t === 'cmp' && c.op === '!=');
+    if (op === 'and' && !more.all && !not && kindOf(xs[0]) === 'count') return again('scope', all('and'), { t: 'and', xs: names.map((x) => put(x)), apart: true });
     // 没有推荐小安和小博：两个都没有，还是不全有？
     if (said) return this.cond(all('and'), pos);
-    if (denies(c) || (c.t === 'cmp' && c.op === '!=')) return again('list-not', all('and'), all('or'));
+    if (not) return again('list-not', all('and'), all('or'));
     if (kindOf(xs[0]) === 'none' && op === 'and') return again('list-not', all('or'), all('and'));
     return this.cond(all(op), pos);
   }
@@ -512,6 +534,8 @@ class Expand {
       return op === 'and' && !said && xs.some((x, i) => i > 0 && x.t === 'gap') ? again('list-both', apiece('and'), apiece('or')) : this.cond(apiece(op), pos);
     }
     if (xs.some((x, i) => i > k && opens(x)) || xs.some((x) => x.t === 'gap')) throw new Fault('list-mixed');
+    // O1 或 O2 的总额等于某订单的总额：某订单也可能就是 O1，绕不清
+    if (c.t === 'cmp' && root(xs[0]).t === 'list' && ['new', 'count'].includes(root(xs[k]).t)) throw new Fault('list-mixed');
     const r = root(xs[k]) as Full & NP;
     const letter = r.letter ?? `~${this.letter()}`;
     const it: NP = { t: 'ref', letter };
@@ -573,16 +597,21 @@ class Expand {
     // Ann or Bob must not place an order：提到句首就成了“每个订单都有一个人不得提交”
     const s = c.t === 'pred' && root(fields(c)[0]);
     if (s && s.t === 'list' && s.op === 'or') return { c: refill(c, fields(c).map((x) => { const r = root(x); return r.t === 'new' && !r.letter && r.some !== 'certain' ? reroot(x, { t: 'any', ...plain(r) }) : x; })), all: [] };
+    // 两样东西的同一个量：“某订单的总额不得低于 O1 的总额”，说的是每一个
+    const twins = c.t === 'cmp' && c.a.t === 'attr' && c.b.t === 'attr' && c.a.attr === c.b.attr;
     const up = (x: NP): NP => {
       const r = root(x);
       if (r.t !== 'new' || r.some === 'there' || r.some === 'bare') return x;
       if (r.some === 'certain') throw new Fault('needs-name', { noun: r.noun });
+      if (twins && !r.letter) return reroot(x, { t: 'each', ...plain(r) });
       const letter = r.letter ?? `~${this.letter()}`;
       out.push({ t: 'new', noun: r.noun, letter, ...(r.rel && { rel: r.rel }) });
       return reroot(x, { t: 'ref', letter });
     };
     const done: Cond = c.t === 'apply' ? { ...c, subj: up(c.subj) } : ['pred', 'cmp', 'isa', 'has'].includes(c.t) ? refill(c, fields(c).map(up)) : c;
-    return { c: out.length ? ({ ...done, made: true } as Cond) : c, all: out };
+    // 提到句首以后就是指着一样东西说的，“不”管到哪里都一样
+    if (done.t === 'cmp' && root(done.b).t === 'ref') delete done.flipped;
+    return { c: out.length || twins ? ({ ...done, made: true } as Cond) : c, all: out };
   }
 
   /**
@@ -590,13 +619,15 @@ class Expand {
    * 别处（宾语、比较）有人当“每一个”，有人当“随便哪一个”，就列出两种。
    */
   private any(c: Cond, pos: Pos, a: number, { again, put, zero, q }: { again: (code: string, ...cs: Cond[]) => V<Cond>[]; put: (k: number, y: NP) => Cond; zero: (k: number) => Cond; q: (string | undefined)[] }): V<Cond>[] {
-    const r = root(fields(c)[a]) as Full;
+    const r = root(fields(c)[a]) as Extract<NP, { t: 'any' }>;
     const before = q.slice(0, a);
     const some = (): Cond => put(a, this.asking || pos === 'fixed' || pos === 'sum' || pos === 'concl' ? one(r) : { t: 'new', ...plain(r) });
     // No customer places any order
     if (before.includes('none') || before.includes('notall')) return this.cond(put(a, one(r)), pos);
     // 每位顾客各算各的，还是合在一起算？
     if (pos === 'sum' && !denies(c)) return [...again('any', put(a, one(r))), ...this.first(r, c, a, pos, 'any')];
+    // 任何顾客没有提交的订单、every order that any customer does not place：一位都没有，还是有哪位没有？
+    if (a === 0 && pos !== 'concl' && denies(c) && (pos === 'fixed' || r.alone)) return again('any', zero(0), some());
     // Any customer must not place every order：对每一位都这样说，一位一位地看有几种读法
     if (a === 0) return this.cond(pos !== 'concl' ? some() : tight(put(0, { t: 'each', ...plain(r) })), pos);
     // Ann does not place any order；前面还有别的量词时，否定管着整个谓语
@@ -609,7 +640,7 @@ class Expand {
   tooMany(c: Cond): Cond[] {
     if (c.t === 'apply') {
       const { body } = c;
-      const yes = body.t === 'and' || body.t === 'or' ? ({ t: body.t, xs: body.xs.map((x) => negate(x)!) } as Cond) : negate(body);
+      const yes = body.t === 'and' || body.t === 'or' ? ({ t: body.either ? body.t : body.t === 'and' ? 'or' : 'and', xs: body.xs.map((x) => negate(x)!) } as Cond) : negate(body);
       return yes ? [c, { t: 'nor', xs: [{ ...c, body: yes }], made: true }] : [c];
     }
     const xs = fields(c);

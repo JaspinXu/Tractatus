@@ -84,6 +84,7 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   apiece: { en: 'that many each, or that many between them?', zh: '每人这么多，还是一共这么多？' },
   alone: { en: 'one of them alone, or the two between them?', zh: '一个人就做到，还是合起来算？' },
   'not-count': { en: 'does the “not” reach the number after it?', zh: '“不”管不管得到后面的数目？' },
+  'not-far': { en: 'how far does the “not” reach?', zh: '“不”管到哪里？' },
   'each-own': { en: 'each one’s own, or only what they all share?', zh: '各算各的，还是只算每个都有份的？' },
   'each-or-sum': { en: 'each one’s own, or all of them added up?', zh: '各自的，还是加在一起的？' },
   'over-by': { en: 'that share of it, or that much beyond it?', zh: '是它的这么多，还是比它多（少）这么多？' },

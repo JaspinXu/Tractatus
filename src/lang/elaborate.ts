@@ -67,6 +67,9 @@ const label = (letter: string | undefined): { letter?: string; tag?: string } =>
 /** 作者自己写的字母，呈现时沿用；展开读法时临时起的（~1）不用。 */
 const own = (letter: string | undefined) => (letter && !letter.startsWith('~') ? { letter } : {});
 
+/** 说两个称呼指的是同一样东西。 */
+const same = (f: Form): boolean => f.t === 'cmp' && f.op === '=' && [f.a, f.b].every((x) => x.t === 'var' || x.t === 'obj');
+
 interface Ref {
   v: string;
   kind: Id;
@@ -310,18 +313,20 @@ class Elab {
   }
 
   /**
-   * “总额超过每个订单的总额”：连自己也算进去就永远不成立，说的只能是别的订单。
-   * 和自己比也说得通的（不低于每个订单的总额），照字面，不避开。
+   * “总额超过每个订单的总额”：自己超过不了自己，连自己也算进去就永远不成立，说的只能是别的订单。
+   * 自己算不算会影响结果的别的说法，由 readings.ts 去问（itself），这里照字面。
    */
   private others(a: Out, b: Out, op: Op): void {
-    if (!a.q || !a.base || !b.base || !this.lex.overlap(a.base.kind, b.base.kind) || JSON.stringify(a.base.x) === JSON.stringify(b.base.x)) return;
+    if (!a.q || !this.twin(a, b)) return;
+    if (a.q.t !== 'all' || op === '>=' || op === '<=' || op === '=') return;
+    a.q.when = and(a.q.when, { t: 'cmp', op: '!=', a: a.base!.x, b: b.base!.x, auto: true });
+  }
+
+  /** 两样东西的同一个量，又可能就是同一样东西：O1 的总额，和某订单的总额。 */
+  private twin(a: Out, b: Out): boolean {
     const what = (t: Term): string => (t.t === 'attr' ? `${t.f} ${what(t.x)}` : '');
-    if (!what(a.x) || what(a.x) !== what(b.x)) return;
-    // 和自己比：不低于、不超过、等于都成立，超过、低于、不等于都不成立
-    const itself = op === '>=' || op === '<=' || op === '=';
-    const { t, op: many, n } = a.q;
-    if (t === 'all' ? itself : !itself || !((many === '>=' && n === '1') || (many === '<=' && n === '0'))) return;
-    a.q.when = and(a.q.when, { t: 'cmp', op: '!=', a: a.base.x, b: b.base.x, auto: true });
+    if (!a.base || !b.base || !what(a.x) || what(a.x) !== what(b.x)) return false;
+    return !(a.base.x.t === 'obj' && b.base.x.t === 'obj') && JSON.stringify(a.base.x) !== JSON.stringify(b.base.x) && this.lex.overlap(a.base.kind, b.base.kind);
   }
 
   /** 半句话说完，“每个……”引出的称呼就失效了。 */
@@ -468,6 +473,10 @@ class Elab {
           vars.push(this.lift(f.v, f.kind, c));
           body.push(f.when);
           f = not(f.f);
+        } else if (f.t === 'or' && f.fs.some(same)) {
+          // “甲就是乙，或者……”：如果甲不是乙，则……
+          body.push(...f.fs.filter(same).map((x): Form => ({ ...x, op: '!=' } as Form)));
+          f = or(...f.fs.filter((x) => !same(x)));
         } else break;
       }
       // “每个顾客都是会员，且每个订单都延误”是两条规则，不能共用一个前提

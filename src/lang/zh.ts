@@ -317,7 +317,11 @@ const gap: NP = { t: 'gap' };
 
 const copula: P<Cond> = alt<Cond>(
   // “不超过任何订单的总额”：否定里的“任何”，就是每一个
-  ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => ({ t: 'cmp', op, a: gap, b: w.startsWith('不') && w !== '不到' ? every(b) : b }))),
+  ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => {
+    const no = w.startsWith('不') && w !== '不到';
+    // 不超过 O1 或 O2 的总额：两个都不超过，还是不超过其中一个就行？
+    return { t: 'cmp', op, a: gap, b: no ? every(b) : b, ...(no && root(b).t === 'list' && { flipped: true }) };
+  })),
   // 超过 O1 的总额 50%：是它的 50%，还是比它多 50%？
   ...COMPARE.filter(([w]) => /^不?(超过|大于|多于|高于|低于|小于|少于)$/.test(w)).flatMap(([w, op]) => {
     const by = /[低小少]于/.test(w) ? '-' : '+';
@@ -326,7 +330,7 @@ const copula: P<Cond> = alt<Cond>(
     return [beyond('%', Rat.of('1/100')), ...(by === '+' ? [beyond('倍', Rat.of(1))] : [])];
   }),
   seq([words('是', '等于', '为'), only(np2, definite)], (_, b) => ({ t: 'cmp', op: '=', a: gap, b })),
-  seq([words('不是', '不等于', '不为'), only(np2, definite)], (_, b) => ({ t: 'cmp', op: '!=', a: gap, b })),
+  seq([words('不是', '不等于', '不为'), only(np2, definite)], (_, b) => negate({ t: 'cmp', op: '=', a: gap, b })!),
   seq([kw('是'), only(noun, (n) => !n.prop)], (_, n) => ({ t: 'isa', a: gap, kind: n.kind })),
   seq([kw('不是'), only(noun, (n) => !n.prop)], (_, n) => ({ t: 'isa', a: gap, kind: n.kind, neg: true })),
   seq([kw('有'), attrNoun], (_, attr) => ({ t: 'has', attr, of: gap })),
@@ -419,7 +423,7 @@ const rel: P<Cond> = rule('zh.REL', () => {
       if (c.t !== 'pred') return c;
       const by = (x: NP): Cond => ({ ...c, args: openGap([x, ...c.args.slice(1)]), ...(!all && (['each', 'any'].includes(root(x).t) || (root(x) as { some?: string }).some === 'bare') && { own: true }) });
       // 小安和小博都提交的订单
-      return all && s.t === 'list' ? { t: 'and', xs: s.xs.map(by) } : by(all ? every(s) : s);
+      return all && s.t === 'list' ? { t: 'and', xs: s.xs.map(by) } : by(all ? every(s) : c.neg ? alone(s) : s);
     })),
     seq([chainOf, vp1], (of, c) => fill(c, of(gap))),
   );
@@ -435,8 +439,10 @@ const rel: P<Cond> = rule('zh.REL', () => {
  */
 function attach(subj: NP, body: Cond, all: boolean, said = all): Cond {
   const s = said && perEach(subj) ? ({ ...subj, per: true } as NP) : said && subj.t === 'list' ? ({ ...subj, all: '都' } as NP) : all ? every(subj) : subj;
-  return fill(body, s);
+  // “任何顾客没有提交 O1”少了“都”：一位都没有，还是有哪位没有？
+  return fill(body, isNeg(body) ? alone(s) : s);
 }
+const alone = (s: NP): NP => { const r = root(s); return r.t === 'any' ? reroot(s, { ...r, alone: true }) : s; };
 /** 每个顾客不都是会员 / 小安和小博不都是会员：不是个个都。 */
 const notAll: P<Cond> = rule('zh.NOTALL', () => only(
   seq([alt(only(np2, plural), those), words('不都', '不全都', '并不都'), vp1], (s, _, b): Cond | null => {
