@@ -66,7 +66,7 @@ then the order is refundable.`,
   ],
 
   // “每个……”后面可以指回它
-  ["Every order's total is the order's age - the order's age.".replace("the order's age - the order's age", '5 SGD'), '每个订单的总额都是 5 新元。'],
+  ["Every order's total is 5 SGD.", '每个订单的总额都是 5 新元。'],
   ["If an order is late and every customer who places the order places at least 2 orders, then the order is refundable.", '如果某订单延误，且每个提交该订单的顾客都提交至少 2 个订单，则该订单是可退款的。'],
   ["No order's total may be more than 10% of the order's total.", '任何订单的总额都不得超过该订单的总额的 10%。'],
   // 在“或”的一支里引出来、别处又指回它：只有一种读得通的理解

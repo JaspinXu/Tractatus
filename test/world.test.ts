@@ -148,7 +148,7 @@ test('3.332 靠自己不成立才成立的话，不是话', () => {
 test('答案写在问题后面，就是一条自动核对的例子', () => {
   const good = run(`${SHOP} Does Ann place O1? Yes. Which orders does Ann place? O2 and O1. How many orders does Bob place? 1. What is O1's total? 120 SGD. Which orders are damaged? None. Is O1 damaged? No.`);
   assert.deepEqual(good.failed, []);
-  const bad = run(`${SHOP} Does Ann place O3? Yes. 小明。`.replace('小明。', ''));
+  const bad = run(`${SHOP} Does Ann place O3? Yes.`);
   assert.equal(bad.failed.length, 1);
   assert.equal(bad.failed[0].text, 'The answer is “No.”, not “Yes.”.');
 });

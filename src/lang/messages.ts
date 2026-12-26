@@ -58,6 +58,18 @@ const q = (s: string) => `“${s}”`;
 const stop = (s: string, mark: string) => (/[?？]$/.test(s) ? s : s + mark);
 const each = (xs: string[], or: string) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(or === '、' ? '、' : ', ')}${or === '、' ? '、' : ' or '}${xs.at(-1)}`);
 
+/** 两种读法分在哪里。 */
+const SPLIT: Record<string, Record<Lang, string>> = {
+  'every-not': { en: 'none of them, or not all of them?', zh: '一个都不，还是不都？' },
+  'not-every': { en: 'some are left out, or all of them?', zh: '漏了几个，还是一个都没有？' },
+  'double-not': { en: 'do the two negatives cancel out?', zh: '两个否定互相抵消，还是都算？' },
+  'scope-a': { en: 'one particular thing, or any at all?', zh: '特定的一个，还是随便哪个？' },
+  'bare-a': { en: 'every one, or one of them?', zh: '每一个，还是其中一个？' },
+  scope: { en: 'the same ones throughout, or others each time?', zh: '始终是同一批，还是每次可以不同？' },
+  'and-or': { en: 'which goes first, “and” or “or”?', zh: '“且”和“或”哪个先算？' },
+};
+const split = (a: Args, lang: Lang) => (SPLIT[a.split] ? `${lang === 'en' ? ': ' : '：'}${SPLIT[a.split][lang]}` : lang === 'en' ? '.' : '。');
+
 const TEXTS: Record<string, Text> = {
   // 读不懂
   'cannot-read': {
@@ -158,8 +170,8 @@ const TEXTS: Record<string, Text> = {
   // 几种读法
   'many-senses': {
     ref: '3.25',
-    en: (a) => `This sentence has ${a.n} readings. Say the one you mean:`,
-    zh: (a) => `这句话有 ${a.n} 种读法。请写成你要说的那一种：`,
+    en: (a) => (a.more ? `Several parts of this sentence are unclear; together they give ${a.n} readings or more. Settle one part at a time. For example:` : `This sentence has ${a.n} readings${split(a, 'en')} Say the one you mean:`),
+    zh: (a) => (a.more ? `这句话有好几处说不清，合起来至少有 ${a.n} 种读法。请一处一处写清楚，例如：` : `这句话有 ${a.n} 种读法${split(a, 'zh')}请写成你要说的那一种：`),
   },
 
   // 形式

@@ -24,8 +24,8 @@ const READINGS: [text: string, readings: string[]][] = [
   [
     'If an order is damaged or is late and is refundable, then refund the order.',
     [
-      'If any of these holds:\n- an order is damaged\n',
-      '',
+      'For every order, if any of these holds:\n- the order is damaged\n- the order is late and the order is refundable\nthen refund the order.',
+      'For every order, if all of these hold:\n- the order is damaged or the order is late\n- the order is refundable\nthen refund the order.',
     ],
   ],
   [
@@ -39,8 +39,7 @@ for (const [text, want] of READINGS) {
     const { problem, p, mine } = one(text);
     assert.equal(problem?.code, 'many-senses', problem?.text);
     assert.equal(mine.id, undefined, '没说清的句子不能有意思');
-    assert.equal(problem.readings!.length, want.length, JSON.stringify(problem.readings, null, 1));
-    want.forEach((w, i) => w && !w.endsWith('\n') && assert.equal(problem.readings![i].text, w));
+    assert.deepEqual(problem.readings!.map((r) => r.text), want);
     // 列出来的每一种说法，自己必须只有一个意思，而且正是那一种
     for (const r of problem.readings!) {
       const again = one(r.text);
@@ -61,16 +60,13 @@ const FINE: [text: string, same: string][] = [
   ['Ann places no order.', '小安没有提交任何订单。'],
   ['No order that is damaged is late.', '如果某订单是损坏的，则该订单没有延误。'],
   ['Do not refund an order that is late.', 'If an order is late, then do not refund the order.'],
-  ['If a customer places an order whose total is more than 1 SGD, then the customer is a member.', "If a customer places an order and the order's total is at least 1 SGD and the order's total is not 1 SGD, then the customer is a member."],
+  ['If a customer places an order whose total is more than 1 SGD, then the customer is a member.', "If a customer places an order and the order's total is more than 1 SGD, then the customer is a member."],
+  ['If an order is damaged or the order is late, then the order is refundable.', 'For every order, if the order is damaged or the order is late, then the order is refundable.'],
 ];
 test('只有一种读得通的句子照常收下', () => {
-  for (const [a, b] of FINE.slice(0, 7)) {
+  for (const [a, b] of FINE) {
     const x = one(a);
     const y = one(b);
-    if (b.startsWith('Is not')) {
-      assert.equal(x.problem, undefined, x.problem?.text);
-      continue;
-    }
     assert.equal(x.problem, undefined, `${a} → ${x.problem?.text}`);
     assert.equal(y.problem, undefined, `${b} → ${y.problem?.text}`);
     assert.equal(x.mine.id, y.mine.id, `${a}\n${x.mine.key}\n${y.mine.key}`);
@@ -123,7 +119,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   // 指代
   ['If an order is late, then the customer is a member.', 'no-referent'],
   ['If customer A refers customer B, then the customer is a member.', 'two-referents'],
-  ['If a customer is a member, then the customer refers Ann, unless an order is late and the order is damaged and Bob places the order.'.replace(' and the order is damaged and Bob places the order', ' or the shop sends O1 to Home'), 'no-referent'],
+  ['If a customer is a member, then the customer refers Ann, unless an order is late or the shop sends O1 to Home.', 'no-referent'],
   ['If customer A refers customer B, then C is a member.', 'no-referent'],
   // 没说死，不能断言
   ['There is an order that is late.', 'needs-name'],
@@ -147,3 +143,22 @@ for (const [text, code, word] of REFUSED) {
     }
   });
 }
+
+test('不光列出读法，还说清分歧在哪里', () => {
+  const said = (text: string, ui: 'en' | 'zh') => one(text, ui).problem.text;
+  assert.match(said('Every order is not refundable.', 'en'), /2 readings: none of them, or not all of them\?/);
+  assert.match(said('Every order is not refundable.', 'zh'), /2 种读法：一个都不，还是不都？/);
+  assert.match(said('每个顾客都提交某订单。', 'zh'), /特定的一个/);
+  assert.match(said('If an order is damaged or is late and is refundable, then refund the order.', 'en'), /which goes first, “and” or “or”\?/);
+  assert.match(said('An order is refundable.', 'en'), /every one, or one of them/);
+  // 分歧不止一类，或者说不出是哪一类，就只报有几种
+  assert.match(said('If a customer refers customer B who places O1 and is a member, then B refers Ann.', 'en'), /^This sentence has 2 readings\. Say/);
+});
+
+test('好几处都说不清：只列几种，请作者一处一处写清楚', () => {
+  const { problem } = one('If customer A does not place an order and A does not refer a customer and Marina does not send an order to an address, then A is a member.');
+  assert.equal(problem.code, 'many-senses');
+  assert.equal(problem.readings!.length, 4);
+  assert.match(problem.text, /12 readings or more/);
+  assert.match(problem.text, /one part at a time/);
+});

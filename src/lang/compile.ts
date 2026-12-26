@@ -189,11 +189,15 @@ export class Program {
     }
     const { found, fault, ctx } = this.senses(toks, end, order);
     if (found.length === 1) return found[0];
-    if (found.length > 1) {
-      const { lang } = found[0];
-      throw new Fault('many-senses', { n: found.length, trap: found.find((f) => f.code)?.code, readings: found.map((f) => this.reading(f, lang)) });
-    }
+    if (found.length > 1) throw this.many(found, found[0].lang);
     throw first ?? fault ?? this.unreadable(ctx, order[0]);
+  }
+
+  /** 不止一种读法。处处都说不清时只列几种：读法是成倍增加的，全列出来反而没法看。 */
+  private many(found: (Read & { code?: string })[], lang: Lang): Fault {
+    const most = 4;
+    const codes = new Set(found.map((f) => f.code));
+    return new Fault('many-senses', { n: found.length, more: found.length > most, ...(codes.size === 1 && { split: found[0].code }), readings: found.slice(0, most).map((f) => this.reading(f, lang)) });
   }
 
   /** 所有读得通的意思，意思相同的只留一个。 */
@@ -395,7 +399,7 @@ export class Program {
         if (!got.found.length) throw got.fault ?? this.unreadable(got.ctx, lang);
         const same = got.found.find((f) => f.key === identify(item.sense!, this.lex).key);
         if (!same) throw new Fault('link-differs');
-        if (got.found.length > 1) throw new Fault('many-senses', { n: got.found.length, readings: got.found.map((f) => this.reading(f, lang)) });
+        if (got.found.length > 1) throw this.many(got.found, lang);
       }
     } catch (e) {
       if (!(e instanceof Fault)) throw e;

@@ -21,8 +21,6 @@ You can log a message. = 你可以登记消息。
 
 # Rules = 规则
 If a message is urgent and the message's sender's balance is at least 100 SGD, then call the message's sender.
-Every message is logged by hand.
-`.replace('Every message is logged by hand.\n', '') + `
 Answer every message.
 After you answer a message, log the message.
 
