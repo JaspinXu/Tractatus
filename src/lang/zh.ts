@@ -118,9 +118,9 @@ const which: P<Det> = (() => {
     say('new', kw('一个')),
     map(with1('某', opt(CL)), (): Det => (n) => ({ t: 'new', some: 'certain', ...n })),
     say('each', with1('每', opt(CL))),
-    say('any', kw('任何')),
+    say('any', words('任何', '任意', '任一')),
     say('which', words('哪些', '哪个')),
-    say('howmany', with1('多少', CL)),
+    say('howmany', with1('多少', opt(CL))),
     map(quantity, (q): Det => (n) => ({ t: 'count', ...q, ...n })),
   );
 })();
@@ -331,14 +331,14 @@ const quality: P<Cond> = (c, i) =>
     const j = word ? match(c.toks, i, pieces(word)) : -1;
     return j < 0 ? [] : [{ v: { t: 'pred', pred: p.id, args: [gap] } as Cond, i: j }];
   });
-const shared: P<Cond> = rule('zh.SHARED', () => {
-  const item = alt<Cond>(quality, map(only(literal, (v) => v.t === 'num'), (v) => ({ t: 'cmp', op: '=', a: gap, b: { t: 'lit', v } })));
-  const items = only(chain(item, conj), (c) => c.t === 'and' || c.t === 'or') as P<Cond & { t: 'and' | 'or' }>;
-  return alt<Cond>(
-    seq([kw('是'), items], (_, c) => c),
-    seq([kw('不是'), items], (_, c) => ({ ...c, xs: c.xs.map((x) => negate(x)!), either: 'list-not' })),
-  );
+/** 会员或学生 / 小安提交的或小博提交的 */
+const several1: P<Cond> = rule('zh.QUALITIES', () => {
+  const item = alt<Cond>(quality, seq([by, kw('的')], (c) => c), map(only(literal, (v) => v.t === 'num'), (v) => ({ t: 'cmp', op: '=', a: gap, b: { t: 'lit', v } })));
+  return only(chain(item, conj), (c) => c.t === 'and' || c.t === 'or');
 });
+/** 不（甲或乙）：两样都不，还是不全？ */
+const neither = (c: Cond): Cond => ({ ...(c as Cond & { t: 'and' }), xs: (c as { xs: Cond[] }).xs.map((x) => negate(x)!), either: 'list-not' });
+const shared: P<Cond> = alt(seq([kw('是'), several1], (_, c) => c), seq([kw('不是'), several1], (_, c) => neither(c)));
 
 const gapped: P<Cond> = rule('zh.GAP', () => verb('one'));
 /** 从句自己的主语。“顾客提交的订单”里的“顾客”可以不带“某”。 */
@@ -362,8 +362,8 @@ const by: P<Cond> = rule('zh.BY', () => bind(doer, (one) => seq([all(one), gappe
 })));
 const passive: P<Cond> = rule('zh.PASSIVE', () => {
   return alt(
-    seq([kw('是'), by, kw('的')], (_, c) => c),
-    seq([kw('不是'), by, kw('的')], (_, c) => negate(c)!),
+    seq([kw('是'), opt(kw('由')), by, kw('的')], (_, __, c) => c),
+    seq([kw('不是'), opt(kw('由')), by, kw('的')], (_, __, c) => negate(c)!),
     // O1 被小安提交 / 由至少 2 个员工批准 / 有至少 2 个员工批准
     seq([words('被', '由'), by], (_, c) => c),
     seq([kw('有'), only(by, (c) => c.t === 'pred' && ['count', 'new'].includes(root(c.args[0]).t))], (_, c) => c),
@@ -423,6 +423,7 @@ const rel: P<Cond> = rule('zh.REL', () => {
   const one = alt<Cond>(
     vp1,
     shared,
+    pairs,
     adjective,
     bind(doer, (s) => seq([all(s), gapped], (all, c): Cond => {
       if (c.t !== 'pred') return c;
@@ -513,6 +514,10 @@ const must: P<Concl> = alt<Concl>(
   bind(only(np2, subject), (s) => alt<Concl>(
     seq([all(s), MUST, vp], (a, __, c): Concl => ({ mode: 'must', c: attach(s, c, true, a) })),
     seq([all(s), MUST_NOT, only(vp1, (c) => negate(c) !== null)], (a, __, c): Concl => ({ mode: 'must', not: true, c: attach(s, negate(c)!, true, a) })),
+    // 不得是损坏的或延误：两样都不许，还是不许都……？
+    seq([all(s), MUST_NOT, only(chain(vp1, conj), (c) => (c.t === 'and' || c.t === 'or') && c.xs.every((x) => !!negate(x)))], (a, __, c): Concl => ({ mode: 'must', not: true, c: attach(s, neither(c), true, a) })),
+    // 每个订单都必须有至少 2 个员工批准该订单
+    seq([all(s), MUST, having, vp1], (_, __, x, c): Concl => ({ mode: 'must', c: { t: 'apply', subj: every(s), body: attach(x, c, false) } })),
     // 不得（推荐小安且推荐小博）：不许两样都做
     ...(['any', 'each'].includes(root(s).t) ? [seq([all(s), MUST_NOT, OPEN, only(chain(vp1, conj), (c) => c.t === 'and' || c.t === 'or'), CLOSE], (_, __, ___, c): Concl => ({ mode: 'must', not: true, c: fill(c, reroot(s, { ...root(s), t: 'none' } as NP)) }))] : []),
   )),
@@ -563,15 +568,19 @@ const question: P<AskAst> = (() => {
   const full = rule('zh.QCLAUSE', () => chain(alt(clauseOf(() => true), there, only(such, (c) => c.t === 'such' && !c.all)), conj));
   const whether = (c: Cond): AskAst => ({ t: 'ask', form: 'whether', c, ...(negative(c, true) && { not: true }) });
   const equal: P<Cond> = map(only(np2, definite), (b): Cond => ({ t: 'cmp', op: '=', a: gap, b }));
+  /** 谁提交 O1？/ O1 是谁提交的？ */
+  const whoDoes: P<Cond> = seq([kw('谁'), opt(ALL), vp], (_, __, x) => x);
+  const doneBy: P<Cond> = seq([np1, kw('是谁'), gapped, kw('的')], (x, _, g): Cond => (g.t === 'pred' ? { ...g, args: g.args.map((a) => (a.t === 'gap2' ? x : a)) } : g));
   /** 小安是否提交 O1 / 小安是不是会员 / 有没有延误的订单 */
   const direct = alt<AskAst>(
     // 是否每个订单都延误？
     seq([alt(WHETHER, kw('是不是')), full], (_, c) => whether(c)),
     bind(np2, (s) => seq([WHETHER, all(s), vp], (_, a, b) => whether(attach(s, b, a)))),
     seq([those, WHETHER, ALL, vp], (s, _, __, b) => whether(attach(s, b, true))),
-    seq([np2, kw('是不是'), alt(vp, quality, equal, someKind, seq([by, kw('的')], (c) => c))], (s, _, b) => whether(attach(s, b, false))),
+    seq([np2, kw('是不是'), alt(vp, quality, several1, equal, someKind, seq([by, kw('的')], (c) => c))], (s, _, b) => whether(attach(s, b, false))),
     seq([np2, kw('有没有'), verb()], (s, _, b) => whether(attach(s, b, false))),
-    seq([kw('有没有'), N, opt(vp)], (_, n, b) => whether(b ? fill(b, { t: 'new', some: 'there', ...n }) : { t: 'there', np: { t: 'new', ...n } })),
+    // 有没有订单没有延误？问的是有没有，里面的“没有”不碍事
+    seq([kw('有没有'), N, opt(vp)], (_, n, b): AskAst => ({ t: 'ask', form: 'whether', c: b ? fill(b, { t: 'new', some: 'there', ...n }) : { t: 'there', np: { t: 'new', ...n } } })),
   );
   const wide = (w: string, ask: 'which' | 'howmany'): P<AskAst> =>
     seq([kw(w), noun, letter, kw('使得'), S_], (_, noun, letter, __, body) => ({ t: 'ask', form: ask, c: { t: 'such', ask, noun, letter, body } }));
@@ -581,7 +590,10 @@ const question: P<AskAst> = (() => {
     wide('哪些', 'which'),
     wide('多少个', 'howmany'),
     direct,
-    (c, i) => whoAsks(c, seq([kw('谁'), opt(ALL), vp], (_, __, x) => x)(c, i)),
+    (c, i) => whoAsks(c, whoDoes(c, i)),
+    (c, i) => whoAsks(c, doneBy(c, i)),
+    // 小安提交的订单有多少个？
+    seq([N, kw('有多少'), opt(CL)], (n): AskAst => ({ t: 'ask', form: 'value', np: { t: 'agg', op: 'number', ...n } })),
     seq([only(full, (c) => !contains(c, 'which') && !contains(c, 'howmany')), kw('吗')], (c) => whether(c)),
     seq([words('为什么', '为何'), full], (_, c) => ({ t: 'ask', form: 'why', c })),
     seq([opt(kw('有')), only(full, (c) => contains(c, 'howmany'))], (_, c) => ({ t: 'ask', form: 'howmany', c })),

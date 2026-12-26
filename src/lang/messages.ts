@@ -406,6 +406,11 @@ const TEXTS: Record<string, Text> = {
     en: () => 'That has more than one answer. Ask for one at a time; to add them up, ask for “the sum of the …”.',
     zh: () => '这样问，答案不止一个。一次问一个；要加在一起，就问“……之和”。',
   },
+  'write-sum': {
+    ref: '3.25',
+    en: (a) => `For “……${a.word}……之和”, add the two with a sign: “该订单的总额 + 该订单的费用”.`,
+    zh: (a) => `“……${a.word}……之和”用加号写：“该订单的总额 + 该订单的费用”。`,
+  },
   'one-all': {
     ref: '4.002',
     en: () => '“都” needs more than one thing in front of it: “每个……都”, “任何……都”, “小安和小博都”. With only one, leave it out.',
@@ -419,10 +424,10 @@ const TEXTS: Record<string, Text> = {
   'the-one': {
     ref: '3.3',
     en: (a, s) => (a.pl
-      ? `“${a.word}”: all of them? Then write “every ${s.noun(a.noun)}”.`
+      ? `“${a.word}”: all of them? Then write “every ${s.noun(a.noun)}”. To point back to one already mentioned, write “the ${s.noun(a.noun)}”.`
       : `“${a.word} …”: is there only one? If you mean each of them, write “every ${s.noun(a.noun)} …”; if you mean one in particular, give it a name.`),
     zh: (a, s) => (a.pl
-      ? `“${a.word}”说的是全部吗？是就写“every ${s.noun(a.noun)}”。`
+      ? `“${a.word}”说的是全部吗？是就写“every ${s.noun(a.noun)}”；要指回前面说过的那一个，就写“the ${s.noun(a.noun)}”。`
       : `“${a.word} …”：只有一个吗？说的是每一个，就写“every ${s.noun(a.noun)} …”；说的是特定的一个，就给它起个名字。`),
   },
   'the-which': {

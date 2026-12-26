@@ -47,6 +47,9 @@ export function negative(c: Cond | undefined, no: boolean): boolean {
   const none = (x: NP) => root(x).t === 'notall' || (no && root(x).t === 'none');
   if (c.t === 'apply') return none(c.subj) || negative(c.body, no);
   if (c.t === 'there') return c.np.t === 'none';
+  // 有订单没有延误吗？问的是有没有
+  const first = c.t === 'pred' ? c.args[0] : c.t === 'cmp' || c.t === 'isa' ? c.a : c.t === 'has' ? c.of : undefined;
+  if (first && root(first).t === 'new' && (root(first) as { some?: string }).some === 'there') return false;
   if (c.t === 'such' || c.t === 'nor' || c.t === 'mixed') return c.t !== 'mixed' && c.t !== 'such';
   return !!c.loose || (no && isNeg(c)) || (c.t === 'pred' ? c.args.some(none) : none(c.t === 'has' ? c.of : c.a));
 }

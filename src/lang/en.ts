@@ -281,7 +281,8 @@ const passive: P<Cond> = rule('en.PASSIVE', () => {
   const one = alt(map(only(np1, (s) => s.np.t === 'name'), (s) => s.np), seq([A, N('sg')], (_, n): NP => ({ t: 'new', ...n })));
   const doer = map(only(np1, (s) => !['lit', 'const'].includes(root(s.np).t)), (s) => s.np);
   const neither = map(only(several, (s) => s.np.t === 'list' && !!s.np.none), (s) => s.np);
-  const by = seq([kw('by'), alt(doer, neither, names(one, seq([conj, opt(kw('by'))], (o) => o)))], (_, x) => x);
+  const both = map(only(several, (s) => s.np.t === 'list' && s.np.all === 'both'), (s) => s.np);
+  const by = seq([kw('by'), alt(doer, neither, both, names(one, seq([conj, opt(kw('by'))], (o) => o)))], (_, x) => x);
   return eachPred((p, v) => {
     const [first, object, ...rest] = v.parts;
     if (isBe(v) || !('lit' in first) || !object || !('slot' in object)) return [];
@@ -292,10 +293,12 @@ const passive: P<Cond> = rule('en.PASSIVE', () => {
     });
     return past(head).flatMap((w) => {
       const verb: Part = { lit: [w, ...tail].join(' ') };
+      // 对不上就悄悄走开：过去分词的拼法有拿不准的，不拿去提示
+      const here = (p: P<Cond>): P<Cond> => (c, i) => (match(c.toks, i, pieces((verb as { lit: string }).lit)) < 0 ? [] : p(c, i));
       return [
-        seq([pattern([verb, object, ...rest], object.slot), by], (args, doer) => say(doer, args, [...others, 0])),
+        here(seq([pattern([verb, object, ...rest], object.slot), by], (args, doer) => say(doer, args, [...others, 0]))),
         // offered by Marina to Ann
-        ...(rest.length ? [seq([pattern([verb, object], object.slot), by, pattern(rest)], (args, doer, more) => say(doer, args.map((x, i) => x ?? more[i]).concat(more.slice(args.length)), [0, ...others]))] : []),
+        ...(rest.length ? [here(seq([pattern([verb, object], object.slot), by, pattern(rest)], (args, doer, more) => say(doer, args.map((x, i) => x ?? more[i]).concat(more.slice(args.length)), [0, ...others])))] : []),
       ];
     });
   });
@@ -344,8 +347,12 @@ const vp1 = (form: VForm): P<Cond> => rule(`en.VP1.${form}`, () => alt(verb(form
 const parallel = (form: VForm): P<Cond> => only(chain(vp1(form), conj), (c) => c.t === 'and' || c.t === 'or');
 const under = (form: 'sg' | 'pl', aux: 'be' | 'do'): P<Cond> =>
   seq([kw(NOT[form][aux]), parallel(aux === 'be' ? AFTER_BE[form] : 'do')], (_, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : negate(x)!)), spread: true }) as Cond);
-/** is late and refundable：系词说一次就够。 */
-const together = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => seq([kw(BE[form]!), parallel(AFTER_BE[form])], (_, c) => c);
+/** is late and refundable、is not damaged and not refundable：系词说一次就够。 */
+const together = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
+  const after = AFTER_BE[form];
+  const item = alt(vp1(after), seq([kw('not'), only(vp1(after), (c) => !!negate(c))], (_, c) => negate(c)!));
+  return seq([kw(BE[form]!), only(chain(item, conj), (c) => c.t === 'and' || c.t === 'or')], (_, c) => c);
+};
 /** is both damaged and late / is neither damaged nor late / neither places O1 nor refers Ann */
 const pairs = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
   const after = AFTER_BE[form];
@@ -480,7 +487,9 @@ const statement: P<RuleAst> = alt<RuleAst>(
 /** 倒装：Is O1 refundable / Does Ann place O1。 */
 const inverted: P<Cond> = rule('en.INV', () => {
   const ask = (aux: string, plural: boolean | null, form: VForm) =>
-    seq([kw(aux), only(np2, (s) => plural === null || s.pl === plural), opt(kw('not')), vp(form)], (_, s, not, c) => {
+    seq([kw(aux), opt(kw('not')), only(np2, (s) => plural === null || s.pl === plural), opt(kw('not')), vp(form)], (_, isnt, s, no, c) => {
+      // Isn't Ann a member?
+      const not = isnt ?? no;
       // Is every order not damaged? 和陈述句一样，有两说
       const body = not ? negate(c) : c;
       return body && fill(not ? { ...body, loose: true } : body, s.np);

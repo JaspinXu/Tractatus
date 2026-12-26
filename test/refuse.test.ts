@@ -80,6 +80,7 @@ const READINGS: [text: string, readings: string[]][] = [
   ['如果小安没有提交恰好 2 个订单，则 O1 延误。', ['如果小安提交至多 1 个订单，或小安提交至少 3 个订单，则 O1 延误。', '如果有恰好 2 个小安没有提交的订单，则 O1 延误。']],
   // who 说的是哪一位
   ['Every customer referred by a member who places O1 is a member.', ['Every customer that a member who places O1 refers is a member.', 'Every customer that a member refers and who places O1 is a member.']],
+  ['任何订单都不得是损坏的或延误。', ['每个订单都必须不是损坏的且没有延误。', '每个订单都必须不是损坏的或没有延误。']],
   ['Every order must not be placed by every customer.', ['For every order, there must be a customer who does not place the order.', 'For every order and every customer, the customer must not place the order.']],
   ['O1 和 O2 不是损坏的或可退款的。', ['O1 不是损坏的且不是可退款的，且 O2 不是损坏的且不是可退款的。', 'O1 不是损坏的或不是可退款的，且 O2 不是损坏的或不是可退款的。']],
   // 不得超过至少 2 个……：两说
@@ -303,6 +304,12 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   // 否定的问句：答“是”是什么意思，中英文正好相反
   ['Is Ann not a member?', 'not-asked'],
   ['Is not every order damaged?', 'not-asked'],
+  ["Isn't Ann a member?", 'not-asked'],
+  ['提交订单的顾客都是会员。', 'bare-noun', '订单'],
+  ['小安没有提交的订单不得被 Marina 寄到家。', 'bare-noun', '小安没有提交的订单'],
+  ['任何顾客都不必提交 O1。', 'trap', '不必'],
+  ['Ann need not place O1.', 'trap', 'need'],
+  ['每个订单的总额与账龄之和不得超过 5。', 'write-sum', '与'],
   ['小安不是会员吗？', 'not-asked'],
   ['小安没有提交任何订单吗？', 'not-asked'],
   ['Who is late?', 'trap', 'Who'],
@@ -439,6 +446,10 @@ test('拒绝时说得出该怎么写', () => {
   assert.match(said('如果某顾客的订单是损坏的，则该顾客是会员。'), /“该顾客提交的订单”/);
   assert.match(said('If a customer placed O1, then the customer is a member.'), /when it happened.*“a customer places an order”.*用现在时/);
   assert.match(said('小安提交了 O1。'), /不说是什么时候的事/);
+});
+
+test('提示接下来能写什么时，不拿自己拼不准的词去提示', () => {
+  for (const s of ['Every order is late and', 'Every customer', 'O1 is', 'If an order is']) assert.doesNotMatch(one(`${s}.`).problem.text, /refered|offerred|placed|sent/);
 });
 
 test('好几处都说不清：只列几种，请作者一处一处写清楚', () => {

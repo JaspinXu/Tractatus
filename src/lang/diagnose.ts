@@ -69,7 +69,10 @@ export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault {
   // “则为该订单退款，感谢小安”：逗号后面是另一个结论，少了“且”
   const reach = reacher(c, L, src, lang);
   for (let i = far; i > 0; i--) if (toks[i].s === ',' && reach([...toks.slice(0, i + 1), ...spell(lang === 'en' ? 'and' : '且', toks[i]), ...toks.slice(i + 1)]) === Infinity) return new Fault('comma-and', {}, i);
-  const odd = ofWhat(c, L, lang, far);
+  // 每个订单的总额与费用之和
+  const add = lang === 'zh' ? toks.findIndex((t, i) => ['和', '与'].includes(t.s) && L.attrNouns('zh', 'sg', toks, i + 1).some((h) => starts(h.i, '之和') > 0)) : -1;
+  if (add >= 0 && far >= add - 1) return new Fault('write-sum', { word: toks[add].raw }, add);
+  const odd = ofWhat(c, L, lang, far, reach);
   if (odd) return odd;
   if (lang === 'en') {
     // 5 SGD for every week：满一周才算，还是按比例？
@@ -123,7 +126,9 @@ export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault {
     const phrase = (i: number) => Math.max(0, ...ZH_WORDS.map((w) => starts(i, w)));
     for (let i = 0; i < toks.length; ) {
       const n = Math.max(known(i), phrase(i));
-      const trap = i >= far - 2 ? trapAt(i) : undefined;
+      // 被小安提交：说了是谁，“被”没有毛病；既……又……里的“又”也没有
+      const plain = toks[i].s === '被' || (['又', '也'].includes(toks[i].s) && toks.slice(0, i).some((t) => t.s === '既'));
+      const trap = i >= far - 2 && !plain ? trapAt(i) : undefined;
       if (trap && trap.n >= n && (!n || i >= far - 1)) return new Fault('trap', { word: text(i, i + trap.n), trap: trap.trap }, i);
       i += n || 1;
     }
@@ -189,14 +194,17 @@ function tensed(toks: Tok[], i: number, L: Lexicon): boolean {
 }
 
 /** 顾客的订单 / a customer's order：订单不是顾客的属性，得说明白两者是什么关系。 */
-function ofWhat(c: Ctx, L: Lexicon, lang: Lang, far: number): Fault | undefined {
+function ofWhat(c: Ctx, L: Lexicon, lang: Lang, far: number, reach: (ts: Tok[]) => number): Fault | undefined {
   const { toks } = c;
   const thing = toks[far - 1]?.s === (lang === 'en' ? "'s" : '的') ? L.nouns(lang, 'sg', toks, far)[0] : undefined;
   if (!thing) return undefined;
   const owners = toks.slice(0, far - 1)
-    .flatMap((_, k) => [...L.nouns(lang, 'sg', toks, k).map((h) => ({ i: h.i, kind: h.v.kind })), ...L.nameWords(toks, k).map((h) => ({ i: h.i, kind: L.names.get(h.v)!.kind }))])
+    .flatMap((_, k) => [...L.nouns(lang, 'sg', toks, k).map((h) => ({ k, i: h.i, kind: h.v.kind })), ...L.nameWords(toks, k).map((h) => ({ k, i: h.i, kind: L.names.get(h.v)!.kind }))])
     .filter((h) => h.i === far - 1);
   if (!owners.length) return undefined;
+  // “提交订单的顾客”：“订单”是“提交”的宾语，只是前面少了“某”
+  const { k } = owners[0];
+  if (lang === 'zh' && reach([...toks.slice(0, k), ...spell('某', toks[k]), ...toks.slice(k)]) > c.far + 1) return undefined;
   const seat = (p: Pred, kind: Id, from = 0) => p.places.findIndex((t, i) => i >= from && t.k === 'obj' && t.kind !== 'k:#you' && L.isa(kind, t.kind));
   // 有哪个动词把两者连在一起，就拿它举例：该顾客提交的订单
   const pred = [...L.preds.values()].find((p) => seat(p, owners[0].kind) === 0 && seat(p, thing.v.kind, 1) > 0);
@@ -221,7 +229,7 @@ function missing(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault | undefined
   let first: Fault | undefined;
   for (let round = 0; round < 4; round++) {
     let best: { far: number; toks: Tok[]; fault: Fault; i: number } | undefined;
-    for (let i = Math.max(0, far - 9); i <= Math.min(far, toks.length - 1); i++) {
+    for (let i = Math.max(0, far - 14); i <= Math.min(far, toks.length - 1); i++) {
       const at = toks[i].b === toks[i].a ? undefined : toks[i];
       if (!at) continue;
       // 前面已经写明的不用再补
