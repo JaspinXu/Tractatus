@@ -4,8 +4,9 @@
  * 文法只知道读到哪里接不下去；这里去找缘故：易歧义的词、没定义的词、名词前面少了“某”、
  * 几种运算没加括号……每一种都说清该怎么写。找不出来，才说“这里本来可以接什么”。
  */
-import { inflections, past } from './en.ts';
+import { inflections } from './en.ts';
 import { Fault } from './fault.ts';
+import { past } from './forms.ts';
 import { Ctx, keywords, match } from './grammar.ts';
 import type { Lexicon, Pred } from './lexicon.ts';
 import { SURFACES } from './surfaces.ts';

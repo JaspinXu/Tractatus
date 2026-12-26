@@ -545,7 +545,8 @@ export function parse(c: Ctx, end: '.' | '?', afterAsk: boolean): Ast[] {
 /** 句法骨架用的词，不能是新词的开头或整个新词。 */
 const RESERVED = ['如果', '每个', '任何', '该', '某', '没有', '必须', '不得', '除非', '哪些', '多少', '以下'];
 
-function define(t: Tok[], lex: Lexicon): Draft | null {
+/** linked：在“=”后面，说的是刚定义过的那个词，所以名字已经认得也没关系。 */
+function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   const is = (i: number, s: string) => match(t, i, pieces(s)) >= 0;
   const find = (s: string, from = 0) => t.findIndex((_, i) => i >= from && is(i, s));
   const fresh = (a: number, b: number): string => {
@@ -630,7 +631,7 @@ function define(t: Tok[], lex: Lexicon): Draft | null {
   const ctx = new Ctx(t, lex);
   for (let i = 1; i < t.length - 1; i++) {
     if (!is(i, '是') || t.slice(0, i).some((x) => x.k === 'han' && x.s === '的')) continue;
-    if (np(new Ctx(t.slice(0, i), lex), 0).some((h) => h.i === i)) continue;
+    if (!linked && np(new Ctx(t.slice(0, i), lex), 0).some((h) => h.i === i)) continue;
     if (lex.nouns('zh', 'sg', t, i + 1).some((h) => h.i === t.length && !h.v.prop)) return { d: 'name', names: split(0, i, [',', '和']), kind: kindTo(i + 1, t.length) };
     const v = literal(ctx, i + 1).find((h) => h.i === t.length);
     if (v) return { d: 'const', form: fresh(0, i), v: v.v };
@@ -992,7 +993,9 @@ export class SayZh {
         const text = parts.map((x) => {
           if ('lit' in x) return [...L.kinds.values()].some((k) => x.lit.includes(L.noun(k, 'zh').sg)) ? `「${x.lit}」` : x.lit;
           const w = this.place(p, x.slot);
-          return w.length === 1 ? `${same ? '另一个' : '某'}${w}` : w;
+          // “是 parent of 某 person”：不写“某”，看着像“parent of person”是一个词
+          const lead = w.length === 1 || (parts.length === 2 && 'lit' in parts[0] && /^是./.test(parts[0].lit) && !p.letters?.[x.slot]);
+          return lead ? `${same ? '另一个' : '某'}${w}` : w;
         }).reduce((a, b) => glue(a, b), '');
         return `${p.action ? '你' : this.place(p, 0)}可以${text}`;
       }

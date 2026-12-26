@@ -40,7 +40,8 @@ Node 直接跑 TypeScript（类型擦除），源码里不能用 enum、namespac
 src/lang/   语言（只有 compile.ts 用到 logic/rules.ts）
   text.ts        切词、断句；汉字一字一个记号
   grammar.ts     “全部读法”组合子：返回所有结果，绝不取第一个；支持左递归
-  lexicon.ts     词典：定义、词形、跨语言对照（=）
+  lexicon.ts     词典：定义、词形、跨语言对照（=）；没有对照的词怎么借过去
+  forms.ts       英文的词形变化
   types.ts       AST 和逻辑式的类型
   build.ts       两种文法共用的小工具：否定、并列、名词短语
   en.ts zh.ts    两种表层：文法（文字→AST）、定义句、呈现（AST→文字）；surfaces.ts 把它们放在一起

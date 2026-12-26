@@ -247,7 +247,7 @@ export class Program {
       item.link = { lang, a, b, text: spot.text };
       if (!item.ast) return;
       if (item.ast.t === 'def') {
-        const d = SURFACES[lang].define(toks, this.lex);
+        const d = SURFACES[lang].define(toks, this.lex, true);
         if (!d) throw new Fault('link-differs');
         this.lex.link(item.ast, d, lang);
       } else {

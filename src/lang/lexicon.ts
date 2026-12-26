@@ -3,6 +3,7 @@
  * 每个词条可以有英文、中文两种词形；缺一种时退回另一种的原词，意思仍然准确，只是读起来夹着外文。
  */
 import { Fault } from './fault.ts';
+import { article, plural } from './forms.ts';
 import { match, type Hit } from './grammar.ts';
 import { Rat } from './rational.ts';
 import { lex, pieces, type Tok } from './text.ts';
@@ -141,16 +142,22 @@ export class Lexicon {
     const own = e.forms[lang];
     if (own) return own;
     const o = e.forms[other(lang)]!;
-    return { sg: o.sg, pl: o.sg };
+    // SGD 这样的货币代号不分单复数
+    return { sg: o.sg, pl: 'dim' in e && /^[A-Z0-9]+$/.test(o.sg) ? o.sg : plural(o.sg) };
   }
   verb(p: Pred, lang: Lang): VerbForm {
     const own = p.forms[lang];
     if (own) return own;
     const o = p.forms[other(lang)]!;
     const [first, ...rest] = o.parts;
-    const lit = 'lit' in first ? first.lit : '';
-    const swap = lang === 'zh' ? lit.replace(/^be (an? )?/, '是') : lit.replace(/^是/, 'be ');
-    return { parts: 'lit' in first ? [{ lit: swap }, ...rest] : o.parts, noun: o.noun && { sg: o.noun.sg, pl: o.noun.sg } };
+    if (!('lit' in first)) return o;
+    const noun = o.noun && { sg: o.noun.sg, pl: plural(o.noun.sg) };
+    // be damaged ↔ 是damaged的；be a member ↔ 是member；be the owner of … ↔ 是the owner of……
+    const [be, 是] = [/^be /, /^是/];
+    const swap = lang === 'zh'
+      ? noun ? `是${noun.sg}` : first.lit.replace(be, '是').replace(/^be$/, '是') + (be.test(first.lit) && !rest.length ? '的' : '')
+      : noun ? `be ${article(noun.sg)} ${noun.sg}` : first.lit.replace(是, rest.length && first.lit === '是' ? 'be' : 'be ').replace(/^(be .+)的$/, rest.length ? '$&' : '$1');
+    return { parts: [{ lit: swap }, ...rest], noun };
   }
   word(e: { forms: Forms<string> }, lang: Lang): string { return e.forms[lang] ?? e.forms[other(lang)]!; }
 
@@ -169,7 +176,7 @@ export class Lexicon {
     }
     const p = this.preds.get(id);
     if (p) {
-      const f = (p.forms.en ?? p.forms.zh)!;
+      const f = this.verb(p, 'en');
       const at = (t: Type) => (t.k === 'obj' ? (t.kind === 'k:#you' ? 'you' : this.key(t.kind)) : t.k);
       return `${at(p.places[0])} ${f.parts.map((x) => ('lit' in x ? x.lit : `[${at(p.places[x.slot])}]`)).join(' ')}`;
     }

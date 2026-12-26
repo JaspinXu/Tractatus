@@ -3,50 +3,12 @@ import { anyOf, bullets, chain, definite, fill, mapNP, mention, names, negate, o
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
+import { article, past, plural, third } from './forms.ts';
 import { Rat } from './rational.ts';
 import { join, pieces, type Tok } from './text.ts';
 import type { AnswerAst, AskAst, Ast, Cond, DefAst, Id, Lit, Mode, Noun, NP, Op, RuleAst, Type } from './types.ts';
 
 // ── 词形变化 ───────────────────────────────────────────────────────────
-
-const PLURALS: Record<string, string> = {
-  person: 'people', child: 'children', man: 'men', woman: 'women', foot: 'feet', tooth: 'teeth', mouse: 'mice', goose: 'geese',
-  datum: 'data', criterion: 'criteria', analysis: 'analyses', index: 'indexes', leaf: 'leaves', knife: 'knives', life: 'lives',
-  shelf: 'shelves', half: 'halves', wife: 'wives', loaf: 'loaves', thief: 'thieves', hero: 'heroes', potato: 'potatoes',
-  series: 'series', species: 'species', staff: 'staff', software: 'software',
-};
-
-function pluralWord(w: string): string {
-  const low = w.toLowerCase();
-  const irregular = PLURALS[low];
-  if (irregular) return w[0] + irregular.slice(1);
-  if (/(s|x|z|ch|sh)$/i.test(w)) return `${w}es`;
-  if (/[^aeiou]y$/i.test(w)) return `${w.slice(0, -1)}ies`;
-  return `${w}s`;
-}
-
-/** “member of staff”“ancestor of” 变的是介词前面的词，其余变最后一个词。 */
-function plural(noun: string): string {
-  const [head, ...tail] = noun.split(/ (?=(?:of|for|to|in|on|at|with|from|by|against)\b)/);
-  const ws = head.split(' ');
-  ws.push(pluralWord(ws.pop()!));
-  return [ws.join(' '), ...tail].join(' ');
-}
-
-const THIRD: Record<string, string> = { be: 'is', have: 'has', do: 'does', go: 'goes' };
-function third(v: string): string {
-  if (THIRD[v]) return THIRD[v];
-  if (!/[a-z]$/i.test(v)) return v;
-  if (/(s|x|z|ch|sh|o)$/i.test(v)) return `${v}es`;
-  if (/[^aeiou]y$/i.test(v)) return `${v.slice(0, -1)}ies`;
-  return `${v}s`;
-}
-
-function article(word: string): string {
-  if (/^(hour|honest|honou?r|heir)/i.test(word)) return 'an';
-  if (/^(uni(?!n)|use|usu|eu|one\b|once|ubi|uti)/i.test(word)) return 'a';
-  return /^[aeiou]/i.test(word) || /^[FHLMNRSX][A-Z0-9]/.test(word) ? 'an' : 'a';
-}
 
 const ANIMATE = new Set(
   'person customer user member employee manager student teacher patient doctor guest client tenant visitor driver admin administrator reviewer author candidate applicant buyer seller agent child parent friend engineer operator borrower lender owner colleague passenger traveller resident citizen'.split(' '),
@@ -67,20 +29,6 @@ const AFTER_BE = { sg: 'be', pl: 'bes', base: 'be', bases: 'bes' } as const;
 /** 说的是几个：are members。 */
 const isPlural = (form: VForm) => form === 'pl' || form === 'bes' || form === 'bases';
 const NOT: Record<'sg' | 'pl', { be: string; do: string }> = { sg: { be: 'is not', do: 'does not' }, pl: { be: 'are not', do: 'do not' } };
-
-const PAST: Record<string, string> = {
-  send: 'sent', pay: 'paid', make: 'made', give: 'given gave', buy: 'bought', sell: 'sold', take: 'taken took', write: 'written wrote', show: 'shown showed', keep: 'kept', hold: 'held', lend: 'lent',
-  build: 'built', bring: 'brought', get: 'got gotten', find: 'found', lose: 'lost', leave: 'left', meet: 'met', win: 'won', choose: 'chosen chose', know: 'known knew', see: 'seen saw', do: 'done did',
-  begin: 'begun began', break: 'broken broke', draw: 'drawn drew', drive: 'driven drove', forget: 'forgotten forgot', hide: 'hidden hid', withdraw: 'withdrawn withdrew', teach: 'taught', tell: 'told',
-  think: 'thought', catch: 'caught', feed: 'fed', lead: 'led', read: 'read', put: 'put', set: 'set', cut: 'cut', hit: 'hit', let: 'let', undertake: 'undertaken undertook', oversee: 'overseen oversaw',
-};
-/** placed、sent、submitted：动词的过去式和过去分词，拿不准要不要双写时两种都认。 */
-export function past(v: string): string[] {
-  if (PAST[v]) return PAST[v].split(' ');
-  if (/e$/.test(v)) return [`${v}d`];
-  if (/[^aeiou]y$/.test(v)) return [`${v.slice(0, -1)}ied`];
-  return /[^aeiou][aeiou][^aeiouwxy]$/.test(v) ? [`${v}${v.at(-1)}ed`, `${v}ed`] : [`${v}ed`];
-}
 
 /** 一个动词在句子里会出现的各种样子。 */
 export const inflections = (f: VerbForm): string[] => (['sg', 'pl', 'base'] as const).flatMap((x) => (inflect(f, x) ?? []).flatMap((p) => ('lit' in p ? pieces(p.lit) : [])));
@@ -591,7 +539,8 @@ export function parse(c: Ctx, end: '.' | '?', afterAsk: boolean): Ast[] {
 /** 句法骨架用的词，不能拿来当别的词的一部分。 */
 const RESERVED = new Set('a an the every no not if then unless and or that who which whom whose must may there you every each'.split(' '));
 
-function define(t: Tok[], lex: Lexicon): Draft | null {
+/** linked：在“=”后面，说的是刚定义过的那个词，所以名字已经认得也没关系。 */
+function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   const is = (i: number, s: string) => match(t, i, pieces(s)) >= 0;
   const find = (s: string) => t.findIndex((_, i) => is(i, s));
   const raw = (a: number, b: number) => join(t.slice(a, b));
@@ -701,7 +650,7 @@ function define(t: Tok[], lex: Lexicon): Draft | null {
   // Ann is a customer；O1 and O2 are orders；The refund window is 30 days
   const isAt = t.findIndex((x) => x.k === 'word' && (x.s === 'is' || x.s === 'are'));
   if (isAt > 0) {
-    const known = np(new Ctx(t.slice(0, isAt), lex), 0).some((h) => h.i === isAt);
+    const known = !linked && np(new Ctx(t.slice(0, isAt), lex), 0).some((h) => h.i === isAt);
     if (!known && t.slice(0, isAt).every((x) => x.s !== "'s" && x.s !== 'of')) {
       const pl = t[isAt].s === 'are';
       const plain = t.slice(0, isAt).every((x, i) => (x.k !== 'punct' || x.s === ',') && x.k !== 'bullet' && (x.s === 'and' || x.s === ',' || !RESERVED.has(x.s) || (i === 0 && x.s === 'the')));
@@ -739,8 +688,10 @@ function define(t: Tok[], lex: Lexicon): Draft | null {
     const parts: Part[] = [];
     const places: { type: Type; letter?: string }[] = [{ type: subject, ...(subjLetter && { letter: subjLetter }) }];
     let lit: string[] = [];
+    // 夹在英文里的汉字连着写：be 损坏的
+    const joined = () => lit.join(' ').replace(/(\p{Script=Han}) (?=\p{Script=Han})/gu, '$1');
     const flush = () => {
-      if (lit.length) parts.push({ lit: lit.join(' ') });
+      if (lit.length) parts.push({ lit: joined() });
       lit = [];
     };
     const start = i;
@@ -1074,7 +1025,7 @@ export class Say {
         return type === f ? head : `${head}, which is ${withArt(type)}`;
       }
       case 'pred': {
-        const p = L.preds.get(d.id)!;
+        const p = this.lettered(L.preds.get(d.id)!);
         return `${p.action ? 'you' : this.place(p, 0)} can ${this.places(p)}`;
       }
       case 'look': {
@@ -1094,6 +1045,12 @@ export class Say {
   }
   private places(p: Pred): string {
     return this.lex.verb(p, 'en').parts.map((x) => ('lit' in x ? x.lit : this.place(p, x.slot))).join(' ');
+  }
+  /** be 某人员 的家长：“be a 人员”会被当成“是一种人员”，所以给两个位置都起字母。 */
+  private lettered(p: Pred): Pred {
+    const [first, second] = this.lex.verb(p, 'en').parts;
+    const plain = 'lit' in first && first.lit === 'be' && second && 'slot' in second && !p.letters?.[second.slot];
+    return plain ? { ...p, letters: p.places.map((_, i) => p.letters?.[i] ?? 'ABCDEFGH'[i]) } : p;
   }
 
   say(ast: Ast): string {

@@ -42,7 +42,7 @@ test('握手、列工具、检查、提问、翻译', async () => {
     assert.equal(bad.conflicts.length, 1);
 
     assert.match((await use('ask', { text, question: 'Which orders are late?' })).text, /O1/);
-    assert.match((await use('say', { text, in: 'zh' })).text, /如果某 order 是 refundable，则 refund 该 order。/);
+    assert.match((await use('say', { text, in: 'zh' })).text, /如果某 order 是 refundable 的，则 refund 该 order。/);
     assert.match((await use('guide', {})).text, /The language in one page/);
     assert.equal((await use('say', { text: 'Nonsense here.', in: 'zh' })).isError, true);
   } finally {
