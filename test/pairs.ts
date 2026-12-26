@@ -199,6 +199,31 @@ then the order is refundable.`,
   ['Every order is a damaged order.', '每个订单都是损坏的订单。'],
   ['Is O1 a damaged order?', 'O1 是损坏的订单吗？'],
 
+  // 常见的几种写法
+  ['If order A is damaged, then refund order A.', '如果某订单甲是损坏的，则为订单甲退款。'],
+  ["If an order's total is more than O1's total plus 10 SGD, then the order is late.", '如果某订单的总额超过 O1 的总额加上 10 新元，则该订单延误。'],
+  ["If an order's total is more than O1's total minus 10 SGD, then the order is late.", '如果某订单的总额超过 O1 的总额减去 10 新元，则该订单延误。'],
+  ["Every order's total is 2 SGD per day × the order's age.", '每个订单的总额都是 2 新元每天 × 该订单的账龄。'],
+  ['Every customer who is not a member refers Ann.', '每个非会员顾客都推荐小安。'],
+  ['Every customer who is not a member refers Ann.', '每个非会员都推荐小安。'],
+  ['If a customer who is not a member places an order, then refund the order.', '为非会员提交的每个订单退款。'],
+  ['If an order is late, then refund the order.', '如果某订单延误，就为该订单退款。'],
+  // “除非”放在前面
+  ['If an order is late, unless the order is damaged, then refund the order.', '如果某订单延误，除非该订单是损坏的，则为该订单退款。'],
+  ['If an order is late, then refund the order, unless the order is damaged.', '如果某订单延误，则除非该订单是损坏的，为该订单退款。'],
+  ['Unless O1 is damaged, refund O1.', '除非 O1 是损坏的，否则为 O1 退款。'],
+  ['Refund O1, unless O1 is damaged.', '除非 O1 是损坏的，为 O1 退款。'],
+  // 几种问法
+  ['Is there an order A such that A is damaged?', '有一个订单甲使得甲是损坏的吗？'],
+  ['Is there an order that is late?', '有没有延误的订单？'],
+  ['Is there an order that is late?', '有没有订单延误？'],
+  ['Does Ann place O1?', '小安是否提交 O1？'],
+  ['Does Ann place O1?', '小安有没有提交 O1？'],
+  ['Is Ann a member?', '小安是不是会员？'],
+  ['Is O1 damaged?', 'O1 是否是损坏的？'],
+  ["Is O1's buyer Ann?", 'O1 的买家是不是小安？'],
+  ['Is every order that Ann places late?', '小安提交的订单是否都延误？'],
+
   // 数目的副词放在动词前面
   ['Every customer must place at least 1 order.', '每个顾客都必须至少提交 1 个订单。'],
   ['Every customer must place exactly 1 order.', '每个顾客都必须恰好提交 1 个订单。'],

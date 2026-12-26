@@ -79,6 +79,7 @@ interface Read {
   id: string;
 }
 
+const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind']);
 const hasHan = (toks: Tok[]) => toks.some((t) => t.k === 'han');
 export class Program {
   readonly src: string;
@@ -199,6 +200,8 @@ export class Program {
     const found = new Map<string, Read & { code?: string }>();
     let fault: Fault | undefined;
     let main: Ctx | undefined;
+    // 词和词对不上的，多半是断句断错了；别的断法说得出更要紧的毛病，就报那一个
+    const blame = (e: Fault) => { if (!fault || (MISFIT.has(fault.code) && !MISFIT.has(e.code))) fault = e; };
     const afterAsk = this.items.at(-2)?.ast?.t === 'ask';
     for (const lang of order) {
       const ctx = new Ctx(toks, this.lex);
@@ -209,7 +212,7 @@ export class Program {
           all = readings(tree);
         } catch (e) {
           if (!(e instanceof Fault)) throw e;
-          fault ??= e;
+          blame(e);
         }
         for (const reading of all) {
           let ast: Ast | null = reading.ast;
@@ -222,7 +225,7 @@ export class Program {
               break;
             } catch (e) {
               if (!(e instanceof Fault)) throw e;
-              fault ??= e;
+              blame(e);
               ast = e.code === 'out-of-reach' && ast.t === 'rule' ? shared(ast, e.args.noun as Noun | undefined, e.args.letter as string | undefined) : null;
             }
           }

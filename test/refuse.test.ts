@@ -228,8 +228,8 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['小安都是会员。', 'one-all', '都'],
   ['如果某订单都延误，则为 O1 退款。', 'one-all', '都'],
   ['为小安提交的订单退款。', 'bare-noun', '小安提交的订单'],
-  // 文法里的词不是“没定义的词”
-  ['如果某订单延误，则除非该订单是损坏的，该订单是可退款的。', 'cannot-read'],
+  ['如果某订单延误，除非该订单是损坏的，则该订单是可退款的，且为该订单退款。', 'unless-two'],
+  ['除非某订单是损坏的，否则为该订单退款。', 'no-referent'],
   // 说了多少，没说哪几个
   ['No customer places more than 2 orders.', 'bound-count'],
   ['没有顾客提交超过 2 个订单。', 'bound-count'],

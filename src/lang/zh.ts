@@ -56,6 +56,7 @@ const unit: P<Id> = (c, i) => {
 /** 在 bind 里面才用到的关键词先在这里登记：诊断要在读第一句话之前就认得它们。 */
 const PERCENT = kw('%');
 const ALL = kw('都');
+const WHETHER = kw('是否');
 const MUST = kw('必须');
 const MUST_NOT = words('不得', '不可');
 const OPEN = kw('(');
@@ -69,8 +70,9 @@ export const literal: P<Lit> = alt<Lit>(
       return hits.length ? hits.map((h) => ({ v: { t: 'num', n: exact(n), unit: h.v }, i: h.i })) : c.miss(i, '‹单位›');
     },
   )),
-  // 每天 2 新元
+  // 每天 2 新元 / 2 新元每天
   seq([kw('每'), unit, number, unit], (_, per, n, u) => ({ t: 'num', n: exact(n), unit: u, per })),
+  seq([number, unit, kw('每'), unit], (n, u, _, per) => ({ t: 'num', n: exact(n), unit: u, per })),
   tok('“……”', (t) => (t.k === 'text' ? { t: 'text', s: t.s } : undefined)),
   tok('‹日期›', (t) => (t.k === 'date' ? { t: 'date', d: t.s } : undefined)),
 );
@@ -95,8 +97,13 @@ const N: P<NounPhrase> = rule('zh.N', () => {
   const next: P<string> = (_c, i) => [{ v: '', i }];
   // 损坏的、延误的订单：两样都有的，还是两种都算？
   const listed = map(only(many(rel, kw('、')), (rs) => rs.length > 1), (rs): Cond[] => [{ t: 'and', xs: rs, either: 'list-both' }]);
-  return seq([opt(alt(many(rel, next), listed)), opt(many(compound, next)), noun], (rs, cs, n): NounPhrase => (rs || cs ? { noun: n, rel: stack([...(rs ?? []), ...(cs ?? [])]) } : { noun: n }));
+  return seq([opt(alt(many(rel, next), listed)), opt(many(compound, next)), alt(map(noun, (noun): NounPhrase => ({ noun })), non)], (rs, cs, n): NounPhrase => {
+    const xs = [...(rs ?? []), ...(cs ?? []), ...(n.rel ? [n.rel] : [])];
+    return { noun: n.noun, ...(xs.length && { rel: stack(xs) }) };
+  });
 });
+/** 非会员：不是会员的顾客。 */
+const non: P<NounPhrase> = seq([kw('非'), only(noun, (n) => !!n.prop)], (_, n) => ({ noun: { kind: n.kind }, rel: { t: 'pred', pred: n.prop!, args: [{ t: 'gap' }], neg: true } }));
 /** 几个定语叠在一起，每个都要成立。 */
 const stack = (rs: Cond[]): Cond => (rs.length > 1 ? { t: 'and', xs: rs.flatMap((r) => (r.t === 'and' && !r.spread && !r.either ? r.xs : [r])) } : rs[0]);
 
@@ -150,7 +157,7 @@ const np0: P<NP> = rule('zh.NP0', () => alt<NP>(
   seq([kw('该'), attrNoun], (_, attr) => ({ t: 'role', attr })),
   seq([which, N], (det, n) => det(n)),
   fronted,
-  seq([N, letter], (n, l) => ({ t: 'new', letter: l, ...n })),
+  seq([opt(seq([kw('某'), opt(CL)], (_, __) => '')), N, letter], (_, n, l) => ({ t: 'new', letter: l, ...n })),
   seq([words('不是每个', '并非每个'), N], (_, n) => ({ t: 'notall', ...n })),
   seq([words('没有任何', '没有'), N], (_, n) => ({ t: 'none', ...n })),
   // 3 个订单：正好 3 个，还是至少 3 个？
@@ -175,7 +182,7 @@ const part: P<NP> = alt<NP>(
   seq([np1, kw('的一半')], (of) => ({ t: 'part', n: '1/2', of })),
   seq([np1, kw('的'), number, kw('倍')], (of, _, n) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: exact(n) } }, of] })),
 );
-const SIGNS = { '+': words('+', '加'), '-': words('-', '减'), '*': words('*', '乘以'), '/': words('/', '除以') };
+const SIGNS = { '+': words('+', '加', '加上'), '-': words('-', '减', '减去'), '*': words('*', '乘以'), '/': words('/', '除以') };
 const calc: P<NP> = rule('zh.CALC', () => (c, i) => {
   const operand: P<NP> = alt<NP>(np1, seq([kw('('), alt(calc, part), kw(')')], (_, x) => x));
   return (['+', '-', '*', '/'] as const).flatMap((op) =>
@@ -201,7 +208,8 @@ const plural = (x: NP): boolean => {
 };
 const all = (s: NP): P<boolean> => (plural(s) ? map(opt(ALL), (x) => !!x) : (_c, i) => [{ v: false, i }]);
 /** 小安提交的订单都……：说了“都”，就是每一个。 */
-const every1: P<NP> = seq([N, opt(seq([kw('的'), many(attrNoun, kw('的'))], (_, as) => as)), ALL], (n, as) => (as ?? []).reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'each', ...n }));
+const those: P<NP> = seq([N, opt(seq([kw('的'), many(attrNoun, kw('的'))], (_, as) => as))], (n, as) => (as ?? []).reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'each', ...n }));
+const every1: P<NP> = seq([those, ALL], (x) => x);
 const subject = (s: NP) => s.t !== 'you';
 
 /** skip 是从句里挖掉的空位。“把”跟着宾语走：把订单寄到地址，Marina 寄到家的订单。 */
@@ -309,10 +317,8 @@ const passive: P<Cond> = rule('zh.PASSIVE', () => {
   return alt(seq([kw('是'), by], (_, c) => c), seq([kw('不是'), by], (_, c) => negate(c)!));
 });
 /** 是损坏的订单 / 是推荐小安的顾客 */
-const described: P<Cond> = rule('zh.DESCRIBED', () => {
-  const what = seq([opt(kw('一个')), only(N, (n) => !!n.rel)], (_, n): Cond => ({ t: 'isa', a: gap, kind: n.noun.kind, rel: stack([...(n.noun.prop ? [{ t: 'pred', pred: n.noun.prop, args: [gap] } as Cond] : []), n.rel!]) }));
-  return alt(seq([kw('是'), what], (_, c) => c), seq([kw('不是'), what], (_, c) => negate(c)!));
-});
+const kindOf: P<Cond> = rule('zh.WHAT', () => seq([opt(kw('一个')), only(N, (n) => !!n.rel)], (_, n): Cond => ({ t: 'isa', a: gap, kind: n.noun.kind, rel: stack([...(n.noun.prop ? [{ t: 'pred', pred: n.noun.prop, args: [gap] } as Cond] : []), n.rel!]) })));
+const described: P<Cond> = alt(seq([kw('是'), kindOf], (_, c) => c), seq([kw('不是'), kindOf], (_, c) => negate(c)!));
 
 const vp1: P<Cond> = rule('zh.VP1', () => alt(verb(), copula, passive, described));
 const vp: P<Cond> = rule('zh.VP', () => alt(map(chain(vp1, conj), spread), shared));
@@ -333,8 +339,12 @@ const compound: P<Cond> = (c, i) =>
     const v = c.lex.verb(p, 'zh');
     const first = v.parts[0];
     if (v.parts.length !== 1 || !('lit' in first)) return [];
-    const j = match(c.toks, i, pieces(first.lit.replace(/^是(.+?)的?$/, '$1')));
-    return j < 0 ? [] : [{ v: { t: 'pred', pred: p.id, args: [gap] } as Cond, i: j }];
+    const word = pieces(first.lit.replace(/^是(.+?)的?$/, '$1'));
+    // 非会员顾客：“非”只管紧跟着的那个词
+    const no = match(c.toks, i, ['非']);
+    const [yes, not] = [match(c.toks, i, word), no < 0 ? -1 : match(c.toks, no, word)];
+    const quality: Cond = { t: 'pred', pred: p.id, args: [gap] };
+    return [...(yes < 0 ? [] : [{ v: quality, i: yes }]), ...(not < 0 ? [] : [{ v: { ...quality, neg: true } as Cond, i: not }])];
   });
 
 /** 定语：以“的”收尾。“是损坏的”自带的“的”就当收尾，不再重复。 */
@@ -446,7 +456,7 @@ const andSep = (() => {
 const orClaim: P<Concl[]> = map(only(S, (c) => c.t === 'or'), (c) => [{ mode: 'is', c }]);
 const concls = alt(many(concl, andSep), orClaim);
 
-const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond }> = (() => {
+const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond; unless?: Cond }> = (() => {
   const each: P<NP> = alt(
     only(np0, (s) => s.t === 'each'),
     seq([kw('每'), opt(CL), N, letter], (_, __, n, l): NP => ({ t: 'new', letter: l, ...n })),
@@ -454,15 +464,30 @@ const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond }> = (() => {
   const all = seq([words('对于', '对'), many(each, words('和', '与', ',')), kw(',')], (_, xs) => xs);
   const done = map(action, (c) => ({ ...fill(c, you), done: true }) as Cond);
   const after = seq([opt(kw('在')), kw('你'), many(done, words('并', '且')), words('之后', '以后', '后'), kw(',')], (_, __, xs) => xs);
-  const ifs = seq([words('如果', '若', '假如', '当'), S, words(', 则', ', 那么', '则', '那么', ',')], (_, c) => c);
-  return seq([opt(all), opt(after), opt(ifs)], (all, after, c) => ({ ...(all && { all }), ...(after && { after }), ...(c && { if: c }) }));
+  // “除非”也可以说在前面：如果甲，除非乙，则丙 / 除非乙，否则丙
+  const ifs = seq([words('如果', '若', '假如', '当'), S, opt(seq([kw(','), kw('除非'), S], (_, __, c) => c)), words(', 则', ', 那么', ', 就', '则', '那么', '就', ',')], (_, c, u) => ({ c, u }));
+  const but = seq([kw('除非'), S, words(', 否则', ',')], (_, c) => c);
+  return map(only(seq([opt(all), opt(after), opt(ifs), opt(but)], (all, after, i, u) => ({ all, after, i, u })), (x) => !(x.i?.u && x.u)), ({ all, after, i, u }) => {
+    const no = i?.u ?? u;
+    return { ...(all && { all }), ...(after && { after }), ...(i && { if: i.c }), ...(no && { unless: no }) };
+  });
 })();
 const unless = seq([opt(kw(',')), kw('除非'), S], (_, __, c) => c);
-const statement: P<RuleAst> = seq([lead, concls, opt(unless)], (l, then, u): RuleAst => ({ t: 'rule', ...l, then, ...(u && { unless: u }) }));
+const statement: P<RuleAst> = map(only(seq([lead, concls, opt(unless)], (l, then, u) => ({ l, then, u })), (x) => !(x.l.unless && x.u)), ({ l, then, u }): RuleAst => ({ t: 'rule', ...l, then, ...(u && { unless: u }) }));
 
 const contains = (c: Cond, t: 'which' | 'howmany'): boolean => JSON.stringify(c).includes(`"t":"${t}"`);
 const question: P<AskAst> = (() => {
-  const full = rule('zh.QCLAUSE', () => chain(alt(clauseOf(() => true), there), conj));
+  const full = rule('zh.QCLAUSE', () => chain(alt(clauseOf(() => true), there, only(such, (c) => c.t === 'such' && !c.all)), conj));
+  const whether = (c: Cond): AskAst => ({ t: 'ask', form: 'whether', c });
+  const equal: P<Cond> = map(only(np2, definite), (b): Cond => ({ t: 'cmp', op: '=', a: gap, b }));
+  /** 小安是否提交 O1 / 小安是不是会员 / 有没有延误的订单 */
+  const direct = alt<AskAst>(
+    bind(np2, (s) => seq([WHETHER, all(s), vp], (_, a, b) => whether(attach(s, b, a)))),
+    seq([those, WHETHER, ALL, vp], (s, _, __, b) => whether(attach(s, b, true))),
+    seq([np2, kw('是不是'), alt(vp, quality, equal, kindOf)], (s, _, b) => whether(attach(s, b, false))),
+    seq([np2, kw('有没有'), verb()], (s, _, b) => whether(attach(s, b, false))),
+    seq([kw('有没有'), N, opt(vp)], (_, n, b) => whether(b ? fill(b, { t: 'new', some: 'there', ...n }) : { t: 'there', np: { t: 'new', ...n } })),
+  );
   const wide = (w: string, ask: 'which' | 'howmany'): P<AskAst> =>
     seq([kw(w), noun, letter, kw('使得'), S_], (_, noun, letter, __, body) => ({ t: 'ask', form: ask, c: { t: 'such', ask, noun, letter, body } }));
   return alt<AskAst>(
@@ -470,6 +495,7 @@ const question: P<AskAst> = (() => {
     seq([kw('为什么满足'), kw(':'), S_], (_, __, c) => ({ t: 'ask', form: 'why', c })),
     wide('哪些', 'which'),
     wide('多少个', 'howmany'),
+    direct,
     seq([only(full, (c) => !contains(c, 'which') && !contains(c, 'howmany')), kw('吗')], (c) => ({ t: 'ask', form: 'whether', c })),
     seq([words('为什么', '为何'), full], (_, c) => ({ t: 'ask', form: 'why', c })),
     seq([opt(kw('有')), only(full, (c) => contains(c, 'howmany'))], (_, c) => ({ t: 'ask', form: 'howmany', c })),

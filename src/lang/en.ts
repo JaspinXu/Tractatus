@@ -417,7 +417,7 @@ const andSep = alt(kw('and'), seq([kw(','), kw('and')], () => ''));
 const concls = alt(many(concl, andSep), orClaim);
 const unless = seq([opt(kw(',')), kw('unless'), S], (_, __, c) => c);
 
-const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond }> = (() => {
+const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond; unless?: Cond }> = (() => {
   const each = alt(
     map(only(np0, (s) => s.np.t === 'each'), (s) => s.np),
     seq([kw('every'), noun('sg'), letter, opt(rel('sg'))], (_, noun, letter, rel): NP => ({ t: 'new', noun, letter, ...(rel && { rel }) })),
@@ -425,8 +425,13 @@ const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond }> = (() => {
   const all = seq([kw('for'), many(each, words('and', ',')), kw(',')], (_, xs) => xs);
   const done: P<Cond> = (c, i) => act('base')(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { ...fill(h.v, you), done: true } as Cond, i: h.i }));
   const after = seq([kw('after you'), many(done, kw('and')), kw(',')], (_, xs) => xs);
-  const ifs = seq([kw('if'), S, alt(kw(', then'), kw('then'), kw(','))], (_, c) => c);
-  return seq([opt(all), opt(after), opt(ifs)], (all, after, c) => ({ ...(all && { all }), ...(after && { after }), ...(c && { if: c }) }));
+  // “除非”也可以说在前面：If A, unless B, then C / Unless B, C
+  const ifs = seq([kw('if'), S, opt(seq([kw(','), kw('unless'), S], (_, __, c) => c)), alt(kw(', then'), kw('then'), kw(','))], (_, c, u) => ({ c, u }));
+  const but = seq([opt(kw(',')), kw('unless'), S, kw(',')], (_, __, c) => c);
+  return map(only(seq([opt(all), opt(after), opt(ifs), opt(but)], (all, after, i, u) => ({ all, after, i, u })), (x) => !(x.i?.u && x.u)), ({ all, after, i, u }) => {
+    const no = i?.u ?? u;
+    return { ...(all && { all }), ...(after && { after }), ...(i && { if: i.c }), ...(no && { unless: no }) };
+  });
 })();
 
 /** “An order is refundable if …”：主句先引入的东西，等于在最前面说 For every order。 */
@@ -445,7 +450,7 @@ function hoist(then: Concl[]): { all: NP[]; then: Concl[] } {
 }
 
 const statement: P<RuleAst> = alt<RuleAst>(
-  seq([lead, concls, opt(unless)], (l, then, u) => ({ t: 'rule', ...l, then, ...(u && { unless: u }) })),
+  map(only(seq([lead, concls, opt(unless)], (l, then, u) => ({ l, then, u })), (x) => !(x.l.unless && x.u)), ({ l, then, u }) => ({ t: 'rule', ...l, then, ...(u && { unless: u }) })),
   seq([concls, kw('if'), S, opt(unless)], (then, _, c, u) => {
     const h = hoist(then);
     return { t: 'rule', ...(h.all.length && { all: h.all }), if: c, then: h.then, ...(u && { unless: u }) };
@@ -464,6 +469,8 @@ const inverted: P<Cond> = rule('en.INV', () => {
     ask('is', false, 'be'), ask('are', true, 'bes'), ask('does', false, 'do'), ask('do', true, 'do'),
     seq([kw('is there'), only(np0, (s) => some(s) && !s.pl)], (_, s): Cond => ({ t: 'there', np: s.np })),
     seq([kw('are there'), only(np0, (s) => some(s) && s.pl)], (_, s): Cond => ({ t: 'there', np: s.np })),
+    seq([words('is there a', 'is there an'), noun('sg'), letter, kw('such that'), S_], (_, noun, letter, __, body): Cond => ({ t: 'such', op: '>=', n: '1', noun, letter, body })),
+    seq([kw('are there'), quantity, noun('pl'), letter, kw('such that'), S_], (_, q, noun, letter, __, body): Cond => ({ t: 'such', ...q, noun, letter, body })),
   ), (c) => c !== null) as P<Cond>;
   return chain(one, alt(map(kw('and'), () => 'and' as const), map(kw('or'), () => 'or' as const)));
 });
