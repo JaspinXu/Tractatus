@@ -593,6 +593,7 @@ export class SayZh {
       case 'which': return `哪些${this.full(x)}`;
       case 'howmany': return `多少个${this.full(x)}`;
       case 'count': {
+        if (x.bare) return `${x.n} 个${this.full(x)}`;
         if (!COUNT[x.op]) throw new Unsayable();
         return `${COUNT[x.op]} ${x.n} 个${this.full(x)}`;
       }
@@ -862,4 +863,5 @@ export const zh = {
   parse,
   define,
   say: (ast: Ast, lex: Lexicon) => new SayZh(lex).say(ast),
+  phrase: (c: Cond, lex: Lexicon) => pangu(new SayZh(lex).clause(c)),
 };

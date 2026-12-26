@@ -1,0 +1,178 @@
+/** 把一篇文字从头到尾核一遍：世界是什么样、有没有矛盾、要求做到没有、问题的答案、该做的事。 */
+import { compile, type Program, type Problem } from '../lang/compile.ts';
+import { Fault } from '../lang/fault.ts';
+import type { Form, Id, Lang, Lit, Sense, Term } from '../lang/types.ts';
+import { Teller } from './why.ts';
+import { World, type Env, type Law, type Thing, type Told, type V } from './world.ts';
+
+export interface Answer {
+  /** 第几个句子（items 的下标）。 */
+  item: number;
+  /** 是非问的答案。 */
+  yes?: boolean;
+  /** 哪些、多少、是多少。 */
+  values?: V[];
+  text: string;
+}
+export interface Finding {
+  text: string;
+  /** 牵涉到的句子。 */
+  items: number[];
+}
+export interface Todo {
+  /** 哪个动作，对谁。 */
+  act: Id;
+  args: V[];
+  text: string;
+  /** 哪句话要求的。 */
+  item: number;
+}
+export interface Report {
+  program: Program;
+  world: World;
+  /** 又是又不是。 */
+  clashes: Finding[];
+  /** 没做到的要求。 */
+  broken: Finding[];
+  /** 按定义总该有、却没给的属性。 */
+  missing: (Finding & { f: Id; x: V })[];
+  answers: Answer[];
+  /** 写在问题后面的答案，和算出来的不一样。 */
+  failed: Finding[];
+  todo: Todo[];
+  /** 读不懂的句子，和自己否定自己的规则。 */
+  problems: Problem[];
+  ok: boolean;
+}
+
+export const lawsOf = (p: Program): Law[] => p.items.flatMap((x, item) => (x.rules ?? []).map((rule) => ({ item, rule })));
+export const thingsOf = (p: Program): Thing[] => [...p.lex.names.values()].map((n) => ({ v: n.id, kind: n.kind }));
+
+export interface JudgeOptions {
+  /** 外面告诉的事实：工具查到的、判断过的、已经做完的。 */
+  told?: Told[];
+}
+
+export function judge(p: Program, opts: JudgeOptions = {}): Report {
+  const world = new World(p.lex, lawsOf(p), thingsOf(p), opts.told);
+  const lang = (item: number): Lang => p.ui ?? p.items[item].lang;
+  const tell = { en: new Teller(p, world, 'en'), zh: new Teller(p, world, 'zh') };
+  const at = (item: number) => tell[lang(item)];
+  const problems = [...p.problems];
+
+  for (const x of world.paradoxes) {
+    const item = x.items[0];
+    const f = new Fault('paradox', { word: nodeWord(p, x.nodes[0], lang(item)), nos: x.items.map((i) => p.items[i].no).join(', ') });
+    p.report(f, p.items[item]);
+    problems.push(p.problems.pop()!);
+  }
+
+  const clashes = world.clashes.map((c): Finding => {
+    const item = c.no.law!.item;
+    const t = at(item);
+    const yes = c.yes.why.law?.item;
+    const first = 'f' in c.yes ? t.slotText(c.yes) : t.tupleText(c.yes);
+    const second = 'f' in c.yes
+      ? c.val2 !== undefined
+        ? t.slotText({ ...c.yes, val: c.val2 })
+        : t.clause(c.none ? { t: 'has', attr: c.yes.f, of: t.np(c.yes.x), neg: true } : { t: 'cmp', op: '!=', a: { t: 'attr', attr: c.yes.f, of: t.np(c.yes.x) }, b: t.np(c.yes.val, { t: 'attr', f: c.yes.f, x: { t: 'you' } }) })
+      : t.clause({ t: 'pred', pred: c.yes.node.replace('✓', ''), args: c.yes.xs.map((x) => t.np(x)), neg: true });
+    const text = lang(item) === 'en' ? `${first}, and ${lower(second, p)}.` : `${first}，可是又说${second}。`;
+    return { text, items: [...(yes === undefined ? [] : [yes]), item] };
+  });
+
+  const broken = world.broken.map(({ law, env }): Finding => {
+    const { head } = law.rule;
+    const t = at(law.item);
+    return { text: `${head.t === 'need' ? t.state(head.f, env) : ''}${t.stop}`, items: [law.item] };
+  });
+
+  const missing: Report['missing'] = [];
+  const used = new Set(p.items.flatMap((x) => (x.sense && x.sense.t !== 'def' ? attrsIn(x.sense) : [])));
+  for (const a of p.lex.attrs.values()) {
+    if (!a.total || !used.has(a.id) || a.looked !== undefined) continue;
+    for (const x of world.of(a.of)) {
+      if (world.slot(a.id, x)) continue;
+      const item = p.items.findIndex((i) => i.ast?.t === 'def' && i.ast.d === 'name' && i.ast.ids.includes(x));
+      const t = at(Math.max(0, item));
+      missing.push({ f: a.id, x, text: `${t.absent(a.id, x)}${t.stop}`, items: item < 0 ? [] : [item] });
+    }
+  }
+
+  const answers: Answer[] = [];
+  const failed: Finding[] = [];
+  p.items.forEach((x, item) => {
+    if (x.sense?.t === 'ask') answers.push({ item, ...reply(world, at(item), x.sense) });
+    if (x.sense?.t === 'answer') {
+      const got = answers.at(-1);
+      if (!got || got.item !== item - 1) return;
+      const want = x.sense.a;
+      const same = want.t === 'yes' ? got.yes === true
+        : want.t === 'no' ? got.yes === false
+        : want.t === 'none' ? got.values?.length === 0
+        : want.t === 'names' ? !!got.values && [...got.values].sort().join() === [...want.ids].sort().join()
+        : got.values?.length === 1 && got.values[0] === world.encode(want.v);
+      if (!same) {
+        const said = p.say(x, lang(item));
+        failed.push({ text: lang(item) === 'en' ? `The answer is “${got.text}”, not “${said}”.` : `答案是“${got.text}”，不是“${said}”`, items: [got.item, item] });
+      }
+    }
+  });
+
+  const names = new Map([...p.lex.names.keys()].map((id, i) => [id, i]));
+  const todo = [...p.lex.preds.values()].filter((a) => a.action).flatMap((a) => world.rel(a.id).all.map((t) => ({ a, t })))
+    .filter(({ a, t }) => !world.tuple(a.id, t.xs, true))
+    .map(({ a, t }): Todo => ({ act: a.id, args: t.xs, text: at(t.why.law!.item).order(a.id, t.xs), item: t.why.law!.item }))
+    .sort((a, b) => a.item - b.item || a.args.map((x, i) => (names.get(x) ?? 0) - (names.get(b.args[i]) ?? 0)).find((d) => d) || 0);
+
+  const ok = !problems.some((x) => x.level === 'error') && !clashes.length && !broken.length && !failed.length;
+  return { program: p, world, clashes, broken, missing, answers, failed, todo, problems, ok };
+}
+
+const lower = (s: string, p: Program) => ([...p.lex.names.values()].some((n) => Object.values(n.forms).some((f) => s.startsWith(f))) ? s : s[0].toLowerCase() + s.slice(1));
+
+function nodeWord(p: Program, node: string, lang: Lang): string {
+  const id = node.replace('✓', '');
+  const a = p.lex.attrs.get(id);
+  if (a) return p.lex.noun(a, lang).sg;
+  return p.lex.verb(p.lex.preds.get(id)!, lang).parts.map((x) => ('lit' in x ? x.lit : '…')).join(lang === 'en' ? ' ' : '').replace(/^be /, '');
+}
+
+function attrsIn(s: Sense): Id[] {
+  return [...JSON.stringify(s).matchAll(/"f":"(a:[^"]+)"/g)].map((m) => m[1]);
+}
+
+function reply(w: World, t: Teller, s: Extract<Sense, { t: 'ask' }>): Omit<Answer, 'item'> {
+  const none = t.lang === 'en' ? 'None.' : '没有。';
+  if (s.x) {
+    const v = w.term(s.x, new Map());
+    return { values: v === undefined ? [] : [v], text: v === undefined ? none : `${t.value(v, s.x)}${t.stop}` };
+  }
+  const f = s.f!;
+  if (s.free) {
+    const xs = w.each(s.free.v, s.free.kind, [f, ...locals(s)], new Map());
+    if (s.form === 'howmany') return { values: [`#${xs.length}`], text: `${xs.length}${t.stop}` };
+    return { values: xs, text: xs.length ? `${t.list(xs)}${t.stop}` : none };
+  }
+  let env: Env | undefined;
+  w.bindings({ vars: s.vars, body: f, head: { t: 'need', f }, mode: 'must' }, (e) => {
+    env = new Map(e);
+    return true;
+  });
+  if (s.form === 'why') return { yes: !!env, text: t.explain(f, env ?? new Map()) };
+  return { yes: !!env, text: env ? (t.lang === 'en' ? 'Yes.' : '是。') : t.lang === 'en' ? 'No.' : '不是。' };
+}
+/** 问句里顺带引入的东西，只要有就行。 */
+const locals = (s: Extract<Sense, { t: 'ask' }>): Form[] => s.vars.map((x): Form => ({ t: 'cmp', op: '=', a: { t: 'var', v: x.v }, b: { t: 'var', v: x.v } }));
+
+/** 在一篇文字之后问一句。 */
+export function ask(p: Program, question: string, opts: JudgeOptions = {}): Answer & { problem?: Problem } {
+  const q = compile(`${p.src}\n\n${question}`, { ui: p.ui });
+  const extra = q.problems.find((x) => x.item >= p.items.length);
+  if (extra) return { item: -1, text: extra.text, problem: extra };
+  const r = judge(q, opts);
+  return r.answers.filter((a) => a.item >= p.items.length).at(-1) ?? { item: -1, text: '' };
+}
+
+/** 一句话说的值。 */
+export type { Lit, Term };

@@ -53,18 +53,12 @@ test('没有说出、也推不出的，就不是事实', () => {
 });
 
 test('规则、除非、单位换算、精确的小数', () => {
-  const rules = `
-If an order's age is at most 30 days, then the order is refundable, unless the order is damaged.
-Every order's fee is 5% of the order's total.
-O3 is damaged.
-`;
   assert.deepEqual(answers(`${SHOP}
 If an order's age is at most 30 days, then the order is refundable, unless the order is damaged.
 If an order is damaged, then the order's fee is 0 SGD.
-If an order is not damaged, then the order's fee is 5% of the order's total + (1 SGD × 2).
+If an order is not damaged, then the order's fee is (5% of the order's total) + (1 SGD × 2).
 O3 is damaged.
 Which orders are refundable? What is the fee of O1? What is the fee of O2? What is O3's age?`), ['O1.', '8 SGD.', '3.5 SGD.', '7 days.']);
-  void rules;
 });
 
 test('计数、求和、最大最小', () => {
@@ -91,7 +85,7 @@ test('5.53 不同的记号，不同的东西：不会自己和自己成一对', 
 A customer is a kind of thing. A city is a kind of thing.
 A customer has a home, which is a city.
 A customer can be suspicious.
-If customer A's home is a city and customer B's home is the city, then A is suspicious.
+If customer A's home is customer B's home, then A is suspicious.
 Ann, Bob and Cat are customers. Paris and Rome are cities.
 Ann's home is Paris. Bob's home is Paris. Cat's home is Rome.
 Which customers are suspicious?`;
@@ -165,16 +159,16 @@ If a customer is a member and the customer places an order, then the order is re
 If a customer places at least 2 orders, then the customer is a member.
 Why is O1 refundable? 为什么 O1 是可退款的？`);
   assert.equal(r.answers[0].text, [
-    'Because of sentence 28:',
-    '· Ann is a member, because of sentence 29:',
+    'Because of sentence 26:',
+    '· Ann is a member, because of sentence 27:',
     '  · Ann places 2 orders: O1 and O2.',
-    '· Ann places O1. (18)',
+    '· Ann places O1. (17)',
   ].join('\n'));
   assert.equal(r.answers[1].text, [
-    '依据第 28 句：',
-    '· Ann 是会员，依据第 29 句：',
+    '依据第 26 句：',
+    '· Ann 是会员，依据第 27 句：',
     '  · Ann 提交 2 个订单：O1、O2。',
-    '· Ann 提交 O1。（18）',
+    '· Ann 提交 O1。（17）',
   ].join('\n'));
 });
 
@@ -185,8 +179,8 @@ Every order that is damaged is refundable.
 Why is O2 not refundable?`);
   assert.equal(r.answers[0].text, [
     'Nothing makes it so.',
-    '· Sentence 28 would need: O2\'s age is at most 30 days. But O2\'s age is 45 days.',
-    '· Sentence 29 would need: O2 is damaged.',
+    '· Sentence 26 would need: O2\'s age is at most 30 days. But O2\'s age is 45 days.',
+    '· Sentence 27 would need: O2 is damaged.',
   ].join('\n'));
 });
 

@@ -198,6 +198,11 @@ export const TEXTS: Record<string, Text> = {
     en: (a, s) => `A number of what? The other side is measured in ${s.unit((a.a.dim ?? a.b.dim) as Id)}; write the unit.`,
     zh: (a, s) => `这个数是多少什么？另一边以${s.unit((a.a.dim ?? a.b.dim) as Id)}计，请写上单位。`,
   },
+  'mixed-sum': {
+    ref: '3.25',
+    en: () => 'Which part is worked out first? Different operations in one sum need brackets: “(5% of the total) + 2 SGD”.',
+    zh: () => '先算哪一部分？几种运算写在一起要加括号：“（总额的 5%）+ 2 新元”。',
+  },
   'quantified-sum': {
     ref: '3.25',
     en: () => '“every” and “no” cannot stand inside a sum. Introduce the thing first: “For every order, …”.',

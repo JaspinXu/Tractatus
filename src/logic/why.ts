@@ -1,0 +1,355 @@
+/** 把世界里的事说成话：一个事实为什么成立，一句话为什么不成立，要做什么。 */
+import { bones } from '../lang/bones.ts';
+import { toCond, type Style } from '../lang/canon.ts';
+import type { Program } from '../lang/compile.ts';
+import { SURFACES } from '../lang/compile.ts';
+import { Unsayable } from '../lang/en.ts';
+import { Rat } from '../lang/rational.ts';
+import type { Cond, Form, Id, Lang, Lit, NP, Term, Var } from '../lang/types.ts';
+import { isoOf, type Env, type Law, type Slot, type Tuple, type V, type Why, type World } from './world.ts';
+
+/** 解释的一行。item：依据第几句；kids：这一步又靠什么。 */
+export interface Line {
+  text: string;
+  item?: number;
+  kids: Line[];
+}
+
+const parts = (f: Form): Form[] => (f.t === 'and' ? f.fs : f.t === 'true' ? [] : [f]);
+const isAuto = (f: Form) => f.t === 'cmp' && !!f.auto;
+
+export class Teller {
+  readonly p: Program;
+  readonly w: World;
+  readonly lang: Lang;
+  /** 不在词典里的东西怎么称呼（反例场景里的“订单甲”）。 */
+  private readonly alias?: (v: V) => NP | undefined;
+
+  constructor(p: Program, w: World, lang: Lang, alias?: (v: V) => NP | undefined) {
+    this.p = p;
+    this.w = w;
+    this.lang = lang;
+    this.alias = alias;
+  }
+
+  private t(en: string, zh: string) { return this.lang === 'en' ? en : zh; }
+  get stop() { return this.t('.', '。'); }
+
+  // ── 值 ──
+
+  /** 值写成话要用什么单位：跟着它的来处。 */
+  private measure(t: Term | undefined): { unit?: Id; pct?: true } {
+    switch (t?.t) {
+      case 'attr': {
+        const a = this.p.lex.attrs.get(t.f)!;
+        return { ...(a.unit && { unit: a.unit }), ...(a.pct && { pct: true }) };
+      }
+      case 'const': {
+        const v = this.p.lex.consts.get(t.id)!.v;
+        return v.t === 'num' ? { ...(v.unit && { unit: v.unit }), ...(v.pct && { pct: true }) } : {};
+      }
+      case 'val': return t.v.t === 'num' ? { ...(t.v.unit && { unit: t.v.unit }), ...(t.v.pct && { pct: true }) } : {};
+      case 'agg': return this.measure(t.of);
+      case 'calc': {
+        const a = this.measure(t.a);
+        return a.unit ? a : this.measure(t.b).unit ? this.measure(t.b) : {};
+      }
+      default: return {};
+    }
+  }
+  np(v: V, from?: Term): NP {
+    const other = this.alias?.(v);
+    if (other) return other;
+    if (v === 'you') return { t: 'you' };
+    let lit: Lit;
+    if (v[0] === '#') {
+      const m = this.measure(from);
+      const n = Rat.of(v.slice(1));
+      lit = { t: 'num', n: (m.unit ? n.div(Rat.of(this.p.lex.units.get(m.unit)!.factor)) : n).toString(), ...m };
+    } else if (v[0] === '=') lit = { t: 'text', s: v.slice(1) };
+    else if (v[0] === '@') lit = { t: 'date', d: isoOf(Number(v.slice(1))) };
+    else return { t: 'name', id: v };
+    return { t: 'lit', v: lit };
+  }
+  value(v: V, from?: Term): string { return this.phraseNP(this.np(v, from)); }
+  private phraseNP(np: NP): string {
+    // 借一个句子把名词短语说出来
+    const s = SURFACES[this.lang].say({ t: 'ask', form: 'value', np }, this.p.lex);
+    return this.lang === 'en' ? s.slice('What is '.length, -1) : s.replace(/ ?是(多少|什么)？$/, '');
+  }
+  list(vs: V[], from?: Term): string {
+    const xs = vs.map((v) => this.value(v, from));
+    if (this.lang === 'zh') return xs.join('、');
+    return xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
+  }
+
+  // ── 式子 ──
+
+  /** 把式子里的变量换成具体的东西，说成半句话。还没有着落的变量说成“某……”。 */
+  phrase(f: Form, env: Env, vars: Var[] = []): string {
+    const seen = new Set<string>();
+    const name = (v: string): NP => {
+      const x = env.get(v);
+      if (x !== undefined) return this.np(x);
+      const kind = vars.find((y) => y.v === v)?.kind;
+      if (!kind) throw new Unsayable();
+      const noun = { kind };
+      if (seen.has(v)) return { t: 'ref', noun };
+      seen.add(v);
+      return { t: 'new', noun };
+    };
+    for (const style of ['in', 'there', 'such'] as Style[]) {
+      try {
+        seen.clear();
+        return this.clause(toCond(f, { of: name, style, letters: [...'ABCDEFGH'], raw: (v) => this.np(v) }));
+      } catch (e) {
+        if (!(e instanceof Unsayable)) throw e;
+      }
+    }
+    return bones({ t: 'ask', form: 'whether', vars: [], f }, this.p.lex).slice(2);
+  }
+  clause(c: Cond): string {
+    if (c.t === 'and' || c.t === 'or') return c.xs.map((x) => this.clause(x)).join(c.t === 'and' ? this.t(' and ', '，且') : this.t(' or ', '，或'));
+    const s = SURFACES[this.lang].phrase(c, this.p.lex);
+    return s[0].toUpperCase() + s.slice(1);
+  }
+  /** 吩咐：Refund O1 / 为 O1 退款。 */
+  order(p: Id, xs: V[]): string {
+    return SURFACES[this.lang].say({ t: 'rule', then: [{ mode: 'do', c: { t: 'pred', pred: p, args: xs.map((x) => this.np(x)) } }] }, this.p.lex);
+  }
+  tupleText(t: Tuple): string {
+    const done = t.node.startsWith('✓');
+    const p = done ? t.node.slice(1) : t.node;
+    const text = this.clause({ t: 'pred', pred: p, args: t.xs.map((x) => this.np(x)) });
+    return done ? this.t(`${text} (done)`, `${text}（已完成）`) : text;
+  }
+  slotText(s: Slot): string {
+    return this.clause({ t: 'cmp', op: '=', a: { t: 'attr', attr: s.f, of: this.np(s.x) }, b: this.np(s.val, { t: 'attr', f: s.f, x: { t: 'you' } }) });
+  }
+
+  // ── 为什么 ──
+
+  private told = new Set<string>();
+  /** 一条事实，连同它的依据。同一件事只细说一次。 */
+  fact(text: string, why: Why): Line {
+    if (!why.law) return { text, kids: [] };
+    const { item, rule } = why.law;
+    const again = this.told.has(text);
+    this.told.add(text);
+    return { text, item, kids: again ? [] : this.because(rule.body, why.env) };
+  }
+
+  /** 式子成立的依据。 */
+  because(f: Form, env: Env): Line[] {
+    const { w } = this;
+    switch (f.t) {
+      case 'true':
+      case 'isa': return [];
+      case 'and': return f.fs.flatMap((x) => this.because(x, env));
+      case 'or': {
+        const x = f.fs.find((y) => w.holds(y, env));
+        return x ? this.because(x, env) : [];
+      }
+      case 'pred': {
+        const t = w.tuple(f.p, w.values(f.xs, env)!, f.done)!;
+        return [this.fact(this.tupleText(t), t.why)];
+      }
+      case 'has': {
+        const s = w.slot(f.f, w.term(f.x, env)!)!;
+        return [this.fact(this.slotText(s), s.why)];
+      }
+      case 'cmp': return f.auto ? [] : [this.compared(f, env)];
+      case 'not': {
+        const g = f.f;
+        const text = this.phrase(f, env);
+        const xs = g.t === 'pred' ? w.values(g.xs, env) : undefined;
+        const no = g.t === 'pred' && xs ? w.denial(g.p, xs, g.done) : undefined;
+        if (no) return [this.fact(text, no)];
+        return [{ text: `${text}${this.t(': nothing says otherwise', '：没有哪句话说是')}`, kids: [] }];
+      }
+      case 'all':
+      case 'num': return [this.counted(f, env)];
+    }
+  }
+
+  private slotsIn(t: Term, env: Env): Slot[] {
+    if (t.t === 'attr') {
+      const x = this.w.term(t.x, env);
+      const s = x === undefined ? undefined : this.w.slot(t.f, x);
+      return [...this.slotsIn(t.x, env), ...(s ? [s] : [])];
+    }
+    return t.t === 'calc' ? [...this.slotsIn(t.a, env), ...this.slotsIn(t.b, env)] : [];
+  }
+
+  /** “O1 的账龄不超过 30 天：是 12 天”。 */
+  private compared(f: Extract<Form, { t: 'cmp' }>, env: Env): Line {
+    const slots = [...this.slotsIn(f.a, env), ...this.slotsIn(f.b, env)];
+    const only = slots.length === 1 ? slots[0] : undefined;
+    // 属性是某值：这句话本身就是那条事实
+    if (f.op === '=' && only && (f.a.t === 'attr' || f.b.t === 'attr')) return this.fact(this.slotText(only), only.why);
+    const text = `${this.phrase(f, env)}${this.actual(f, env)}`;
+    if (only) return this.fact(text, only.why);
+    return { text, kids: slots.map((s) => this.fact(this.slotText(s), s.why)) };
+  }
+  /** 比较两边实际是多少。 */
+  private actual(f: Extract<Form, { t: 'cmp' }>, env: Env): string {
+    const show = (t: Term) => (t.t === 'attr' || t.t === 'agg' || t.t === 'calc' || t.t === 'const' ? this.w.term(t, env) : undefined);
+    const a = show(f.a);
+    const b = show(f.b);
+    const vals = [a !== undefined ? this.value(a, f.a) : '', b !== undefined ? this.value(b, f.b.t === 'agg' || f.b.t === 'calc' ? f.b : f.b) : ''].filter(Boolean);
+    if (!vals.length) return '';
+    return vals.length === 1 ? this.t(`: it is ${vals[0]}`, `：是 ${vals[0]}`) : this.t(`: ${vals[0]} and ${vals[1]}`, `：分别是 ${vals[0]} 和 ${vals[1]}`);
+  }
+
+  /** “Ann 提交 2 个订单：O1、O2”。 */
+  private counted(f: Extract<Form, { t: 'num' | 'all' }>, env: Env): Line {
+    const xs = this.w.each(f.v, f.kind, f.t === 'num' ? [f.when, f.f] : [f.when], env);
+    const names = xs.length && xs.length <= 12 ? `${this.t(': ', '：')}${this.list(xs)}` : '';
+    if (f.t === 'all') return { text: `${this.phrase(f, env)}${names}`, kids: [] };
+    return { text: `${this.phraseCount(f, env, xs.length)}${names}`, kids: [] };
+  }
+  private phraseCount(f: Extract<Form, { t: 'num' }>, env: Env, n: number): string {
+    const exact: Form = n === 0 ? { ...f, op: '<=', n: '0' } : { ...f, op: '=', n: String(n) };
+    const c = toCondSafe(exact, (v) => this.np(env.get(v)!), (v) => this.np(v));
+    if (!c) return this.phrase(exact, env);
+    return this.clause(n === 0 ? c : JSON.parse(JSON.stringify(c), (_, x) => (x?.t === 'count' && x.op === '=' && x.n === String(n) ? { ...x, bare: true } : x)));
+  }
+
+  /** 式子不成立时，实际是什么情形。 */
+  state(f: Form, env: Env): string {
+    const { w } = this;
+    switch (f.t) {
+      case 'and': return this.state(f.fs.find((x) => !w.holds(x, env)) ?? f.fs[0], env);
+      case 'or': return f.fs.map((x) => this.state(x, env)).filter(Boolean).join(this.t(', and ', '，且'));
+      case 'cmp': {
+        for (const t of [f.a, f.b]) {
+          if (w.term(t, env) === undefined && t.t === 'attr') return this.absent(t.f, w.term(t.x, env));
+        }
+        const [a, b] = f.a.t === 'attr' || f.a.t === 'agg' || f.a.t === 'calc' ? [f.a, f.b] : [f.b, f.a];
+        const v = w.term(a, env);
+        void b;
+        return v === undefined ? '' : this.phrase({ t: 'cmp', op: '=', a, b: { t: 'raw', v } }, env).replace(/^/, '') && this.clause(this.valued(a, v, env));
+      }
+      case 'num': {
+        const line = this.counted(f, env);
+        return line.text;
+      }
+      case 'all': {
+        const x = w.each(f.v, f.kind, [f.when], env).find((y) => !w.holds(f.f, new Map([...env, [f.v, y]])));
+        return x === undefined ? '' : this.state(f.f, new Map([...env, [f.v, x]]));
+      }
+      case 'not': return this.phrase(f.f, env);
+      default: return this.phrase({ t: 'not', f }, env);
+    }
+  }
+  private valued(a: Term, v: V, env: Env): Cond {
+    const c = toCondSafe({ t: 'cmp', op: '=', a, b: { t: 'raw', v } }, (x) => this.np(env.get(x)!), (x) => this.np(x, a));
+    return c ?? { t: 'cmp', op: '=', a: this.np(v, a), b: this.np(v, a) };
+  }
+  absent(f: Id, x?: V): string {
+    const what = this.phraseNP({ t: 'attr', attr: f, of: x === undefined ? { t: 'new', noun: { kind: this.p.lex.attrs.get(f)!.of } } : this.np(x) });
+    return this.t(`${what} is not given`, `没有给出 ${what}`.replace(/ (?=\p{Script=Han})/u, ''));
+  }
+
+  /** 为什么不成立：谁明说了不，或者每条能推出它的规则各差在哪里。 */
+  whyNot(f: Form, env: Env): Line[] {
+    const { w } = this;
+    if (f.t !== 'pred') return [];
+    const xs = w.values(f.xs, env);
+    if (!xs) return [];
+    const no = w.denial(f.p, xs, f.done);
+    if (no) return [{ text: this.t('It is ruled out', '有话明说了不是'), item: no.law!.item, kids: this.because(no.law!.rule.body, no.env) }];
+    const out: Line[] = [];
+    for (const law of w.laws) {
+      const { head, body, vars } = law.rule;
+      if (head.t !== 'pred' || head.neg || head.p !== f.p || !!head.done !== !!f.done || body.t === 'true') continue;
+      const start = this.unify(head.xs, xs);
+      if (!start) continue;
+      const need = [...start.later, ...parts(body).filter((x) => !isAuto(x))];
+      let envs = [start.env];
+      for (const c of need) {
+        const next: Env[] = [];
+        for (const e of envs) {
+          const kinds = vars.filter((x) => !e.has(x.v));
+          w.bindings({ vars: kinds.filter((x) => JSON.stringify(c).includes(`"v":"${x.v}"`)), body: c, head, mode: 'is' }, (g) => {
+            next.push(new Map(g));
+            return next.length >= 20;
+          }, new Map(e));
+          if (next.length >= 20) break;
+        }
+        if (next.length) {
+          envs = next;
+          continue;
+        }
+        out.push(this.lacking(law, c, envs[0], vars));
+        break;
+      }
+    }
+    return out;
+  }
+  private lacking(law: Law, c: Form, env: Env, vars: Var[]): Line {
+    const open = vars.some((x) => !env.has(x.v) && JSON.stringify(c).includes(`"v":"${x.v}"`));
+    const now = open || c.t === 'pred' || c.t === 'has' ? '' : this.state(c, env);
+    const no = this.p.items[law.item].no;
+    return {
+      text: this.t(`Sentence ${no} would need: ${this.phrase(c, env, vars)}${now ? `. But ${now}` : ''}`, `第 ${no} 句还要求：${this.phrase(c, env, vars)}${now ? `。可是${now}` : ''}`),
+      kids: [],
+    };
+  }
+  private unify(ts: Term[], xs: V[]): { env: Env; later: Form[] } | null {
+    const env: Env = new Map();
+    const later: Form[] = [];
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i];
+      if (t.t === 'var') {
+        if (env.has(t.v) && env.get(t.v) !== xs[i]) return null;
+        env.set(t.v, xs[i]);
+      } else if (t.t === 'obj' || t.t === 'you') {
+        if (this.w.term(t, env) !== xs[i]) return null;
+      } else later.push({ t: 'cmp', op: '=', a: t, b: { t: 'raw', v: xs[i] } });
+    }
+    return { env, later };
+  }
+
+  /** 排成缩进的文字。 */
+  write(lines: Line[], depth = 0): string {
+    const no = (i: number) => this.p.items[i]?.no;
+    return lines.map(({ text, item, kids }) => {
+      const head = `${'  '.repeat(depth)}· ${text}`;
+      if (!kids.length) return `${head}${this.stop}${item === undefined ? '' : this.t(` (${no(item)})`, `（${no(item)}）`)}`;
+      return `${head}${item === undefined ? this.t(':', '：') : this.t(`, because of sentence ${no(item)}:`, `，依据第 ${no(item)} 句：`)}\n${this.write(kids, depth + 1)}`;
+    }).join('\n');
+  }
+
+  /** “为什么”的完整回答。 */
+  explain(f: Form, env: Env): string {
+    this.told.clear();
+    const { w } = this;
+    const no = (i: number) => this.p.items[i].no;
+    if (!w.holds(f, env)) {
+      const g = f.t === 'not' ? f.f : f;
+      const lines = f.t === 'not' ? this.because(g, env) : this.whyNot(g, env);
+      return [this.t('It is not so.', '并不是这样。'), ...(lines.length ? [this.write(lines)] : [])].join('\n');
+    }
+    if (f.t === 'not') {
+      const lines = this.whyNot(f.f, env);
+      if (lines.length === 1 && lines[0].item !== undefined) return `${this.t(`Sentence ${no(lines[0].item)} rules it out`, `第 ${no(lines[0].item)} 句明说了不是`)}${lines[0].kids.length ? `${this.t(':', '：')}\n${this.write(lines[0].kids)}` : this.stop}`;
+      return [this.t('Nothing makes it so.', '没有哪句话能推出它。'), ...(lines.length ? [this.write(lines)] : [])].join('\n');
+    }
+    const lines = this.because(f, env);
+    if (lines.length === 1 && lines[0].item !== undefined) {
+      const { item, kids } = lines[0];
+      return kids.length ? `${this.t(`Because of sentence ${no(item)}:`, `依据第 ${no(item)} 句：`)}\n${this.write(kids)}` : this.t(`Sentence ${no(item)} says so.`, `第 ${no(item)} 句就是这么说的。`);
+    }
+    return `${this.t('Because:', '因为：')}\n${this.write(lines)}`;
+  }
+}
+
+function toCondSafe(f: Form, of: (v: string) => NP, raw: (v: string) => NP): Cond | undefined {
+  try {
+    return toCond(f, { of, raw });
+  } catch (e) {
+    if (e instanceof Unsayable) return undefined;
+    throw e;
+  }
+}

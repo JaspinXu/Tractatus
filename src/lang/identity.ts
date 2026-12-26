@@ -28,6 +28,7 @@ class Key {
       case 'obj':
       case 'const': return `“${this.lex.key(t.id)}”`;
       case 'you': return 'you';
+      case 'raw': return t.v;
       case 'val': return this.lit(t.v);
       case 'attr': return `${this.lex.key(t.f)}(${this.term(t.x, at, depth)})`;
       case 'calc': {

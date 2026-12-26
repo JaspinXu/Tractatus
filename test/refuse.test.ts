@@ -118,6 +118,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ["If an order's age is at most 30 SGD, then the order is refundable.", 'units-differ'],
   ["If an order's coupon is not \"X10\", then the order is refundable.", 'maybe-missing'],
   ['If an order has a total, then the order is refundable.', 'always-has'],
+  ["If an order is late, then the order's total is 5% of O1's total + 2 SGD.", 'mixed-sum'],
   // 指代
   ['If an order is late, then the customer is a member.', 'no-referent'],
   ['If customer A refers customer B, then the customer is a member.', 'two-referents'],

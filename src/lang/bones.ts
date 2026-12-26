@@ -28,6 +28,7 @@ export function bones(s: Sense, lex: Lexicon): string {
       case 'obj': return lex.key(t.id);
       case 'const': return lex.key(t.id);
       case 'you': return 'you';
+      case 'raw': return t.v;
       case 'val': return lit(t.v);
       case 'attr': return `${word(t.f)}(${term(t.x)})`;
       case 'calc': return `(${term(t.a)} ${t.op === '*' ? '×' : t.op} ${term(t.b)})`;

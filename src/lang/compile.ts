@@ -20,7 +20,7 @@ import type { Ast, Lang, Rule, Sense } from './types.ts';
 import { zh } from './zh.ts';
 import { toRules } from '../logic/rules.ts';
 
-const SURFACES = { en, zh };
+export const SURFACES = { en, zh };
 
 export interface Item {
   /** 第几节第几句："2.3"；没有分节就是 "3"。 */
@@ -264,6 +264,7 @@ export class Program {
       while (j < toks.length && (toks[j].k === 'han' || toks[j].k === 'word') && !known(j) && (j === far || !phrase(j))) j++;
       if (j > far) return new Fault('undefined', { word: text(far, j), near: this.near(text(far, j)) }, far);
     }
+    if (['+', '-', '*', '/'].includes(toks[far].s) && toks.slice(0, far).some((t) => t.k === 'punct' && ['+', '-', '*', '/', '%'].includes(t.s))) return new Fault('mixed-sum', {}, far);
     const want = [...c.want].filter(Boolean).slice(0, 8);
     return new Fault('cannot-read', { rest: c.far >= toks.length ? '' : text(far, Math.min(toks.length, far + (lang === 'zh' ? 6 : 3))), want }, far);
   }

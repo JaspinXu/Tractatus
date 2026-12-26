@@ -46,7 +46,8 @@ export type NP =
   | { t: 'notall'; noun: Noun; rel?: Cond }
   | { t: 'which'; noun: Noun; rel?: Cond }
   | { t: 'howmany'; noun: Noun; rel?: Cond }
-  | { t: 'count'; op: Op; n: string; noun: Noun; rel?: Cond }
+  /** bare：说实际的个数（“2 个订单”），只用在解释里。 */
+  | { t: 'count'; op: Op; n: string; noun: Noun; rel?: Cond; bare?: true }
   | { t: 'attr'; attr: Id; of: NP }
   | { t: 'const'; id: Id }
   | { t: 'lit'; v: Lit }
@@ -122,6 +123,8 @@ export type Term =
   | { t: 'obj'; id: Id }
   | { t: 'you' }
   | { t: 'val'; v: Lit }
+  /** 只在求值时出现：已经算出来的值。 */
+  | { t: 'raw'; v: string }
   | { t: 'const'; id: Id }
   | { t: 'attr'; f: Id; x: Term }
   | { t: 'calc'; op: '+' | '-' | '*' | '/'; a: Term; b: Term }

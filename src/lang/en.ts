@@ -25,9 +25,9 @@ function pluralWord(w: string): string {
   return `${w}s`;
 }
 
-/** “member of staff” 变的是第一个词，其余变最后一个词。 */
+/** “member of staff”“ancestor of” 变的是介词前面的词，其余变最后一个词。 */
 export function plural(noun: string): string {
-  const [head, ...tail] = noun.split(/ (?=of )/);
+  const [head, ...tail] = noun.split(/ (?=(?:of|for|to|in|on|at|with|from|by|against)\b)/);
   const ws = head.split(' ');
   ws.push(pluralWord(ws.pop()!));
   return [ws.join(' '), ...tail].join(' ');
@@ -681,6 +681,7 @@ export class Say {
       case 'which': return `which ${more(x, 'pl')}`;
       case 'howmany': return `how many ${more(x, 'pl')}`;
       case 'count': {
+        if (x.bare) return x.n === '0' ? `no ${more(x, 'sg')}` : `${x.n} ${more(x, x.n === '1' ? 'sg' : 'pl')}`;
         if (!COUNT[x.op]) throw new Unsayable();
         return `${COUNT[x.op]} ${x.n} ${more(x, this.plural(x) ? 'pl' : 'sg')}`;
       }
@@ -955,4 +956,6 @@ export const en = {
   parse,
   define,
   say: (ast: Ast, lex: Lexicon) => new Say(lex).say(ast),
+  /** 半句话：不带句号。 */
+  phrase: (c: Cond, lex: Lexicon) => new Say(lex).clause(c),
 };

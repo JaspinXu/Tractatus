@@ -12,6 +12,8 @@ import type { AskAst, Cond, Form, Id, Noun, NP, Op, RuleAst, Sense, Term, Var } 
 /** 变量该怎么称呼。hole：正在描述的那个东西（写进定语时它是空位）。 */
 interface Names {
   of: (v: string) => NP;
+  /** 已经算出来的值怎么写。 */
+  raw?: (v: string) => NP;
   hole?: string;
   /** 已经落座的量词，由外到内：说的时候也要按这个先后。 */
   seated?: string[];
@@ -27,6 +29,9 @@ export function termToNP(t: Term, names: Names): NP {
     case 'var': return t.v === names.hole ? { t: 'gap' } : names.of(t.v);
     case 'obj': return { t: 'name', id: t.id };
     case 'you': return { t: 'you' };
+    case 'raw':
+      if (!names.raw) throw new Unsayable();
+      return names.raw(t.v);
     case 'const': return { t: 'const', id: t.id };
     case 'val': return { t: 'lit', v: t.v };
     case 'attr': return { t: 'attr', attr: t.f, of: termToNP(t.x, names) };
@@ -215,6 +220,3 @@ export function plainAst(s: Sense, overlap: (a: Id, b: Id) => boolean, list = fa
   throw new Unsayable();
 }
 
-/** 结论 → 一句断言，变量换成具体的东西。 */
-export const ground = (f: Form, name: (v: string) => NP): Cond => toCond(f, { of: name });
-export type { Id };
