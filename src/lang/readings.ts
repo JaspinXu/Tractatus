@@ -279,11 +279,11 @@ class Expand {
     const xs = fields(c);
     const { op, xs: names } = xs[at] as Extract<NP, { t: 'list' }>;
     const put = (x: NP, s: NP = xs[0]) => refill(c, xs.map((y, i) => (i === at ? x : i ? y : s)));
-    if (at === 0) return this.cond({ t: 'and', xs: names.map((x) => put(x, x)) }, pos);
+    if (at === 0) return this.cond({ t: 'and', xs: names.map((x) => put(x, x)), apart: true }, pos);
     const own = (x: NP) => !!kindOf(x) || ['new', 'which', 'howmany'].includes(root(x).t);
     if (xs.some((x, i) => i > 0 && i !== at && (own(x) || x.t === 'list'))) throw new Fault('list-mixed');
     // 主语引出来的东西只能引一次
-    const all = (how: 'and' | 'or'): Cond => (own(xs[0]) ? { t: 'apply', subj: xs[0], body: { t: how, xs: names.map((x) => put(x, { t: 'gap' })) } } : { t: how, xs: names.map((x) => put(x)) });
+    const all = (how: 'and' | 'or'): Cond => (own(xs[0]) ? { t: 'apply', subj: xs[0], body: { t: how, xs: names.map((x) => put(x, { t: 'gap' })) } } : { t: how, xs: names.map((x) => put(x)), apart: true });
     // 没有推荐小安和小博：两个都没有，还是不全有？
     if (denies(c) || (c.t === 'cmp' && c.op === '!=')) return again('list-not', all('and'), all('or'));
     if (kindOf(xs[0]) === 'none' && op === 'and') return again('list-not', all('or'), all('and'));
@@ -436,7 +436,7 @@ export function readings(raw: Ast): Reading[] {
   ];
   return product(items).map(({ v, code, ahead, after }) => {
     const { if: _, unless: __, ...rest } = ast;
-    const out: RuleAst = { ...rest, then: v.flatMap((x) => (x.k === 'then' ? (x.c.t === 'and' ? x.c.xs : [x.c]).map((c) => ({ mode: x.mode, c })) : [])) };
+    const out: RuleAst = { ...rest, then: v.flatMap((x) => (x.k === 'then' ? (x.c.t === 'and' && x.c.apart ? x.c.xs : [x.c]).map((c) => ({ mode: x.mode, c })) : [])) };
     for (const x of v) if (x.k !== 'then') out[x.k] = x.c;
     // 结论里托出来的，放到条件的最后引入
     if (ahead?.length) out.if = all(out.if, ...ahead, ...(after ?? []));

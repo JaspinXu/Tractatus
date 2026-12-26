@@ -89,6 +89,8 @@ export type Cond = (
   spread?: true;
   /** 展开读法时搭出来的句式，意思准确，但不是人会说的样子；呈现时先换别的说法。 */
   made?: true;
+  /** 由并列的名字展开来的（小安和小博是会员）：放在结论里，就是各自一个结论。 */
+  apart?: true;
 };
 
 export type Mode = 'is' | 'must' | 'do';

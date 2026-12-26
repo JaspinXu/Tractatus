@@ -7,7 +7,7 @@
 import { NEGATED } from './build.ts';
 import { isAuto, not } from './elaborate.ts';
 import { Unsayable } from './en.ts';
-import type { AskAst, Cond, Form, Id, Noun, NP, Op, RuleAst, Sense, Term, Var } from './types.ts';
+import type { AskAst, Claim, Cond, Form, Id, Noun, NP, Op, RuleAst, Sense, Term, Var } from './types.ts';
 
 /** 变量该怎么称呼。hole：正在描述的那个东西（写进定语时它是空位）。 */
 interface Names {
@@ -149,6 +149,10 @@ function call(vars: Var[]): Map<string, { noun: Noun; letter?: string }> {
 
 const simple = (f: Form): boolean => f.t === 'pred' || f.t === 'has' || f.t === 'isa' || f.t === 'cmp' || (f.t === 'not' && ['pred', 'has', 'isa'].includes(f.f.t));
 
+/** 几条要求说的是同一个“每个顾客”：只引一次，放在一起说。 */
+const together = (cs: Claim[], late: boolean): { mode: Claim['mode']; fs: Form[] }[] =>
+  late && cs.every((c) => c.mode === 'must') ? [{ mode: 'must', fs: cs.map((c) => c.f) }] : cs.map((c) => ({ mode: c.mode, fs: [c.f] }));
+
 /** “必须满足：……”后面的话都会被它包进去，所以合成一个，放在最后说。 */
 function tail(then: RuleAst['then']): RuleAst['then'] {
   const wide = then.filter((x) => x.mode === 'must' && ['and', 'or', 'nor', 'such'].includes(x.c.t));
@@ -199,13 +203,13 @@ export function plainAst(s: Sense, overlap: (a: Id, b: Id) => boolean, list = fa
       ...(all?.length && { all }),
       ...(done.length && { after: done.map((f) => toCond(f, ref)) }),
       ...(xs.length && { if: xs.length > 1 || list ? { t: 'and', xs, ...(list && { list }) } : xs[0] }),
-      then: tail(s.concls.map(({ mode, f }) => ({
+      then: tail(together(s.concls, late.length > 0).map(({ mode, fs }) => ({
         mode,
         c: late.reduceRight<Cond>((c, x, i) => {
           const when = i === late.length - 1 ? parts(s.body).filter((g) => !isAuto(g) && about(g)).map((g) => toCond(g, ref)) : [];
           const n = names.get(x.v)!;
           return { t: 'such', all: true, noun: n.noun, letter: n.letter!, ...(when.length && { when: when.length > 1 ? { t: 'and', xs: when } : when[0] }), body: c };
-        }, toCond(f, ref)),
+        }, fs.length > 1 ? { t: 'and', list: true, xs: fs.map((f) => toCond(f, ref)) } : toCond(fs[0], ref)),
       }))),
     };
   }
