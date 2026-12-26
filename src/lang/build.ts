@@ -1,5 +1,6 @@
 /** 两种语言的文法共用的 AST 小工具。 */
 import type { Hit, P } from './grammar.ts';
+import type { Part } from './lexicon.ts';
 import type { Cond, NP, Op } from './types.ts';
 
 export const NEGATED: Record<Op, Op> = { '=': '!=', '!=': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
@@ -29,6 +30,24 @@ export function negate(c: Cond): Cond | null {
     case 'cmp': return { ...c, op: NEGATED[c.op] };
     default: return null;
   }
+}
+
+/** 句式里各位置说出来的先后；和编号一致就不写。 */
+export function mention(parts: Part[]): { order?: number[] } {
+  const order = [0, ...parts.flatMap((p) => ('slot' in p ? [p.slot] : []))];
+  return order.every((s, i) => s === i) ? {} : { order };
+}
+
+/** 有管辖范围的词组：换了先后，意思就变了。 */
+export const scoped = (x: NP): boolean => {
+  const r = x.t === 'attr' || x.t === 'part' ? x.of : undefined;
+  return r ? scoped(r) : x.t === 'each' || x.t === 'none' || x.t === 'notall' || x.t === 'count';
+};
+
+/** 照这种句式说，量词的先后还和原来一样吗？ */
+export function sameScope(c: Extract<Cond, { t: 'pred' }>, parts: Part[]): boolean {
+  const said = (order: number[]) => order.filter((i) => scoped(c.args[i])).join();
+  return said(c.order ?? c.args.map((_, i) => i)) === said(mention(parts).order ?? c.args.map((_, i) => i));
 }
 
 /** 从句里宾语的空位：gap2 → gap。 */
@@ -88,7 +107,7 @@ export function bullets(item: P<Cond>, tail: string[]): P<Cond[]> {
 /** 一句话里所有直接的条件（不进关系从句）。 */
 export function conds(c: Cond): Cond[] {
   if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'mixed') return c.xs.flatMap(conds);
-  if (c.t === 'apply') return conds(c.body);
+  if (c.t === 'apply' || c.t === 'such') return conds(c.body);
   return [c];
 }
 
@@ -101,6 +120,7 @@ export function mapNP(c: Cond, f: (np: NP) => NP | undefined): Cond {
       case 'attr': return { ...x, of: np(x.of) };
       case 'calc': return { ...x, xs: x.xs.map(np) };
       case 'part': return { ...x, of: np(x.of) };
+      case 'agg': return { ...x, ...(x.rel && { rel: cond(x.rel) }), ...(x.such && { such: cond(x.such) }) };
       default: return 'rel' in x && x.rel ? { ...x, rel: cond(x.rel) } : x;
     }
   };
@@ -112,6 +132,7 @@ export function mapNP(c: Cond, f: (np: NP) => NP | undefined): Cond {
       case 'has': return { ...x, of: np(x.of) };
       case 'there': return { ...x, np: np(x.np) };
       case 'apply': return { ...x, subj: np(x.subj), body: cond(x.body) };
+      case 'such': return { ...x, ...(x.when && { when: cond(x.when) }), body: cond(x.body) };
       default: return { ...x, xs: x.xs.map(cond) };
     }
   };

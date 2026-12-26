@@ -53,18 +53,23 @@ export type NP =
   | { t: 'calc'; op: '+' | '-' | '*' | '/'; xs: NP[] }
   /** 10% of … / ……的 10%。 */
   | { t: 'part'; n: string; of: NP }
-  | { t: 'agg'; op: 'number' | 'sum' | 'max' | 'min'; attr?: Id; noun: Noun; rel?: Cond };
+  /** such 和 letter：定语放不下时，“使得（……）的订单甲的数量”。 */
+  | { t: 'agg'; op: 'number' | 'sum' | 'max' | 'min'; attr?: Id; noun: Noun; rel?: Cond; letter?: string; such?: Cond };
 
 /** 条件，或者一句话的主干。 */
 export type Cond = (
-  | { t: 'pred'; pred: Id; args: NP[]; neg?: boolean; done?: boolean }
+  /** order：各位置说出来的先后，和编号一致时不写。量词谁管谁由它决定。 */
+  | { t: 'pred'; pred: Id; args: NP[]; neg?: boolean; done?: boolean; order?: number[] }
   | { t: 'cmp'; op: Op; a: NP; b: NP }
   | { t: 'isa'; a: NP; kind: Id; neg?: boolean }
   | { t: 'has'; attr: Id; of: NP; neg?: boolean }
   | { t: 'there'; np: NP }
+  /** 对于每个商店甲，…… / 有至少 n 个商店甲使得……：别的句式放不下时，它总放得下。 */
+  | { t: 'such'; all?: true; ask?: 'which' | 'howmany'; op?: Op; n?: string; noun: Noun; letter: string; when?: Cond; body: Cond }
   /** 一个主语，几个谓语：“某顾客是会员且提交某订单”。 */
   | { t: 'apply'; subj: NP; body: Cond }
-  | { t: 'and'; xs: Cond[] }
+  /** list：一定要逐条列出，写在一行会接错地方。 */
+  | { t: 'and'; xs: Cond[]; list?: true }
   | { t: 'or'; xs: Cond[] }
   | { t: 'nor'; xs: Cond[] }
   /** “和”与“或”混用、又没有说清怎么分组。 */
@@ -93,6 +98,8 @@ export interface AskAst {
   form: AskForm;
   c?: Cond;
   np?: NP;
+  /** 不倒装，整句放在“Is it so that …”后面。 */
+  wide?: true;
 }
 
 /** 问句后面紧跟的答案：写下来就是一条自动核对的例子。 */
@@ -139,6 +146,8 @@ export interface Var {
   /** 引入它时用的名词和字母，呈现时沿用。 */
   noun?: Noun;
   letter?: string;
+  /** 来自结论里的“每个……”，不是在条件里引入的，所以不避开别的东西。 */
+  lifted?: true;
 }
 
 export type Head =
@@ -156,8 +165,8 @@ export interface Rule {
 }
 
 export type Sense =
-  /** 对 vars 里的一切：body 成立，则每个结论成立。结论自己还可以带上只属于它的变量和条件。 */
-  | { t: 'rule'; vars: Var[]; body: Form; concls: { mode: Mode; f: Form; vars: Var[]; when: Form }[] }
+  /** 对 vars 里的一切：body 成立，则每个结论成立。 */
+  | { t: 'rule'; vars: Var[]; body: Form; concls: { mode: Mode; f: Form }[] }
   | { t: 'ask'; form: AskForm; free?: Var; vars: Var[]; f?: Form; x?: Term; type?: Type }
   | { t: 'answer'; a: AnswerAst['a'] }
   | { t: 'def'; ast: DefAst };

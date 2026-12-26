@@ -58,7 +58,7 @@ const quantified = (x: NP) => {
 /** 一个条件里直接出现的名词短语，按说出来的先后。 */
 function fields(c: Cond): NP[] {
   switch (c.t) {
-    case 'pred': return c.args;
+    case 'pred': return (c.order ?? c.args.map((_, i) => i)).map((i) => c.args[i]);
     case 'cmp': return [c.a, c.b];
     case 'isa': return [c.a];
     case 'has': return [c.of];
@@ -68,7 +68,11 @@ function fields(c: Cond): NP[] {
 }
 function refill(c: Cond, xs: NP[]): Cond {
   switch (c.t) {
-    case 'pred': return { ...c, args: xs };
+    case 'pred': {
+      const args = [...c.args];
+      (c.order ?? xs.map((_, i) => i)).forEach((i, k) => (args[i] = xs[k]));
+      return { ...c, args };
+    }
     case 'cmp': return { ...c, a: xs[0], b: xs[1] };
     case 'isa': return { ...c, a: xs[0] };
     case 'has': return { ...c, of: xs[0] };
@@ -106,6 +110,7 @@ export class Expand {
   private np(x: NP, pos: Pos): V<NP>[] {
     if (x.t === 'attr' || x.t === 'part') return each(this.np(x.of, pos), (of) => ({ ...x, of }));
     if (x.t === 'calc') return each(product(x.xs.map((y) => this.np(y, pos))), (xs) => ({ ...x, xs }));
+    if (x.t === 'agg' && x.such) return each(this.cond(x.such, 'fixed'), (such) => ({ ...x, such }));
     if (!('rel' in x) || !x.rel) return [{ v: x }];
     const inner: Pos =
       x.t === 'new' ? (pos === 'concl' ? 'intro' : pos) : (x.t === 'each' || x.t === 'none') && pos === 'concl' ? 'intro' : x.t === 'which' || x.t === 'howmany' ? 'intro' : 'fixed';
@@ -120,6 +125,7 @@ export class Expand {
         if (flat) return flat.flatMap((v) => each(this.cond(v.v, pos), (x) => x).map((y) => join(v, y, y.v)));
         return each(product(c.xs.map((x) => this.cond(x, pos))), (xs) => ({ ...c, xs }));
       }
+      case 'such': return each(product([c.when ? this.cond(c.when, 'fixed') : [{ v: null }], this.cond(c.body, 'fixed')] as V<Cond | null>[][]), ([when, body]) => ({ ...c, ...(when && { when }), body: body! }));
       case 'nor': return each(product(c.xs.map((x) => this.cond(x, pos))), (xs) => ({ ...c, xs }));
       case 'mixed': return groupings(c.xs, c.ops).flatMap((g) => this.cond(g, pos).map((y) => ({ ...y, code: 'and-or' })));
       case 'apply': {
@@ -143,6 +149,25 @@ export class Expand {
       const yes = tight(c.t === 'cmp' ? { ...c, op: NEGATED[c.op] } : negate(c)!);
       const put = (t: 'none' | 'notall') => refill(yes, [reroot(xs[0], { t, ...plain(e) }), ...xs.slice(1)]);
       return again('every-not', put('none'), put('notall'));
+    }
+
+    // 双重否定：Ann does not place no order，有人当肯定，有人当加强的否定
+    const neg = 'neg' in c && !!c.neg;
+    const first = q.indexOf('none');
+    const no = neg ? q.findIndex((x, k) => x === 'none' && k > 0) : q.findIndex((x, k) => x === 'none' && k > first);
+    if (c.t !== 'there' && no > 0) {
+      const obj = root(xs[no]) as Extract<NP, { t: 'none' }>;
+      const some: NP = { t: 'count', op: '>=', n: '1', ...plain(obj) };
+      const put = (o: NP, s?: 'each' | 'none') => tight(refill(neg ? negate(c)! : c, xs.map((x, m) => (m === no ? reroot(x, o) : m === first && s ? reroot(x, { t: s, ...plain(root(x) as typeof obj) }) : x))));
+      return again('double-not', ...(neg ? [put(some), put(obj)] : [put(some, 'each'), put(some, 'none')]));
+    }
+
+    // Ann does not place every order：漏了几个，还是一个都没有？
+    const every = q.findIndex((x, k) => x === 'each' && k > 0);
+    if (c.t === 'pred' && c.neg && every > 0) {
+      const e = root(xs[every]) as Extract<NP, { t: 'each' }>;
+      const some = thereIs(e, tight(c), every, { op: '>=', n: '1' });
+      return again('not-every', some, tight(refill(negate(c)!, xs.map((x, m) => (m === every ? reroot(x, { t: 'none', ...plain(e) }) : x)))));
     }
 
     // At least 2 judges score every entry：先数人，还是先看每一篇？

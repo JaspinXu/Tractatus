@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { bullets, chain, definite, fill, mapNP, negate, openGap } from './build.ts';
+import { bullets, chain, definite, fill, mapNP, mention, negate, openGap, sameScope } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -148,7 +148,10 @@ const quantity: P<{ op: Op; n: string }> = seq(
 
 const N = (n: 'sg' | 'pl'): P<NounPhrase> => rule(`en.N.${n}`, () => seq([noun(n), opt(rel(n))], (noun, rel) => (rel ? { noun, rel } : { noun })));
 
+const suchThat: P<Cond> = seq([kw('such that'), kw('('), S_, kw(')')], (_, __, c) => c);
 const agg: P<NP> = rule('en.AGG', () => alt<NP>(
+  seq([kw('the number of'), noun('pl'), letter, suchThat], (_, noun, letter, such) => ({ t: 'agg', op: 'number', noun, letter, such })),
+  seq([alt<{ op: 'sum' | 'max' | 'min'; attr: Id }>(seq([kw('the sum of the'), attrNoun('pl')], (_, attr) => ({ op: 'sum', attr })), seq([kw('the largest'), attrNoun('sg')], (_, attr) => ({ op: 'max', attr })), seq([kw('the smallest'), attrNoun('sg')], (_, attr) => ({ op: 'min', attr }))), kw('of the'), noun('pl'), letter, suchThat], (a, _, noun, letter, such) => ({ t: 'agg', ...a, noun, letter, such })),
   seq([kw('the number of'), N('pl')], (_, n) => ({ t: 'agg', op: 'number', ...n })),
   seq([kw('the sum of the'), attrNoun('pl'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'sum', attr, ...n })),
   seq([kw('the largest'), attrNoun('sg'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'max', attr, ...n })),
@@ -233,10 +236,11 @@ const verb = (form: VForm, skip?: 'one'): P<Cond> => eachPred((p, v) => {
   return slots.flatMap((k) => {
     const out: P<Cond>[] = [];
     const yes = inflect(v, form);
-    if (yes) out.push(map(pattern(yes, k), (args) => ({ t: 'pred', pred: p.id, args })));
+    const order = mention(v.parts);
+    if (yes) out.push(map(pattern(yes, k), (args) => ({ t: 'pred', pred: p.id, args, ...order })));
     if (form === 'sg' || form === 'pl') {
       const no = inflect(v, isBe(v) ? 'be' : 'do');
-      if (no) out.push(seq([kw(NOT[form][isBe(v) ? 'be' : 'do']), pattern(no, k)], (_, args) => ({ t: 'pred', pred: p.id, args, neg: true, loose: true })));
+      if (no) out.push(seq([kw(NOT[form][isBe(v) ? 'be' : 'do']), pattern(no, k)], (_, args) => ({ t: 'pred', pred: p.id, args, ...order, neg: true, loose: true })));
     }
     return out;
   });
@@ -295,13 +299,23 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
 const clause: P<Cond> = rule('en.CLAUSE', () =>
   bind(only(np, (s) => s.np.t !== 'you'), (s) => map(vp(s.pl ? 'pl' : 'sg'), (c) => fill(c, s.np))));
 
+function S_(c: Ctx, i: number) { return S(c, i); }
 const some = (s: Sub) => s.np.t === 'new' || s.np.t === 'none' || s.np.t === 'count';
 const there: P<Cond> = alt(
   seq([kw('there is'), only(np0, (s) => some(s) && !s.pl)], (_, s): Cond => ({ t: 'there', np: s.np })),
   seq([kw('there are'), only(np0, (s) => some(s) && s.pl)], (_, s): Cond => ({ t: 'there', np: s.np })),
 );
 
-const S1: P<Cond> = rule('en.S1', () => alt(clause, there, block));
+/** 别的句式放不下时：for every shop A, … / there are at least 2 shops A such that … */
+const such: P<Cond> = alt<Cond>(
+  seq([kw('for every'), noun('sg'), letter, kw(','), S_], (_, noun, letter, __, body) => ({ t: 'such', all: true, noun, letter, body })),
+  seq([words('there is a', 'there is an'), noun('sg'), letter, kw('such that'), S_], (_, noun, letter, __, body) => ({ t: 'such', op: '>=', n: '1', noun, letter, body })),
+  seq([kw('there is no'), noun('sg'), letter, kw('such that'), S_], (_, noun, letter, __, body) => ({ t: 'such', op: '<=', n: '0', noun, letter, body })),
+  bind(seq([words('there are', 'there is'), quantity], (_, q) => q), (q) => seq([alt(noun('pl'), noun('sg')), letter, kw('such that'), S_], (noun, letter, _, body): Cond => ({ t: 'such', ...q, noun, letter, body }))),
+);
+/** 括号里自成一组：the order is late and (the order is damaged or …)。 */
+const group: P<Cond> = seq([kw('('), only(S_, (c) => c.t === 'and' || c.t === 'or' || c.t === 'such'), kw(')')], (_, c) => c);
+const S1: P<Cond> = rule('en.S1', () => alt(clause, there, such, group, block));
 const S: P<Cond> = rule('en.S', () => chain(S1, conj));
 const block: P<Cond> = rule('en.BLOCK', () => {
   const list = bullets(S, [',', ';']);
@@ -326,9 +340,12 @@ const must: P<Concl> = alt(
   )),
   seq([only(np0, (s) => s.np.t === 'none'), kw('may'), vp1('base')], (s, _, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
   seq([kw('there must be'), only(np0, some)], (_, s): Concl => ({ mode: 'must', c: { t: 'there', np: s.np } })),
+  seq([kw('it must hold that'), S_], (_, c): Concl => ({ mode: 'must', c })),
 );
 
-const concl: P<Concl> = rule('en.CONCL', () => alt(map(clause, (c): Concl => ({ mode: 'is', c })), map(there, (c): Concl => ({ mode: 'is', c })), must, order));
+/** then for every customer B, … */
+const forEvery: P<Concl> = seq([kw('for every'), noun('sg'), letter, opt(suchThat), kw(','), (c: Ctx, i: number) => concl(c, i)], (_, noun, letter, when, __, x) => ({ mode: x.mode, c: { t: 'such', all: true, noun, letter, ...(when && { when }), body: x.c } }));
+const concl: P<Concl> = rule('en.CONCL', () => alt(forEvery, map(clause, (c): Concl => ({ mode: 'is', c })), map(there, (c): Concl => ({ mode: 'is', c })), must, order));
 /** “A or B”不能断言，但要读得懂，才说得出为什么不能。 */
 const orClaim: P<Concl[]> = map(only(S, (c) => c.t === 'or'), (c) => [{ mode: 'is', c }]);
 const andSep = alt(kw('and'), seq([kw(','), kw('and')], () => ''));
@@ -336,8 +353,11 @@ const concls = alt(many(concl, andSep), orClaim);
 const unless = seq([opt(kw(',')), kw('unless'), S], (_, __, c) => c);
 
 const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond }> = (() => {
-  const each = only(np0, (s) => s.np.t === 'each');
-  const all = seq([kw('for'), many(each, words('and', ',')), kw(',')], (_, xs) => xs.map((s) => s.np));
+  const each = alt(
+    map(only(np0, (s) => s.np.t === 'each'), (s) => s.np),
+    seq([kw('every'), noun('sg'), letter, opt(rel('sg'))], (_, noun, letter, rel): NP => ({ t: 'new', noun, letter, ...(rel && { rel }) })),
+  );
+  const all = seq([kw('for'), many(each, words('and', ',')), kw(',')], (_, xs) => xs);
   const done: P<Cond> = (c, i) => act('base')(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { ...fill(h.v, you), done: true } as Cond, i: h.i }));
   const after = seq([kw('after you'), many(done, kw('and')), kw(',')], (_, xs) => xs);
   const ifs = seq([kw('if'), S, alt(kw(', then'), kw('then'), kw(','))], (_, c) => c);
@@ -393,7 +413,13 @@ const question: P<AskAst> = (() => {
       seq([kw('is'), only(np1, (s) => !s.pl), opt(kw('not')), gapped('be')], (_, s, not, c) => put(not ? negate(c)! : c, s.np)),
     );
   };
+  const wide = (w: string, ask: 'which' | 'howmany'): P<AskAst> =>
+    seq([kw(w), noun('pl'), letter, kw('are such that'), S_], (_, noun, letter, __, body) => ({ t: 'ask', form: ask, c: { t: 'such', ask, noun, letter, body } }));
   return alt<AskAst>(
+    seq([kw('is it so that'), S_], (_, c) => ({ t: 'ask', form: 'whether', c })),
+    seq([kw('why is it so that'), S_], (_, c) => ({ t: 'ask', form: 'why', c })),
+    wide('which', 'which'),
+    wide('how many', 'howmany'),
     map(inverted, (c) => ({ t: 'ask', form: 'whether', c })),
     seq([kw('why'), inverted], (_, c) => ({ t: 'ask', form: 'why', c })),
     seq([words('what is', 'who is'), only(np, (s) => definite(s.np))], (_, s) => ({ t: 'ask', form: 'value', np: s.np })),
@@ -636,7 +662,8 @@ export class Say {
   }
 
   np(x: NP): string {
-    const more = (n: { noun: Noun; rel?: Cond }, num: 'sg' | 'pl') => this.noun(n.noun, num) + (n.rel ? ` ${this.rel(n.rel, n.noun, num)}` : '');
+    const full = (n: { noun: Noun; rel?: Cond }, num: 'sg' | 'pl') => this.noun(n.noun, num) + (n.rel ? ` ${this.rel(n.rel, n.noun, num)}` : '');
+    const more = full;
     switch (x.t) {
       case 'name': return this.lex.word(this.lex.names.get(x.id)!, 'en');
       case 'const': return this.lex.word(this.lex.consts.get(x.id)!, 'en');
@@ -664,6 +691,7 @@ export class Say {
       case 'calc': return x.xs.map((y) => (y.t === 'calc' || y.t === 'part' ? `(${this.np(y)})` : this.np(y))).join(` ${x.op === '*' ? '×' : x.op} `);
       case 'part': return `${Rat.of(x.n).mul(Rat.of(100)).show()}% of ${this.np(x.of)}`;
       case 'agg': {
+        const more = (n: { noun: Noun; rel?: Cond }, num: 'sg' | 'pl') => (x.such ? `${this.noun(x.noun, 'pl')} ${x.letter} such that (${this.inline(x.such)})` : full(n, num));
         if (x.op === 'number') return `the number of ${more(x, 'pl')}`;
         if (x.op === 'sum') return `the sum of the ${this.attr(x.attr!, 'pl')} of the ${more(x, 'pl')}`;
         return `the ${x.op === 'max' ? 'largest' : 'smallest'} ${this.attr(x.attr!)} of the ${more(x, 'pl')}`;
@@ -705,6 +733,7 @@ export class Say {
     switch (c.t) {
       case 'pred': {
         const v = this.lex.verb(this.lex.preds.get(c.pred)!, 'en');
+        if (!sameScope(c, v.parts)) throw new Unsayable();
         if (!c.neg) {
           const p = inflect(v, form);
           if (!p) throw new Unsayable();
@@ -759,32 +788,51 @@ export class Say {
     }
   }
 
-  clause(c: Cond): string {
+  clause(c: Cond, indent = '', list = false): string {
     if (c.t === 'there') return `there ${this.plural(c.np) ? 'are' : 'is'} ${this.np(c.np)}`;
+    if (c.t === 'such') {
+      const n = this.noun(c.noun);
+      const body = this.cond(c.body, indent, list);
+      if (c.all) return `for every ${n} ${c.letter}, ${body}`;
+      const one = c.op === '>=' && c.n === '1';
+      const none = c.op === '<=' && c.n === '0';
+      if (one || none) return `there is ${none ? 'no' : article(n)} ${n} ${c.letter} such that ${body}`;
+      return `there are ${this.np({ t: 'count', op: c.op!, n: c.n!, noun: c.noun })} ${c.letter} such that ${body}`;
+    }
     if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'mixed') throw new Unsayable();
     const s = this.subject(c);
     return `${this.np(s)} ${this.vp(c.t === 'apply' ? c.body : c, this.plural(s) ? 'pl' : 'sg')}`;
   }
 
   /** 条件：同一种连词写在一行；一混用就改成逐条列出。 */
-  cond(c: Cond, indent = ''): string {
-    if (c.t !== 'and' && c.t !== 'or' && c.t !== 'nor') return this.clause(c);
-    const flat = (x: Cond) => x.t !== 'and' && x.t !== 'or' && x.t !== 'nor' && !(x.t === 'apply' && (x.body.t === 'and' || x.body.t === 'or') && x.body.t !== c.t);
-    if (c.t !== 'nor' && c.xs.every(flat)) return c.xs.map((x) => this.clause(x)).join(` ${c.t} `);
+  cond(c: Cond, indent = '', list = false): string {
+    if (c.t !== 'and' && c.t !== 'or' && c.t !== 'nor') return this.clause(c, indent, list);
+    const flat = (x: Cond) => x.t !== 'such' && x.t !== 'and' && x.t !== 'or' && x.t !== 'nor' && !(x.t === 'apply' && (x.body.t === 'and' || x.body.t === 'or') && x.body.t !== c.t);
+    if (c.t !== 'nor' && !(list ||= 'list' in c && !!c.list) && c.xs.every(flat)) return c.xs.map((x) => this.clause(x)).join(` ${c.t} `);
     const head = c.t === 'and' ? 'all of these hold' : c.t === 'or' ? 'any of these holds' : 'none of these holds';
-    return `${head}:\n${c.xs.map((x) => `${indent}- ${this.cond(x, `${indent}  `)}`).join('\n')}\n${indent}`.trimEnd();
+    return `${head}:\n${c.xs.map((x) => `${indent}- ${this.cond(x, `${indent}  `, list)}`).join('\n')}\n${indent}`.trimEnd();
+  }
+
+  /** 写在一行里：嵌套的“且/或”用括号。 */
+  inline(c: Cond): string {
+    if (c.t === 'and' || c.t === 'or') return c.xs.map((x) => (x.t === 'and' || x.t === 'or' || x.t === 'such' ? `(${this.inline(x)})` : this.inline(x))).join(` ${c.t} `);
+    if (c.t === 'nor') throw new Unsayable();
+    return c.t === 'such' ? this.clause({ ...c, body: { t: 'and', xs: [c.body] } }).replace(/all of these hold:\n- /, '') : this.clause(c);
   }
 
   concl({ mode, c }: Concl): string {
+    if (c.t === 'such' && c.all && c.body.t !== 'such') return `for every ${this.noun(c.noun)} ${c.letter}${c.when ? ` such that (${this.inline(c.when)})` : ''}, ${this.concl({ mode, c: c.body })}`;
     if (mode === 'is') return this.clause(c);
     if (mode === 'do') {
       if (c.t !== 'pred') throw new Unsayable();
       return this.vp(c, 'base').replace(/^not /, 'do not ');
     }
     if (c.t === 'there') return `there must be ${this.np(c.np)}`;
+    if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'such') return `it must hold that ${this.cond(c)}`;
     const s = this.subject(c);
     const body = c.t === 'apply' ? c.body : c;
     if (s.t === 'none') return `${this.np(s)} may ${this.vp(body, 'base')}`;
+    if (body.t === 'cmp' && body.op === '!=') return `${this.np(s)} must not ${this.vp({ ...body, op: '=' }, 'base')}`;
     return `${this.np(s)} must ${this.vp(body, 'base')}`;
   }
 
@@ -796,8 +844,10 @@ export class Say {
       const c = this.cond(r.if);
       lead.push(`if ${c}${c.includes('\n') ? '\nthen' : ', then'}`);
     }
-    const u = r.unless ? `, unless ${this.cond(r.unless)}` : '';
-    return `${[...lead, r.then.map((x) => this.concl(x)).join(' and ')].join(' ')}${u}`;
+    // 列表之后接着说，要另起一行
+    const then = r.then.map((x) => this.concl(x)).reduce((a, b) => `${a}${a.includes('\n') ? '\n' : ' '}and ${b}`);
+    const u = r.unless ? `${then.includes('\n') ? '\n' : ', '}unless ${this.cond(r.unless)}` : '';
+    return `${[...lead, then].join(' ')}${u}`;
   }
 
   invert(c: Cond): string {
@@ -814,6 +864,8 @@ export class Say {
   ask(a: AskAst): string {
     if (a.form === 'value') return `what is ${this.np(a.np!)}`;
     const c = a.c!;
+    if (c.t === 'such' && c.ask) return `${c.ask === 'which' ? 'which' : 'how many'} ${this.noun(c.noun, 'pl')} ${c.letter} are such that ${this.cond(c.body)}`;
+    if (c.t === 'such' || c.t === 'nor' || a.wide) return `${a.form === 'why' ? 'why ' : ''}is it so that ${this.cond(c)}`;
     if (a.form === 'whether') return this.invert(c);
     if (a.form === 'why') return `why ${this.invert(c)}`;
     if (c.t !== 'pred') return this.clause(c);

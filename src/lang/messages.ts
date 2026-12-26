@@ -55,6 +55,7 @@ interface Text {
 }
 
 const q = (s: string) => `“${s}”`;
+const stop = (s: string, mark: string) => (/[?？]$/.test(s) ? s : s + mark);
 const each = (xs: string[], or: string) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(or === '、' ? '、' : ', ')}${or === '、' ? '、' : ' or '}${xs.at(-1)}`);
 
 export const TEXTS: Record<string, Text> = {
@@ -71,8 +72,8 @@ export const TEXTS: Record<string, Text> = {
   },
   trap: {
     ref: '3.323',
-    en: (a) => `${q(a.word)} is left out of this language: ${(a.trap as Trap).why.en}. Write ${(a.trap as Trap).say.en}.`,
-    zh: (a) => `这门语言里没有${q(a.word)}：${(a.trap as Trap).why.zh}。可以这样写：${(a.trap as Trap).say.zh}。`,
+    en: (a) => `${q(a.word)} is left out of this language: ${stop((a.trap as Trap).why.en, '.')} Write ${(a.trap as Trap).say.en}.`,
+    zh: (a) => `这门语言里没有${q(a.word)}：${stop((a.trap as Trap).why.zh, '。')}可以这样写：${(a.trap as Trap).say.zh}。`,
   },
   'odd-date': {
     ref: '3.323',
@@ -290,6 +291,11 @@ export const TEXTS: Record<string, Text> = {
     ref: '4.023',
     en: (a, s) => `Which ${s.noun(a.noun)}? Name one, or write “every ${s.noun(a.noun)} …”.`,
     zh: (a, s) => `是哪一个${s.noun(a.noun)}？叫出名字，或者写“每个${s.noun(a.noun)}”。`,
+  },
+  'two-in-one': {
+    ref: '3.25',
+    en: () => 'These are two rules in one sentence. Give each its own full stop.',
+    zh: () => '这是两条规则写在了一句话里，请分成两句。',
   },
   'not-doable': {
     ref: '4.023',

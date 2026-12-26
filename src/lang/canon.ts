@@ -5,15 +5,22 @@
  * 三个地方要用：列出一句话的几种读法、把证明写成话、描述会出矛盾的情形。
  */
 import { NEGATED } from './build.ts';
+import { not } from './elaborate.ts';
 import { Unsayable } from './en.ts';
-import type { Lexicon } from './lexicon.ts';
-import type { AskAst, Cond, Form, Id, Noun, NP, RuleAst, Sense, Term, Var } from './types.ts';
+import type { AskAst, Cond, Form, Id, Noun, NP, Op, RuleAst, Sense, Term, Var } from './types.ts';
 
 /** 变量该怎么称呼。hole：正在描述的那个东西（写进定语时它是空位）。 */
 interface Names {
   of: (v: string) => NP;
   hole?: string;
+  /** 已经落座的量词，由外到内：说的时候也要按这个先后。 */
+  seated?: string[];
+  /** 量词怎么说：塞进句子里；用“有……的……”；或者起个字母，用“……使得……”。 */
+  style?: Style;
+  /** 还没用过的字母。 */
+  letters?: string[];
 }
+export type Style = 'in' | 'there' | 'such';
 
 export function termToNP(t: Term, names: Names): NP {
   switch (t.t) {
@@ -29,7 +36,13 @@ export function termToNP(t: Term, names: Names): NP {
       const b = termToNP(t.b, names);
       return a.t === 'calc' && a.op === t.op && (t.op === '+' || t.op === '*') ? { ...a, xs: [...a.xs, b] } : { t: 'calc', op: t.op, xs: [a, b] };
     }
-    case 'agg': return { t: 'agg', op: t.op, noun: { kind: t.kind }, ...(t.of?.t === 'attr' && { attr: t.of.f }), ...rel(t.f, t.v, names) };
+    case 'agg': {
+      const head = { t: 'agg' as const, op: t.op, noun: { kind: t.kind }, ...(t.of?.t === 'attr' && { attr: t.of.f }) };
+      if (names.style !== 'such' || t.f.t === 'true') return { ...head, ...rel(t.f, t.v, names) };
+      const [letter, ...letters] = names.letters ?? [];
+      if (!letter) throw new Unsayable();
+      return { ...head, letter, such: toCond(t.f, { ...names, letters, of: (v) => (v === t.v ? { t: 'ref', letter } : names.of(v)) }) };
+    }
   }
 }
 
@@ -38,13 +51,15 @@ const isAuto = (f: Form) => f.t === 'cmp' && !!f.auto;
 
 /** 关于 v 的几个条件 → 定语。 */
 function rel(f: Form, v: string, names: Names): { rel?: Cond } {
-  const xs = parts(f).filter((x) => !isAuto(x)).map((x) => toCond(x, { ...names, hole: v }));
+  const xs = parts(f).filter((x) => !isAuto(x)).map((x) => toCond(x, { ...names, hole: v, seated: [], style: 'in' }));
   return xs.length ? { rel: xs.length > 1 ? { t: 'and', xs } : xs[0] } : {};
 }
 
 const mentions = (x: unknown, v: string): boolean => JSON.stringify(x).includes(`{"t":"var","v":"${v}"}`);
 /** v 在这个条件里直接占着的位置（或在它的“……的……”最里面）。 */
 function seat(f: Form, v: string): number {
+  // 里面还有一层量词时，看最里面的主干；那一层的定语里提到 v 就不行，指不到
+  if ((f.t === 'all' || f.t === 'num') && !parts(f.when).some((x) => !isAuto(x) && mentions(x, v))) return seat(f.f, v);
   const at = (t: Term): boolean => (t.t === 'var' ? t.v === v : t.t === 'attr' && at(t.x));
   const xs = f.t === 'pred' ? f.xs : f.t === 'cmp' ? [f.a, f.b] : f.t === 'has' || f.t === 'isa' ? [f.x] : [];
   const hits = xs.flatMap((x, i) => (mentions(x, v) ? [i] : []));
@@ -53,13 +68,22 @@ function seat(f: Form, v: string): number {
 
 /** 把带量词的名词短语放进 f 里 v 的位置。 */
 function seated(f: Form, v: string, np: NP, names: Names): Cond {
-  return toCond(f, { ...names, hole: undefined, of: (w) => (w === v ? np : w === names.hole ? { t: 'gap' } : names.of(w)) });
+  return toCond(f, { ...names, seated: [...(names.seated ?? []), v], of: (w) => (w === v ? np : names.of(w)) });
+}
+
+/** 量词按由外到内的先后说；主语总是先说的，所以它若在里层就没法这样说。 */
+function spoken(xs: Term[], names: Names): { order?: number[] } {
+  const seats = (names.seated ?? []).map((v) => xs.findIndex((x) => mentions(x, v))).filter((i) => i >= 0);
+  if (seats.indexOf(0) > 0) throw new Unsayable();
+  const rest = xs.map((_, i) => i).filter((i) => !seats.includes(i) && i > 0);
+  const order = [0, ...seats.filter((i) => i > 0), ...rest];
+  return seats.length > 1 && order.some((s, i) => s !== i) ? { order } : {};
 }
 
 export function toCond(f: Form, names: Names): Cond {
   switch (f.t) {
     case 'true': throw new Unsayable();
-    case 'pred': return { t: 'pred', pred: f.p, args: f.xs.map((x) => termToNP(x, names)), ...(f.done && { done: true }) };
+    case 'pred': return { t: 'pred', pred: f.p, args: f.xs.map((x) => termToNP(x, names)), ...(f.done && { done: true }), ...spoken(f.xs, names) };
     case 'isa': return { t: 'isa', a: termToNP(f.x, names), kind: f.kind };
     case 'has': return { t: 'has', attr: f.f, of: termToNP(f.x, names) };
     case 'cmp': return { t: 'cmp', op: f.op, a: termToNP(f.a, names), b: termToNP(f.b, names) };
@@ -72,32 +96,37 @@ export function toCond(f: Form, names: Names): Cond {
       const g = f.f;
       if (g.t === 'pred' || g.t === 'isa' || g.t === 'has') return { ...toCond(g, names), neg: true } as Cond;
       if (g.t === 'cmp') return toCond({ ...g, op: NEGATED[g.op] }, names);
-      if (g.t === 'all') {
-        const k = seat(g.f, g.v);
-        if (k >= 0) return seated(g.f, g.v, { t: 'notall', noun: { kind: g.kind }, ...rel(g.when, g.v, names) }, names);
-      }
       return { t: 'nor', xs: g.t === 'or' ? g.fs.map((x) => toCond(x, names)) : [toCond(g, names)] };
     }
     case 'all': {
+      if (names.style === 'such' && f.when.t === 'true') return lettered(f, { all: true }, f.f, names);
+      if (names.style && names.style !== 'in') return toCond({ t: 'num', v: f.v, kind: f.kind, when: f.when, f: not(f.f), op: '<=', n: '0' }, names);
       if (seat(f.f, f.v) >= 0) return seated(f.f, f.v, { t: 'each', noun: { kind: f.kind }, ...rel(f.when, f.v, names) }, names);
       if (f.f.t === 'not' && seat(f.f.f, f.v) >= 0) return seated(f.f.f, f.v, { t: 'none', noun: { kind: f.kind }, ...rel(f.when, f.v, names) }, names);
       throw new Unsayable();
     }
     case 'num': {
-      if (f.op === '!=') return { t: 'nor', xs: [toCond({ ...f, op: '=' }, names)] };
       const items = [...parts(f.when), ...parts(f.f)].filter((x) => !isAuto(x));
+      if (names.style === 'such' && items.length) return lettered(f, { op: f.op, n: f.n }, items.length > 1 ? { t: 'and', fs: items } : items[0], names);
       const make = (r: { rel?: Cond }): NP => (f.op === '<=' && f.n === '0' ? { t: 'none', noun: { kind: f.kind }, ...r } : { t: 'count', op: f.op, n: f.n, noun: { kind: f.kind }, ...r });
       const and = (fs: Form[]): Form => (fs.length === 1 ? fs[0] : { t: 'and', fs });
       // 主干用最后一个能让它落座的条件，其余的写成定语；都不行就说“有……”
-      for (let i = items.length - 1; i >= 0; i--) {
+      for (let i = names.style === 'there' ? -1 : items.length - 1; i >= 0; i--) {
         const x = items[i];
-        if (x.t !== 'pred' || seat(x, f.v) < 0) continue;
+        if (!['pred', 'num', 'all'].includes(x.t) || seat(x, f.v) < 0) continue;
         const others = items.filter((_, k) => k !== i);
         return seated(x, f.v, make(others.length ? rel(and(others), f.v, names) : {}), names);
       }
       return { t: 'there', np: make(items.length ? rel(and(items), f.v, names) : {}) };
     }
   }
+}
+
+/** 起个字母：对于每个商店甲，…… / 有至少 2 个商店甲使得……。 */
+function lettered(f: { v: string; kind: Id }, q: { all?: true; op?: Op; n?: string }, body: Form, names: Names): Cond {
+  const [letter, ...letters] = names.letters ?? [];
+  if (!letter) throw new Unsayable();
+  return { t: 'such', ...q, noun: { kind: f.kind }, letter, body: toCond(body, { ...names, letters, of: (v) => (v === f.v ? { t: 'ref', letter } : names.of(v)) }) };
 }
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -116,13 +145,33 @@ function call(vars: Var[]): Map<string, { noun: Noun; letter?: string }> {
 
 const simple = (f: Form): boolean => f.t === 'pred' || f.t === 'has' || f.t === 'isa' || f.t === 'cmp' || (f.t === 'not' && ['pred', 'has', 'isa'].includes(f.f.t));
 
+/** “必须满足：……”后面的话都会被它包进去，所以合成一个，放在最后说。 */
+function tail(then: RuleAst['then']): RuleAst['then'] {
+  const wide = then.filter((x) => x.mode === 'must' && ['and', 'or', 'nor', 'such'].includes(x.c.t));
+  if (then.length < 2 || !wide.length) return then;
+  return [...then.filter((x) => !wide.includes(x)), { mode: 'must', c: { t: 'and', list: true, xs: wide.map((x) => x.c) } }];
+}
+
 /** 一句话最直白的说法。 */
-export function plainAst(s: Sense, _lex: Lexicon): RuleAst | AskAst {
+export function plainAst(s: Sense, overlap: (a: Id, b: Id) => boolean, list = false, style: Style = 'in'): RuleAst | AskAst {
   if (s.t === 'rule') {
-    if (s.concls.some((c) => c.vars.length)) throw new Unsayable();
     const names = call(s.vars);
-    const ref: Names = { of: (v) => (names.get(v)!.letter ? { t: 'ref', letter: names.get(v)!.letter } : { t: 'ref', noun: names.get(v)!.noun }) };
-    const body = parts(s.body).filter((x) => !isAuto(x));
+    const used = [...names.values()].map((n) => n.letter);
+    const letters = [...LETTERS].filter((l) => !used.includes(l));
+    const ref: Names = {
+      style, letters,
+      of: (v) => {
+        const n = names.get(v);
+        if (!n) throw new Unsayable();
+        return n.letter ? { t: 'ref', letter: n.letter } : { t: 'ref', noun: n.noun };
+      },
+    };
+    const done = parts(s.body).filter((x) => x.t === 'pred' && x.done);
+    // 结论里的“每个顾客”包括条件里提到的那一个；提到句首就会变成“另外的每个顾客”，所以留在结论里说
+    const late = style === 'such' ? s.vars.filter((x) => x.lifted && s.vars.some((y) => y !== x && overlap(x.kind, y.kind))) : [];
+    const about = (f: Form) => late.some((x) => mentions(f, x.v));
+    const early = s.vars.filter((x) => !late.includes(x));
+    const body = parts(s.body).filter((x) => !isAuto(x) && !done.includes(x) && !about(x));
     // 先说可以引入东西的条件；引不出来的，在句首用“对于每个……”引
     const seen = new Set<string>();
     const intro = (v: string): NP => {
@@ -131,21 +180,37 @@ export function plainAst(s: Sense, _lex: Lexicon): RuleAst | AskAst {
       const n = names.get(v)!;
       return { t: 'new', noun: n.noun, ...(n.letter && { letter: n.letter }) };
     };
-    const inline = body.every(simple) && s.vars.every((x) => {
+    const inline = !done.length && body.every(simple) && !late.length && s.vars.every((x) => {
       const first = body.find((f) => mentions(f, x.v));
       return first && first.t !== 'not' && seat(first, x.v) >= 0;
     });
-    const all = inline ? undefined : s.vars.map((x): NP => {
+    const all = inline ? undefined : early.map((x): NP => {
       const n = names.get(x.v)!;
       return n.letter ? { t: 'new', noun: n.noun, letter: n.letter } : { t: 'each', noun: n.noun };
     });
-    const xs = body.map((f) => toCond(f, inline ? { of: intro } : ref));
+    const xs = body.map((f) => toCond(f, inline ? { of: intro, style, letters } : ref));
     return {
       t: 'rule',
       ...(all?.length && { all }),
-      ...(xs.length && { if: xs.length > 1 ? { t: 'and', xs } : xs[0] }),
-      then: s.concls.map(({ mode, f }) => ({ mode, c: toCond(f, ref) })),
+      ...(done.length && { after: done.map((f) => toCond(f, ref)) }),
+      ...(xs.length && { if: xs.length > 1 || list ? { t: 'and', xs, ...(list && { list }) } : xs[0] }),
+      then: tail(s.concls.map(({ mode, f }) => ({
+        mode,
+        c: late.reduceRight<Cond>((c, x, i) => {
+          const when = i === late.length - 1 ? parts(s.body).filter((g) => !isAuto(g) && about(g)).map((g) => toCond(g, ref)) : [];
+          const n = names.get(x.v)!;
+          return { t: 'such', all: true, noun: n.noun, letter: n.letter!, ...(when.length && { when: when.length > 1 ? { t: 'and', xs: when } : when[0] }), body: c };
+        }, toCond(f, ref)),
+      }))),
     };
+  }
+  if (s.t === 'ask' && s.f && !s.vars.length) {
+    const letters = [...LETTERS];
+    const names: Names = { style, letters, of: () => { throw new Unsayable(); } };
+    if (!s.free) return { t: 'ask', form: s.form, wide: true, c: toCond(s.f, names) };
+    const letter = letters.shift()!;
+    const { v, kind } = s.free;
+    return { t: 'ask', form: s.form, c: { t: 'such', ask: s.form as 'which', noun: { kind }, letter, body: toCond(s.f, { ...names, of: (w) => (w === v ? { t: 'ref', letter } : names.of(w)) }) } };
   }
   throw new Unsayable();
 }

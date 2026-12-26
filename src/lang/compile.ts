@@ -4,7 +4,7 @@
  * 逐句往下读：每句话只能用它前面已经定义的词，所以后面加的定义不会改变前面句子的意思。
  * 每句话都用两种语言的文法各读一遍，把所有读得通的意思收集起来，恰好一个才收下（3.25）。
  */
-import { plainAst } from './canon.ts';
+import { plainAst, type Style } from './canon.ts';
 import { elaborate } from './elaborate.ts';
 import { en, inflections, Unsayable } from './en.ts';
 import { Fault } from './fault.ts';
@@ -328,8 +328,9 @@ export class Program {
     if (ast.t === 'def' || ast.t === 'answer') return SURFACES[lang].say(ast, this.lex);
     const want = identify(sense, this.lex).key;
     const tried: string[] = [];
-    // 先照原来的句式说；说出来有歧义，或者这种语言没有这种句式，就换成最直白的说法
-    for (const make of [() => ast, () => plainAst(sense, this.lex)]) {
+    const plain = (list: boolean, style: Style) => plainAst(sense, (a, b) => this.lex.overlap(a, b), list, style);
+    // 先照原来的句式说；说出来有歧义，或者这种语言没有这种句式，就换成最直白的说法；还不行就逐条列出
+    for (const make of [() => ast, () => plain(false, 'in'), () => plain(true, 'in'), () => plain(true, 'there'), () => plain(true, 'such')]) {
       try {
         const text = SURFACES[lang].say(make(), this.lex);
         if (this.means(text) === want) return text;

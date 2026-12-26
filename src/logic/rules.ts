@@ -50,13 +50,12 @@ function heads(f: Form, yes: boolean): Part[] {
 }
 
 export function toRules(s: Extract<Sense, { t: 'rule' }>): Rule[] {
-  return s.concls.flatMap(({ mode, f, vars, when }): Rule[] => {
-    const all = [...s.vars, ...vars];
-    const body = and(s.body, when);
-    if (mode === 'must') return [{ vars: all, body, head: { t: 'need', f }, mode }];
+  const { vars, body } = s;
+  return s.concls.flatMap(({ mode, f }): Rule[] => {
+    if (mode === 'must') return [{ vars, body, head: { t: 'need', f }, mode }];
     return heads(f, true).map((p) => {
       if (mode === 'do' && p.head.t !== 'pred') throw new Fault('not-doable');
-      return { vars: [...all, ...p.vars], body: and(body, ...p.when), head: p.head, mode };
+      return { vars: [...vars, ...p.vars], body: and(body, ...p.when), head: p.head, mode };
     });
   });
 }

@@ -4,6 +4,7 @@
  * 先把逻辑式化成规范形：换算到基本单位、合取析取不计先后、约束变量重新命名、词条换成与语言无关的叫法，再取 SHA-256。
  * 指纹相同，意思一定相同；指纹不同，只说明没有化成同一个样子（一般的等价判定不了）。
  */
+import { not } from './elaborate.ts';
 import type { Lexicon } from './lexicon.ts';
 import { Rat } from './rational.ts';
 import type { DefAst, Form, Id, Lit, Sense, Term, Type, Var } from './types.ts';
@@ -55,10 +56,8 @@ class Key {
       case 'not': return `!${this.form(f.f, at, depth)}`;
       case 'and':
       case 'or': return `(${[...new Set(f.fs.map((x) => this.form(x, at, depth)))].sort().join(f.t === 'and' ? '&' : '|')})`;
-      case 'all': {
-        const inner: Label = (v) => (v === f.v ? `y${depth}` : at(v));
-        return `all{y${depth}:${this.lex.key(f.kind)}|${this.form(f.when, inner, depth + 1)}→${this.form(f.f, inner, depth + 1)}}`;
-      }
+      // “每个都……”就是“没有哪个不……”，两种说法是一个意思
+      case 'all': return this.form({ t: 'num', v: f.v, kind: f.kind, when: f.when, f: not(f.f), op: '<=', n: '0' }, at, depth);
       case 'num': {
         const inner: Label = (v) => (v === f.v ? `y${depth}` : at(v));
         const items = [f.when, f.f].flatMap((x) => (x.t === 'and' ? x.fs : x.t === 'true' ? [] : [x])).map((x) => this.form(x, inner, depth + 1));
@@ -134,7 +133,7 @@ class Key {
       }
       case 'ask': return `ask ${s.form} ${s.x ? this.term(s.x, (v) => v, 0) : this.closed(s.vars, [s.f!], '', s.free)}`;
       // 一句话有几个结论，就是几条规则；先说哪条都一样
-      case 'rule': return [...new Set(s.concls.flatMap((c) => (c.f.t === 'and' ? c.f.fs : [c.f]).map((f) => this.closed([...s.vars, ...c.vars], [s.body, c.when, f], c.mode))))].sort().join(' ; ');
+      case 'rule': return [...new Set(s.concls.flatMap((c) => (c.f.t === 'and' ? c.f.fs : [c.f]).map((f) => this.closed(s.vars, [s.body, f], c.mode))))].sort().join(' ; ');
     }
   }
 }

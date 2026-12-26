@@ -11,6 +11,7 @@ SGD is a unit. = 新元是一种单位。
 A customer can place an order. = 顾客可以提交订单。
 A customer can refer a customer. = 顾客可以推荐顾客。
 A shop can send an order to an address. = 商店可以把订单寄到地址。
+A shop can offer an order to a customer. = 商店可以给顾客提供订单。
 A customer can be a member. = 顾客可以是会员。
 An order can be damaged. = 订单可以是损坏的。
 An order can be late. = 订单可以延误。

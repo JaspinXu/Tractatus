@@ -1,0 +1,198 @@
+/** 1 世界就是所发生的一切：由文字里的事实和规则推出的一切，不多也不少。 */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ask, compile, judge } from '../src/index.ts';
+
+const run = (text: string) => {
+  const p = compile(text);
+  assert.deepEqual(p.problems.map((x) => x.text), [], text);
+  return judge(p);
+};
+const answers = (text: string) => run(text).answers.map((a) => a.text);
+
+const FAMILY = `
+A person is a kind of thing. = 人员是一种事物。
+A person can be a parent of a person. = 人员可以是人员的家长。
+A person can be an ancestor of a person. = 人员可以是人员的祖先。
+If person A is a parent of person B, then A is an ancestor of B.
+If person A is a parent of person B and B is an ancestor of person C, then A is an ancestor of C.
+Ada, Ben, Cat, Dan and Eve are people.
+Ada is a parent of Ben. Ben is a parent of Cat. Cat is a parent of Dan.
+`;
+
+test('递归：祖先的祖先还是祖先', () => {
+  assert.deepEqual(answers(`${FAMILY} Is Ada an ancestor of Dan? Is Dan an ancestor of Ada? Which people is Ada an ancestor of? How many people are ancestors of Dan? 哪些人员是 Dan 的祖先？`), [
+    'Yes.', 'No.', 'Ben, Cat and Dan.', '3.', 'Ada、Ben、Cat。',
+  ]);
+});
+
+const SHOP = `
+A customer is a kind of thing. = 顾客是一种事物。
+An order is a kind of thing. = 订单是一种事物。
+SGD is a unit. = 新元是一种单位。
+A customer can be a member. = 顾客可以是会员。
+A customer can be trusted. = 顾客可以是可信的。
+A customer can place an order. = 顾客可以提交订单。
+An order has a total in SGD. = 订单有总额，以新元计。
+An order has a fee in SGD. = 订单有费用，以新元计。
+An order has an age in days. = 订单有账龄，以天计。
+An order can have a coupon, which is a text. = 订单可以有优惠码，是文本。
+An order can be damaged. = 订单可以是损坏的。
+An order can be refundable. = 订单可以是可退款的。
+You can refund an order. = 你可以为订单退款。
+You can thank a customer. = 你可以感谢顾客。
+Ann and Bob are customers.
+O1, O2 and O3 are orders.
+Ann places O1. Ann places O2. Bob places O3.
+O1's total is 120 SGD. O2's total is 30 SGD. O3's total is 75.5 SGD.
+O1's age is 12 days. O2's age is 45 days. O3's age is 1 week.
+`;
+
+test('没有说出、也推不出的，就不是事实', () => {
+  assert.deepEqual(answers(`${SHOP} Ann is a member. Is Ann a member? Is Bob a member? Is Bob not a member? Does Bob place O1?`), ['Yes.', 'No.', 'Yes.', 'No.']);
+});
+
+test('规则、除非、单位换算、精确的小数', () => {
+  const rules = `
+If an order's age is at most 30 days, then the order is refundable, unless the order is damaged.
+Every order's fee is 5% of the order's total.
+O3 is damaged.
+`;
+  assert.deepEqual(answers(`${SHOP}
+If an order's age is at most 30 days, then the order is refundable, unless the order is damaged.
+If an order is damaged, then the order's fee is 0 SGD.
+If an order is not damaged, then the order's fee is 5% of the order's total + (1 SGD × 2).
+O3 is damaged.
+Which orders are refundable? What is the fee of O1? What is the fee of O2? What is O3's age?`), ['O1.', '8 SGD.', '3.5 SGD.', '7 days.']);
+  void rules;
+});
+
+test('计数、求和、最大最小', () => {
+  assert.deepEqual(answers(`${SHOP}
+If the number of orders that a customer places is at least 2, then the customer is trusted.
+Which customers are trusted?
+What is the sum of the totals of the orders that Ann places?
+What is the largest total of the orders?
+What is the smallest age of the orders that Ann places?
+How many orders does Ann place?
+What is the number of orders whose total is less than 100 SGD?`), ['Ann.', '150 SGD.', '120 SGD.', '12 days.', '2.', '2.']);
+});
+
+test('全称、没有、恰好', () => {
+  assert.deepEqual(answers(`${SHOP}
+O1 is damaged. O2 is damaged.
+If a customer is a member and every order that the customer places is damaged, then the customer is trusted.
+Ann is a member. Bob is a member.
+Is Ann trusted? Is Bob trusted? Does Ann place exactly 2 orders? Does Bob place no order? Is every order damaged?`), ['Yes.', 'No.', 'Yes.', 'No.', 'No.']);
+});
+
+test('5.53 不同的记号，不同的东西：不会自己和自己成一对', () => {
+  const text = `
+A customer is a kind of thing. A city is a kind of thing.
+A customer has a home, which is a city.
+A customer can be suspicious.
+If customer A's home is a city and customer B's home is the city, then A is suspicious.
+Ann, Bob and Cat are customers. Paris and Rome are cities.
+Ann's home is Paris. Bob's home is Paris. Cat's home is Rome.
+Which customers are suspicious?`;
+  assert.deepEqual(answers(text), ['Ann and Bob.']);
+});
+
+test('可能没有的属性', () => {
+  assert.deepEqual(answers(`${SHOP} O1's coupon is "X10". Which orders have a coupon? Is O1's coupon "X10"? Is O2's coupon "X10"? What is O2's coupon?`), ['O1.', 'Yes.', 'No.', 'None.']);
+});
+
+test('要做的事：按句子的先后，不重复；做完一件才轮到下一件', () => {
+  const r = run(`${SHOP}
+If an order is damaged, then refund the order.
+O1 is damaged. O3 is damaged.
+After you refund an order, if a customer places the order, then thank the customer.
+Do you refund O1? Which orders do you refund? Do you thank Ann?`);
+  assert.deepEqual(r.todo.map((t) => t.text), ['Refund O1.', 'Refund O3.']);
+  assert.deepEqual(r.answers.map((a) => a.text), ['Yes.', 'O1 and O3.', 'No.']);
+});
+
+test('4.46 又是又不是：指出相撞的两句话', () => {
+  const r = run(`${SHOP}
+Every order that is damaged is refundable.
+No order whose age is more than 30 days is refundable.
+O2 is damaged.`);
+  assert.equal(r.clashes.length, 1);
+  const c = r.clashes[0];
+  assert.equal(c.text, 'O2 is refundable, and O2 is not refundable.');
+  assert.deepEqual(c.items.map((i) => r.program.items[i].text), ['Every order that is damaged is refundable.', 'No order whose age is more than 30 days is refundable.']);
+  assert.equal(r.ok, false);
+});
+
+test('一个属性只能有一个值', () => {
+  const r = run(`${SHOP} O1's total is 99 SGD.`);
+  assert.equal(r.clashes.length, 1);
+  assert.equal(r.clashes[0].text, "O1's total is 120 SGD, and O1's total is 99 SGD.");
+  assert.equal(run(`${SHOP} O3's age is 7 days.`).clashes.length, 0, '一周就是七天，不矛盾');
+});
+
+test('must 是要求，不是事实：没做到就指出来', () => {
+  const r = run(`${SHOP}
+Every order that is damaged must have a coupon.
+No customer may place more than 1 order.
+O3 is damaged.`);
+  assert.deepEqual(r.broken.map((b) => b.text), ['O3 has no coupon.', 'Ann places 2 orders: O1 and O2.']);
+});
+
+test('按定义总该有的属性，没给就指出来', () => {
+  const r = run(`${SHOP} O4 is an order. O4's total is 5 SGD. If an order's age is at most 3 days, then refund the order.`);
+  assert.deepEqual(r.missing.map((m) => m.text), ["O4's age is not given."]);
+});
+
+test('3.332 靠自己不成立才成立的话，不是话', () => {
+  const p = compile(`${SHOP} If an order is not refundable, then the order is refundable.`);
+  const r = judge(p);
+  assert.equal(r.problems[0].code, 'paradox');
+  assert.equal(r.ok, false);
+});
+
+test('答案写在问题后面，就是一条自动核对的例子', () => {
+  const good = run(`${SHOP} Does Ann place O1? Yes. Which orders does Ann place? O2 and O1. How many orders does Bob place? 1. What is O1's total? 120 SGD. Which orders are damaged? None. Is O1 damaged? No.`);
+  assert.deepEqual(good.failed, []);
+  const bad = run(`${SHOP} Does Ann place O3? Yes. 小明。`.replace('小明。', ''));
+  assert.equal(bad.failed.length, 1);
+  assert.equal(bad.failed[0].text, 'The answer is “No.”, not “Yes.”.');
+});
+
+test('为什么：一层一层说到事实为止', () => {
+  const r = run(`${SHOP}
+If a customer is a member and the customer places an order, then the order is refundable.
+If a customer places at least 2 orders, then the customer is a member.
+Why is O1 refundable? 为什么 O1 是可退款的？`);
+  assert.equal(r.answers[0].text, [
+    'Because of sentence 28:',
+    '· Ann is a member, because of sentence 29:',
+    '  · Ann places 2 orders: O1 and O2.',
+    '· Ann places O1. (18)',
+  ].join('\n'));
+  assert.equal(r.answers[1].text, [
+    '依据第 28 句：',
+    '· Ann 是会员，依据第 29 句：',
+    '  · Ann 提交 2 个订单：O1、O2。',
+    '· Ann 提交 O1。（18）',
+  ].join('\n'));
+});
+
+test('为什么不：每条规则差在哪里', () => {
+  const r = run(`${SHOP}
+If an order's age is at most 30 days, then the order is refundable.
+Every order that is damaged is refundable.
+Why is O2 not refundable?`);
+  assert.equal(r.answers[0].text, [
+    'Nothing makes it so.',
+    '· Sentence 28 would need: O2\'s age is at most 30 days. But O2\'s age is 45 days.',
+    '· Sentence 29 would need: O2 is damaged.',
+  ].join('\n'));
+});
+
+test('单独问一句，用哪种语言都行', () => {
+  const p = compile(`${SHOP} O1 is damaged.`);
+  assert.equal(ask(p, 'Which orders are damaged?').text, 'O1.');
+  assert.equal(ask(p, 'Ann 提交多少个订单？').text, '2。');
+  assert.match(ask(p, 'Which parcels are damaged?').text, /parcels/);
+});

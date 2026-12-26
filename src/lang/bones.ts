@@ -71,9 +71,7 @@ export function bones(s: Sense, lex: Lexicon): string {
   const head = all(s.vars);
   const body = s.body.t === 'true' ? '' : form(s.body);
   return s.concls.map((c) => {
-    const more = all(c.vars);
-    const when = [body, c.when.t === 'true' ? '' : form(c.when)].filter(Boolean).join(' ∧ ');
     const f = c.mode === 'must' ? `□${group(c.f)}` : c.mode === 'do' ? `!${group(c.f)}` : form(c.f);
-    return `${[head, more].filter(Boolean).join(' ')}${head || more ? '  ' : ''}${when ? `${when} → ` : ''}${f}`;
+    return `${head}${head ? '  ' : ''}${body ? `${body} → ` : ''}${f}`;
   }).join(' ;  ');
 }
