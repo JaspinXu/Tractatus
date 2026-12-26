@@ -47,6 +47,7 @@ const EN: Trap[] = [
 ];
 
 const ZH: Trap[] = [
+  { words: ['被'], why: { en: 'a passive can leave out who does it', zh: '被动的说法可以不说是谁做的' }, say: { en: 'the one who does it first: “某顾客提交该订单”; for nobody, “任何顾客都没有提交该订单”', zh: '先说是谁：“某顾客提交该订单”；没有人，就写“任何顾客都没有提交该订单”' } },
   { words: ['所有', '全部', '一切', '凡是', '凡', '各个', '各'], why: { en: '“所有” can mean each one by itself or all of them together', zh: '“所有”可以是一个一个地说，也可以是合在一起说' }, say: { en: '“每个订单都……”; for a total, “……之和”', zh: '“每个订单都……”；要说合计就写“……之和”' } },
   { words: ['一些', '有些', '某些', '有的', '若干', '几个', '多个', '许多', '很多', '不少', '大多数', '多数', '大部分', '部分', '少数', '少量', '大量'], why: { en: 'how many is that?', zh: '到底是多少？' }, say: { en: 'a number: “至少 3 个订单”', zh: '写个数：“至少 3 个订单”' } },
   { words: ['只有', '只能', '只', '仅限', '仅', '唯有'], why: { en: '“只有会员……” rules out the others; it does not say that every member does', zh: '“只有会员免运费”排除了别人，但没说清会员是不是人人都免' }, say: { en: '“任何不是会员的顾客都不……”, and if you also mean it, “每个是会员的顾客都……”', zh: '“任何不是会员的顾客都不……”；如果也是这个意思，再加一句“每个是会员的顾客都……”' } },

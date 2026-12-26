@@ -92,6 +92,17 @@ Which customers are suspicious?`;
   assert.deepEqual(answers(text), ['Ann and Bob.']);
 });
 
+test('5.53 几个结论各避开各的：小博也推荐小安', () => {
+  const text = `A person is a kind of thing. = 人员是一种事物。
+A person can refer a person. = 人员可以推荐人员。
+Ann, Bob and Cat are people.`;
+  for (const rule of ['Every person refers Ann and Bob.', 'Every person refers Ann and refers Bob.', 'For every person, the person refers Ann and the person refers Bob.']) {
+    assert.deepEqual(answers(`${text}\n${rule}\nWhich people refer Ann? Which people refer Bob?`), ['Bob and Cat.', 'Ann and Cat.'], rule);
+  }
+  const no = run(`${text}\nNo person refers Ann or Bob.\nBob refers Ann.`);
+  assert.equal(no.clashes.length, 1);
+});
+
 test('可能没有的属性', () => {
   assert.deepEqual(answers(`${SHOP} O1's coupon is "X10". Which orders have a coupon? Is O1's coupon "X10"? Is O2's coupon "X10"? What is O2's coupon?`), ['O1.', 'Yes.', 'No.', 'None.']);
 });

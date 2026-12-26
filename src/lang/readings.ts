@@ -209,6 +209,8 @@ class Expand {
     /** 第 k 个位置“一个都没有”：否定由它来说，动词就不再否定。 */
     const zero = (k: number) => tight(neg ? negate(put(k, none(root(xs[k]) as Full)))! : put(k, none(root(xs[k]) as Full)));
     if (c.t === 'there') return each(this.np(c.np, pos), (np) => ({ ...c, np }));
+    const l = xs.findIndex((x) => x.t === 'list');
+    if (l >= 0) return this.list(c, pos, l, again);
 
     // Every … not …：一个都不，还是不都？
     if (c.loose && q[0] === 'each') {
@@ -260,6 +262,22 @@ class Expand {
     return each(product(xs.map((x) => this.np(x, pos))), (ys) => refill(c, ys));
   }
 
+  /** 几个名字并列：“推荐小安或小博”就是“推荐小安或推荐小博”。 */
+  private list(c: Cond, pos: Pos, at: number, again: (code: string, ...cs: Cond[]) => V<Cond>[]): V<Cond>[] {
+    const xs = fields(c);
+    const { op, xs: names } = xs[at] as Extract<NP, { t: 'list' }>;
+    const put = (x: NP, s: NP = xs[0]) => refill(c, xs.map((y, i) => (i === at ? x : i ? y : s)));
+    if (at === 0) return this.cond({ t: 'and', xs: names.map((x) => put(x, x)) }, pos);
+    const own = (x: NP) => !!kindOf(x) || ['new', 'which', 'howmany'].includes(root(x).t);
+    if (xs.some((x, i) => i > 0 && i !== at && (own(x) || x.t === 'list'))) throw new Fault('list-mixed');
+    // 主语引出来的东西只能引一次
+    const all = (how: 'and' | 'or'): Cond => (own(xs[0]) ? { t: 'apply', subj: xs[0], body: { t: how, xs: names.map((x) => put(x, { t: 'gap' })) } } : { t: how, xs: names.map((x) => put(x)) });
+    // 没有推荐小安和小博：两个都没有，还是不全有？
+    if (denies(c) || (c.t === 'cmp' && c.op === '!=')) return again('list-not', all('and'), all('or'));
+    if (kindOf(xs[0]) === 'none' && op === 'and') return again('list-not', all('or'), all('and'));
+    return this.cond(all(op), pos);
+  }
+
   /**
    * any / 任何。在否定里是“一个都没有”，在条件和问题里是“有这么一个”，在一句话的开头是“每一个”；
    * 别处（宾语、比较）有人当“每一个”，有人当“随便哪一个”，就列出两种。
@@ -283,6 +301,7 @@ class Expand {
     if (c.t !== 'pred') return as(this.cond(c, 'concl'));
     const xs = fields(c);
     const at = (t: NP['t']) => xs.findIndex((x) => root(x).t === t);
+    if (c.neg && at('list') > 0) throw new Fault('not-every-do');
     if (!c.neg) return at('new') < 0 ? as(this.cond(c, 'concl')) : [{ v: { mode: 'do', c } }];
     // 不要为每个订单退款：一个都不退，还是不必全退？
     if (at('each') > 0) throw new Fault('not-every-do');
@@ -385,7 +404,7 @@ export function readings(raw: Ast): Reading[] {
   ];
   return product(items).map(({ v, code, ahead, after }) => {
     const { if: _, unless: __, ...rest } = ast;
-    const out: RuleAst = { ...rest, then: v.filter((x) => x.k === 'then').map(({ mode, c }) => ({ mode, c })) };
+    const out: RuleAst = { ...rest, then: v.flatMap((x) => (x.k === 'then' ? (x.c.t === 'and' ? x.c.xs : [x.c]).map((c) => ({ mode: x.mode, c })) : [])) };
     for (const x of v) if (x.k !== 'then') out[x.k] = x.c;
     // 结论里托出来的，放到条件的最后引入
     if (ahead?.length) out.if = all(out.if, ...ahead, ...(after ?? []));

@@ -50,6 +50,8 @@ export type NP =
   | { t: 'howmany'; noun: Noun; rel?: Cond }
   /** bare：说实际的个数（“2 个订单”），只用在解释里。 */
   | { t: 'count'; op: Op; n: string; noun: Noun; rel?: Cond; bare?: true }
+  /** 几个名字并列：Ann and Bob / 草稿或已付款。读法展开之后就没有它了。 */
+  | { t: 'list'; op: 'and' | 'or'; xs: NP[] }
   | { t: 'attr'; attr: Id; of: NP }
   | { t: 'const'; id: Id }
   | { t: 'lit'; v: Lit }
@@ -173,9 +175,16 @@ export interface Rule {
   mode: Mode;
 }
 
+/** 一个结论。when：它自己的前提，只来自“不同的记号，不同的东西”：小博也推荐小安，只是不推荐自己。 */
+export interface Claim {
+  mode: Mode;
+  f: Form;
+  when?: Form;
+}
+
 export type Sense =
   /** 对 vars 里的一切：body 成立，则每个结论成立。 */
-  | { t: 'rule'; vars: Var[]; body: Form; concls: { mode: Mode; f: Form }[] }
+  | { t: 'rule'; vars: Var[]; body: Form; concls: Claim[] }
   | { t: 'ask'; form: AskForm; free?: Var; vars: Var[]; f?: Form; x?: Term; type?: Type }
   | { t: 'answer'; a: AnswerAst['a'] }
   | { t: 'def'; ast: DefAst };

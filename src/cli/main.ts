@@ -78,7 +78,7 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
     const at = src.at(x.a);
     const it = p.items[x.item];
     const said = it?.link && x.a >= it.link.a ? it.link.text : it?.text ?? '';
-    out.push(`${red('✗')} ${bold(it?.no ?? '')}  ${dim(`${at.file}:${at.line}:${at.col}`)}  ${dim(x.ref)}\n     ${indent(said, '     ')}\n     ${red(x.text)}${(x.readings ?? []).map((y, i) => `\n       ${bold(String(i + 1))}  ${indent(y.text, '          ')}`).join('')}`);
+    out.push(`${red('✗')} ${bold(it?.no ?? '')}  ${dim(`${at.file}:${at.line}:${at.col}`)}  ${dim(x.ref)}\n     ${indent(said, '     ')}\n     ${red(x.text)}${(x.readings ?? []).map((y, i) => `\n       ${bold(String(i + 1))}  ${indent(y.text, '          ')}${y.open ? dim(say(lang, '  (then say which one, by name)', '  （这样说还得叫出名字）')) : ''}`).join('')}`);
   }
   for (const c of cs) {
     if (c.kind === 'never') {

@@ -103,6 +103,16 @@ then the order is refundable.`,
   ],
   ['If customer A refers customer B and customer B is a member, then customer A is a member.', '如果顾客甲推荐顾客乙，且顾客乙是会员，则顾客甲是会员。'],
 
+  // 几个名字并列，动词不用重复
+  ['Ann and Bob are members.', '小安和 Bob 是会员。'],
+  ['Refund O1 and O2.', '为 O1 和 O2 退款。'],
+  ["If an order's status is draft or paid, then the order is refundable.", '如果某订单的状态是草稿或已付款，则该订单是可退款的。'],
+  ['If a customer places O1 or O2 and refers Ann, then the customer is a member.', '如果某顾客提交 O1 或 O2，且该顾客推荐小安，则该顾客是会员。'],
+  ['Every customer who refers Ann or Bob is a member.', '每个推荐小安或 Bob 的顾客都是会员。'],
+  ['No customer who is a member refers Ann or Bob.', '任何是会员的顾客都没有推荐小安或 Bob。'],
+  ['Does Ann place O1 or O2?', '小安提交 O1 或 O2 吗？'],
+  ['Every order whose status is draft or paid is late.', '每个状态是草稿或已付款的订单都延误。'],
+
   // 要求
   ['Every order must have a coupon.', '每个订单都必须有优惠码。'],
   ['Every customer must place at most 5 orders.', '每个顾客都必须提交至多 5 个订单。'],

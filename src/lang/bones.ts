@@ -1,4 +1,5 @@
 /** 骨架：把意思写成逻辑记号，给想看“它到底说了什么”的人。 */
+import { and } from './elaborate.ts';
 import type { Lexicon } from './lexicon.ts';
 import { Rat } from './rational.ts';
 import type { Form, Id, Lit, Op, Sense, Term, Var } from './types.ts';
@@ -70,8 +71,9 @@ export function bones(s: Sense, lex: Lexicon): string {
     return `${s.form === 'why' ? '∵' : '?'} ${free}${ex ? `${ex} ` : ''}${form(s.f!)}`;
   }
   const head = all(s.vars);
-  const body = s.body.t === 'true' ? '' : form(s.body);
   return s.concls.map((c) => {
+    const all = and(s.body, ...(c.when ? [c.when] : []));
+    const body = all.t === 'true' ? '' : form(all);
     const f = c.mode === 'must' ? `□${group(c.f)}` : c.mode === 'do' ? `!${group(c.f)}` : form(c.f);
     return `${head}${head ? '  ' : ''}${body ? `${body} → ` : ''}${f}`;
   }).join(' ;  ');

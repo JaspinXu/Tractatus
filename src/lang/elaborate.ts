@@ -8,7 +8,7 @@
 import { NEGATED, root } from './build.ts';
 import { Fault } from './fault.ts';
 import { DAY, sameType, YOU, type Lexicon } from './lexicon.ts';
-import type { AskAst, Ast, Cond, Form, Id, Noun, NP, Op, RuleAst, Sense, Term, Type, Var } from './types.ts';
+import type { AskAst, Ast, Claim, Cond, Form, Id, Mode, Noun, NP, Op, RuleAst, Sense, Term, Type, Var } from './types.ts';
 
 const TRUE: Form = { t: 'true' };
 
@@ -219,6 +219,7 @@ class Elab {
         return this.aggregate(np, v, and(...(np.noun.prop ? [{ t: 'pred', p: np.noun.prop, xs: [x] } as Form] : []), ...(np.rel ? [this.cond(np.rel, { bind: null, gap: { x, type } })] : [])));
       }
       case 'any': throw new Fault('quantified-sum');
+      case 'list': throw new Fault('cannot-read');
       case 'gap2': throw new Fault('cannot-read');
     }
   }
@@ -405,7 +406,7 @@ class Elab {
 
     // “则 A，且 B，除非 C”：C 管两个，还是只管后一个？
     if (r.unless && r.then.length > 1) throw new Fault('unless-two');
-    const concls = r.then.map(({ mode, c }) => {
+    const concls = r.then.flatMap(({ mode, c }): Claim[] => {
       const who = mode === 'must' ? subjectOf(c) : undefined;
       if (who?.t === 'notall') throw new Fault('not-must', { noun: who.noun });
       const loose = mode === 'do' && c.t === 'pred' ? c.args.find((x) => x.t === 'new') : undefined;
@@ -426,11 +427,11 @@ class Elab {
       }
       // “每个顾客都是会员，且每个订单都延误”是两条规则，不能共用一个前提
       if (r.then.length > 1 && vars.length > from) throw new Fault('two-in-one');
-      // “不同的东西”是说这句话的前提，不是要断言的内容
       const parts = f.t === 'and' ? f.fs : [f];
-      body.push(...parts.filter(isAuto));
-      f = and(...parts.filter((x) => !isAuto(x)));
-      return { mode, f };
+      const apart = new Set(parts.filter(isAuto));
+      const out = parts.filter((x) => !isAuto(x)).map((x) => claim(mode, x, apart));
+      body.push(...apart);
+      return out;
     });
     if (r.unless) body.push(not(this.local(r.unless, { bind: null })));
     const sense: Sense = { t: 'rule', vars, body: and(...body), concls };
@@ -516,6 +517,20 @@ class Elab {
       } else form(c.f, known, c.mode !== 'must' || c.f.t !== 'has');
     }
   }
+}
+
+/**
+ * “不同的东西”是说这句话的前提，不是要断言的内容。它跟着用到它的那个结论走：
+ * “每个会员都推荐小安和小博”里，小博不推荐自己，但仍然推荐小安。
+ */
+function claim(mode: Mode, x: Form, apart: Set<Form>): Claim {
+  const inner = x.t === 'not' && x.f.t === 'and' ? x.f.fs : [];
+  const f = inner.some(isAuto) ? not(and(...inner.filter((y) => !isAuto(y)))) : x;
+  const text = JSON.stringify(f);
+  const mine = [...apart].filter((y) => y.t === 'cmp' && text.includes(JSON.stringify(y.a)) && text.includes(JSON.stringify(y.b)));
+  mine.forEach((y) => apart.delete(y));
+  const when = [...inner.filter(isAuto), ...mine];
+  return { mode, f, ...(when.length && { when: and(...when) }) };
 }
 
 /** 主语最里面的那个词。 */

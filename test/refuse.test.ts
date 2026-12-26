@@ -36,6 +36,10 @@ const READINGS: [text: string, readings: string[]][] = [
   // “任何”在比较里
   ['如果某订单的总额超过任何损坏的订单的总额，则该订单延误。', ['如果某订单的总额超过每个损坏的订单的总额，则该订单延误。', '如果某订单的总额超过至少 1 个损坏的订单的总额，则该订单延误。']],
   ['Refund any order that is late.', ['Refund every order that is late.', 'Refund at least 1 order that is late.']],
+  // 否定后面并列着几个名字：两个都不，还是不全是
+  ['If a customer does not refer Ann or Bob, then the customer is a member.', ['If a customer does not refer Ann and does not refer Bob, then the customer is a member.', 'If a customer does not refer Ann or does not refer Bob, then the customer is a member.']],
+  ["If an order's status is not draft or paid, then the order is late.", ["If an order's status is not draft and is not paid, then the order is late.", "If an order's status is not draft or is not paid, then the order is late.", "If an order's status is not draft or is paid, then the order is late."]],
+  ['No customer refers Ann and Bob.', ['No customer refers Ann or refers Bob.', 'No customer refers Ann and refers Bob.']],
   // 一个“不”管着几项
   ['If an order is not damaged or late, then the order is refundable.', ['If an order is not damaged or is late, then the order is refundable.', 'If an order is not damaged and is not late, then the order is refundable.']],
   ['If a customer does not place O1 or refer Ann, then the customer is a member.', ['If a customer does not place O1 or refers Ann, then the customer is a member.', 'If a customer does not place O1 and does not refer Ann, then the customer is a member.']],
@@ -142,6 +146,21 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['If customer A refers customer B, then the customer is a member.', 'two-referents'],
   ['If a customer is a member, then the customer refers Ann, unless an order is late or the shop sends O1 to Home.', 'no-referent'],
   ['If customer A refers customer B, then C is a member.', 'no-referent'],
+  // 名词前面要写明是哪些，属性前面要写明是谁的
+  ['任何顾客都不得提交订单。', 'bare-noun', '订单'],
+  ['每个顾客都没有提交订单。', 'bare-noun', '订单'],
+  ['哪些顾客提交订单？', 'bare-noun', '订单'],
+  ['顾客必须提交至少 1 个订单。', 'bare-noun', '顾客'],
+  ['任何顾客都不得提交损坏的订单。', 'bare-noun', '损坏的订单'],
+  ['如果某订单是损坏的且账龄超过 7 天，则该订单是可退款的。', 'bare-attr', '账龄'],
+  ['Customers must place at least 1 order.', 'bare-noun', 'Customers'],
+  ['If a customer places orders, then the customer is a member.', 'bare-noun', 'orders'],
+  ['If order is late, then refund the order.', 'bare-noun', 'order'],
+  ['If an order is damaged and age is more than 7 days, then the order is refundable.', 'bare-attr', 'age'],
+  // 被动句藏起了是谁
+  ['If an order is not placed, then refund the order.', 'passive', 'placed'],
+  ['If O1 is placed by Ann, then refund O1.', 'passive', 'placed'],
+  ['如果某订单被提交，则为该订单退款。', 'trap', '被'],
   // 没说死，不能断言
   ['There is an order that is late.', 'needs-name'],
   ['Ann places at least 1 order.', 'needs-name'],
@@ -182,6 +201,12 @@ for (const [text, code, word] of REFUSED) {
     }
   });
 }
+
+test('读法里有一种还不能当事实说：没说是哪一个', () => {
+  const { problem } = one('Ann does not place an order.');
+  assert.deepEqual(problem.readings!.map((r) => !!r.open), [false, true]);
+  assert.deepEqual(one('If a customer does not place an order, then the customer is a member.').problem.readings!.map((r) => !!r.open), [false, false]);
+});
 
 test('不光列出读法，还说清分歧在哪里', () => {
   const said = (text: string, ui: 'en' | 'zh') => one(text, ui).problem.text;

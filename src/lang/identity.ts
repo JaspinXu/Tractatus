@@ -4,7 +4,7 @@
  * 先把逻辑式化成规范形：换算到基本单位、合取析取不计先后、约束变量重新命名、词条换成与语言无关的叫法，再取 SHA-256。
  * 指纹相同，意思一定相同；指纹不同，只说明没有化成同一个样子（一般的等价判定不了）。
  */
-import { not } from './elaborate.ts';
+import { and, not } from './elaborate.ts';
 import type { Lexicon } from './lexicon.ts';
 import { Rat } from './rational.ts';
 import type { DefAst, Form, Id, Lit, Sense, Term, Type, Var } from './types.ts';
@@ -134,7 +134,7 @@ class Key {
       }
       case 'ask': return `ask ${s.form} ${s.x ? this.term(s.x, (v) => v, 0) : this.closed(s.vars, [s.f!], '', s.free)}`;
       // 一句话有几个结论，就是几条规则；先说哪条都一样
-      case 'rule': return [...new Set(s.concls.flatMap((c) => (c.f.t === 'and' ? c.f.fs : [c.f]).map((f) => this.closed(s.vars, [s.body, f], c.mode))))].sort().join(' ; ');
+      case 'rule': return [...new Set(s.concls.flatMap((c) => (c.f.t === 'and' ? c.f.fs : [c.f]).map((f) => this.closed(s.vars, [and(s.body, ...(c.when ? [c.when] : [])), f], c.mode))))].sort().join(' ; ');
     }
   }
 }

@@ -5,7 +5,7 @@
 import type { Fault } from './fault.ts';
 import type { Lexicon } from './lexicon.ts';
 import { TRAPS, type Trap } from './traps.ts';
-import type { Id, Lang, Noun, Type } from './types.ts';
+import type { Id, Lang, Noun, NP, Type } from './types.ts';
 import { pangu, SayZh } from './zh.ts';
 import { Say } from './en.ts';
 
@@ -40,6 +40,11 @@ class Show {
     const u = this.lex.noun(this.lex.units.get(id)!, this.lang);
     return this.lang === 'en' ? u.pl ?? u.sg : u.sg;
   }
+  /** 这个动词造的一个半句话：a customer places an order。只用在英文句子的诊断里。 */
+  example(id: Id): string {
+    const args = this.lex.preds.get(id)!.places.map((t): NP => (t.k === 'obj' && t.kind !== 'k:#you' ? { t: 'new', noun: { kind: t.kind } } : { t: 'you' }));
+    return this.en.clause({ t: 'pred', pred: id, args });
+  }
   verb(id: Id): string {
     const p = this.lex.preds.get(id)!;
     const parts = this.lex.verb(p, this.lang).parts;
@@ -67,6 +72,7 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   'scope-a': { en: 'one particular thing, or any at all?', zh: '特定的一个，还是随便哪个？' },
   'bare-a': { en: 'every one, or one of them?', zh: '每一个，还是其中一个？' },
   scope: { en: 'the same ones throughout, or others each time?', zh: '始终是同一批，还是每次可以不同？' },
+  'list-not': { en: 'neither of them, or not both?', zh: '两个都不，还是不全？' },
   any: { en: 'every one of them, or some one?', zh: '每一个，还是随便哪一个？' },
   spread: { en: 'does “not” cover all of these, or only the first?', zh: '“不”管着后面每一项，还是只管第一项？' },
   'and-or': { en: 'which goes first, “and” or “or”?', zh: '“且”和“或”哪个先算？' },
@@ -329,8 +335,28 @@ const TEXTS: Record<string, Text> = {
   },
   'not-every-do': {
     ref: '3.25',
-    en: () => '“Do not … every …”: do none of them, or just not all? For none, write “do not … any …”. For not all, say which ones to leave out.',
-    zh: () => '“不要”和“每个”连着用：是一个都不要，还是不必全部？一个都不要，就写“不要……任何……”；不必全部，就说清哪些不要。',
+    en: () => '“Do not” reaches over several things here: do none of them, or just not all? For none, write “do not … any …”, or one sentence for each. For not all, say which ones to leave out.',
+    zh: () => '“不要”后面不止一样东西：是一个都不要，还是不必全部？一个都不要，就写“不要……任何……”，或者一样写一句；不必全部，就说清哪些不要。',
+  },
+  'list-mixed': {
+    ref: '3.25',
+    en: () => 'Several names, and an “a”, “every” or number beside them: this can be read in more than one way. Write one clause for each name.',
+    zh: () => '并列着几个名字，旁边又有“某”“每个”或者个数，读法就不止一种了。请每个名字写一句。',
+  },
+  'bare-noun': {
+    ref: '4.002',
+    en: (a, s) => `“${a.word}” needs a word in front that says which: “${s.a(a.noun)}”, “the ${s.noun(a.noun)}”, “every ${s.noun(a.noun)}”, “no ${s.noun(a.noun)}”, “at least 1 ${s.noun(a.noun)}”.`,
+    zh: (a, s) => `“${a.word}”前面要写明是哪些：某${a.word}、该${s.noun(a.noun)}、每个${a.word}、任何${a.word}、至少 1 个${a.word}。`,
+  },
+  'bare-attr': {
+    ref: '4.002',
+    en: (a, s) => `Say whose “${a.word}”: “the ${s.noun({ kind: a.of })}'s ${s.attr(a.attr)}”.`,
+    zh: (a, s) => `要写明是谁的“${a.word}”：“该${s.noun({ kind: a.of })}的${s.attr(a.attr)}”。`,
+  },
+  passive: {
+    ref: '4.002',
+    en: (a, s) => `“${a.word}” leaves out who does it. Say it the other way round, for example “${s.example(a.pred)}”; if nobody does, start with “no …”.`,
+    zh: (a, s) => `“${a.word}”没说是谁做的。换个方向说，例如“${s.example(a.pred)}”；没有人做，就用“no …”开头。`,
   },
   'unless-two': {
     ref: '3.25',

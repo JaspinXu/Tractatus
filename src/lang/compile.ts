@@ -8,7 +8,7 @@ import { plainAst, type Style } from './canon.ts';
 import { elaborate } from './elaborate.ts';
 import { en, inflections, Unsayable } from './en.ts';
 import { Fault } from './fault.ts';
-import { Ctx, keywords } from './grammar.ts';
+import { Ctx, keywords, match } from './grammar.ts';
 import { identify } from './identity.ts';
 import { bones } from './bones.ts';
 import { Lexicon } from './lexicon.ts';
@@ -16,7 +16,7 @@ import { explain } from './messages.ts';
 import { readings, shared, type Reading } from './readings.ts';
 import { blocks, lex as lexWords, lineCol, pieces, type Tok } from './text.ts';
 import { TRAPS } from './traps.ts';
-import type { Ast, Lang, Noun, Rule, Sense } from './types.ts';
+import type { Ast, Id, Lang, Noun, Rule, Sense } from './types.ts';
 import { zh } from './zh.ts';
 import { toRules } from '../logic/rules.ts';
 
@@ -54,8 +54,8 @@ export interface Problem {
   col: number;
   /** 第几个句子（items 的下标）。 */
   item: number;
-  /** 几种读法，写成没有歧义的句子；text 用原句的语言。 */
-  readings?: { id: string; text: string; en: string; zh: string }[];
+  /** 几种读法，写成没有歧义的句子；text 用原句的语言。open：说的是“有那么一个”，要当事实说还得叫出名字。 */
+  readings?: { id: string; text: string; en: string; zh: string; open?: true }[];
 }
 
 export interface Heading {
@@ -278,8 +278,13 @@ export class Program {
         const isKnown = t.k === 'punct' || EN_WORDS.has(t.s) || verbs.has(t.s) || this.lex.knows('en', t.s) || (/^[A-Z]$/.test(t.raw) && t.raw !== 'I');
         const trap = trapAt(i);
         if (trap && (!isKnown || (i >= far - 1 && i <= far + 1 && !known(i)))) return new Fault('trap', { word: text(i, i + trap.n), trap: trap.trap }, i);
-        if (!isKnown) return new Fault('undefined', { word: t.raw, near: this.near(t.raw) }, i);
+        if (!isKnown) {
+          const pred = this.passive(t.s);
+          return pred ? new Fault('passive', { word: t.raw, pred }, i) : new Fault('undefined', { word: t.raw, near: this.near(t.raw) }, i);
+        }
       }
+      const bare = this.missing(c, 'en');
+      if (bare) return bare;
     } else {
       // 汉字之间没有空格：从接不下去的地方往后，直到下一个认识的词为止，就是那个没定义的词
       const phrase = (i: number) => Math.max(0, ...ZH_WORDS.map((w) => starts(i, w)));
@@ -289,6 +294,8 @@ export class Program {
         if (trap && trap.n >= n && (!n || i >= far - 1)) return new Fault('trap', { word: text(i, i + trap.n), trap: trap.trap }, i);
         i += n || 1;
       }
+      const bare = this.missing(c, 'zh');
+      if (bare) return bare;
       let j = far;
       while (j < toks.length && (toks[j].k === 'han' || toks[j].k === 'word') && !known(j) && (j === far || !phrase(j))) j++;
       if (j > far) return new Fault('undefined', { word: text(far, j), near: this.near(text(far, j)) }, far);
@@ -296,6 +303,72 @@ export class Program {
     if (['+', '-', '*', '/'].includes(toks[far].s) && toks.slice(0, far).some((t) => t.k === 'punct' && ['+', '-', '*', '/', '%'].includes(t.s))) return new Fault('mixed-sum', {}, far);
     const want = [...c.want].filter(Boolean).slice(0, 8);
     return new Fault('cannot-read', { rest: c.far >= toks.length ? '' : text(far, Math.min(toks.length, far + (lang === 'zh' ? 6 : 3))), want }, far);
+  }
+
+  /** placed、sent、approved：是哪个动词的被动说法？ */
+  private passive(word: string): Id | undefined {
+    const odd: Record<string, string> = { sent: 'send', paid: 'pay', made: 'make', given: 'give', bought: 'buy', sold: 'sell', taken: 'take', written: 'write', shown: 'show', kept: 'keep', held: 'hold', lent: 'lend', built: 'build', brought: 'bring' };
+    const is = (v: string) => word === `${v}ed` || word === `${v}d` || word === `${v}${v.at(-1)}ed` || word === v.replace(/y$/, 'ied') || odd[word] === v;
+    return [...this.lex.preds.values()].find((p) => {
+      const first = this.lex.verb(p, 'en').parts[0];
+      return p.places.length > 1 && 'lit' in first && !/^be\b/.test(first.lit) && is(first.lit.split(' ')[0]);
+    })?.id;
+  }
+
+  /**
+   * 名词前面少了“某、该、每个”，属性前面少了“谁的”，是初学的人最常犯的错。
+   * 补上试试：补了就能整句读通，毛病就出在这里。
+   */
+  private missing(c: Ctx, lang: Lang): Fault | undefined {
+    const L = this.lex;
+    const end = this.src[c.toks.at(-1)!.b] === '?' || this.src[c.toks.at(-1)!.b] === '？' ? '?' : '.';
+    const reach = (ts: Tok[]) => {
+      const x = new Ctx(ts, L);
+      return SURFACES[lang].parse(x, end, false).length ? Infinity : x.far;
+    };
+    const spell = (s: string, at: Tok): Tok[] => lexWords(s).map((t) => ({ ...t, a: at.a, b: at.a }));
+    let toks = c.toks;
+    let far = c.far;
+    let first: Fault | undefined;
+    for (let round = 0; round < 4; round++) {
+      let best: { far: number; toks: Tok[]; fault: Fault; i: number } | undefined;
+      for (let i = Math.max(0, far - 9); i <= Math.min(far, toks.length - 1); i++) {
+        const at = toks[i].b === toks[i].a ? undefined : toks[i];
+        if (!at) continue;
+        // 前面已经写明的不用再补
+        if (lang === 'zh' && (toks[i].s === '个' || DETERMINERS.some((w) => match(toks, i, pieces(w)) >= 0))) continue;
+        const own = L.attrNouns(lang, 'sg', toks, i)[0];
+        const tries: [string, () => Fault][] = [];
+        const upTo = (j: number) => this.src.slice(at.a, toks[j - 1].b);
+        if (own) {
+          const attr = own.v;
+          const of = L.attrs.get(attr)!.of;
+          tries.push([lang === 'en' ? `the ${L.noun(L.kinds.get(of)!, 'en').sg}'s` : `该${L.noun(L.kinds.get(of)!, 'zh').sg}的`, () => new Fault('bare-attr', { word: upTo(own.i), attr, of })]);
+        }
+        // 名词可能带着定语：“批准损坏的订单”，补在定语前面
+        const n = lang === 'en' ? [...L.nouns('en', 'sg', toks, i).map((h) => ({ ...h, pl: false })), ...L.nouns('en', 'pl', toks, i).map((h) => ({ ...h, pl: true }))][0] : toks.findIndex((_, k) => k >= i && k < i + 12 && L.nouns('zh', 'sg', toks, k).length > 0);
+        if (typeof n === 'number') {
+          if (n >= 0) {
+            const h = L.nouns('zh', 'sg', toks, n)[0];
+            for (const d of ['某', '任何']) tries.push([d, () => new Fault('bare-noun', { word: upTo(h.i), noun: h.v })]);
+          }
+        } else if (n) for (const d of n.pl ? ['no', 'at least 2'] : ['a', 'the']) tries.push([d, () => new Fault('bare-noun', { word: upTo(n.i), noun: n.v })]);
+        for (const [d, fault] of tries) {
+          const add = spell(d, at);
+          const next = [...toks.slice(0, i), ...add, ...toks.slice(i)];
+          const got = reach(next) - add.length;
+          if (got > (best?.far ?? far)) best = { far: got, toks: next, fault: fault(), i };
+        }
+      }
+      if (!best) return undefined;
+      if (!first) {
+        const at = toks[best.i].a;
+        first = new Fault(best.fault.code, best.fault.args, c.toks.findIndex((t) => t.a === at));
+      }
+      if (best.far === Infinity) return first;
+      [toks, far] = [best.toks, best.far + (best.toks.length - toks.length)];
+    }
+    return undefined;
   }
 
   /**
@@ -459,7 +532,13 @@ export class Program {
 
   private reading(f: Read, lang: Lang) {
     const [en, zh] = [this.plainly(f, 'en'), this.plainly(f, 'zh')];
-    return { id: f.id, text: lang === 'en' ? en : zh, en, zh };
+    let open = false;
+    try {
+      if (f.sense.t === 'rule') toRules(f.sense);
+    } catch (e) {
+      open = e instanceof Fault && e.code === 'needs-name';
+    }
+    return { id: f.id, text: lang === 'en' ? en : zh, en, zh, ...(open && { open: true as const }) };
   }
 
   private plainly(f: Read, lang: Lang): string {
@@ -480,6 +559,7 @@ function soften<T extends Ast>(ast: T): T {
   }) as T;
 }
 
+const DETERMINERS = ['某', '该', '每', '任何', '没有', '不是每个', '哪些', '哪个', '多少', '一个', '至少', '至多', '恰好', '超过', '少于', '对于'];
 const keywordSet = new Set(keywords());
 const unique = (xs: string[], cap: boolean) => [...new Set(cap ? xs.map((x) => x[0].toUpperCase() + x.slice(1)) : xs)];
 

@@ -110,6 +110,23 @@ export function chain(p: P<Cond>, conj: P<'and' | 'or' | ','>): P<Cond> {
   };
 }
 
+/** 几个名字并列。只用逗号隔开的，跟着最后那个连词走；comma：没有连词时逗号算什么（中文的顿号就是“和”）。 */
+export function names(item: P<NP>, conj: P<'and' | 'or' | ','>, comma?: 'and'): P<NP> {
+  return (c, i) => {
+    const out: Hit<NP>[] = [];
+    let open = item(c, i).map((h) => ({ xs: [h.v], ops: [] as ('and' | 'or' | ',')[], i: h.i }));
+    while (open.length) {
+      for (const s of open) {
+        const said = new Set(s.ops.filter((o) => o !== ','));
+        const op = said.size ? [...said][0] : comma;
+        if (s.xs.length > 1 && said.size < 2 && op && (!said.size || s.ops.at(-1) !== ',')) out.push({ v: { t: 'list', op: op as 'and', xs: s.xs }, i: s.i });
+      }
+      open = open.flatMap((s) => conj(c, s.i).flatMap((o) => item(c, o.i).map((h) => ({ xs: [...s.xs, h.v], ops: [...s.ops, o.v], i: h.i }))));
+    }
+    return out;
+  };
+}
+
 /**
  * 逐行的条目：同一缩进的 `- ` 属于同一张表，更深的缩进是嵌套的表。
  * 一项到行尾为止；表后面接着说的话要另起一行。这样“- A 且 B”里的 B 属于谁就没有疑问。
@@ -180,7 +197,8 @@ export function definite(np: NP): boolean {
     case 'ref':
     case 'const':
     case 'lit':
-    case 'agg': return true;
+    case 'agg':
+    case 'list': return true;
     case 'new': return np.letter !== undefined;
     case 'attr': return np.of.t === 'new' || definite(np.of);
     case 'part': return definite(np.of);

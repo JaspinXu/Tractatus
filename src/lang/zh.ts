@@ -1,5 +1,5 @@
 /** 中文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { anyOf, bullets, chain, definite, every, fill, isNeg, mention, negate, openGap, reroot, root, sameScope, scoped, spread } from './build.ts';
+import { anyOf, bullets, chain, definite, every, fill, isNeg, mention, names, negate, openGap, reroot, root, sameScope, scoped, spread } from './build.ts';
 import { Unsayable } from './en.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type Hit, type P } from './grammar.ts';
@@ -135,6 +135,19 @@ const calc: P<NP> = rule('zh.CALC', () => (c, i) => {
     only(many(operand, kw(op)), (xs) => xs.length > 1 && (op === '+' || op === '*' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
 });
 const np: P<NP> = rule('zh.NP', () => alt<NP>(np1, calc, part));
+/** 小安、小博和小林 / 草稿或已付款 */
+const several: P<NP> = rule('zh.SEVERAL', () => {
+  const one = alt<NP>(
+    (c, i) => c.lex.nameWords(c.toks, i).map((h) => ({ v: { t: 'name', id: h.v }, i: h.i })),
+    (c, i) => c.lex.constWords('zh', c.toks, i).map((h) => ({ v: { t: 'const', id: h.v }, i: h.i })),
+    map(only(literal, (v) => v.t !== 'num'), (v) => ({ t: 'lit', v })),
+  );
+  const sep = alt(map(words('和', '与', '及', '以及'), () => 'and' as const), map(words('或', '或者'), () => 'or' as const), map(kw(','), () => ',' as const));
+  return names(one, sep, 'and');
+});
+const np2: P<NP> = alt(np, several);
+/** “小安或小博是会员”说不清是哪一位，做主语的并列只收“和”。 */
+const subject = (s: NP) => s.t !== 'you' && !(s.t === 'list' && s.op === 'or');
 
 function pattern(parts: Part[], skip?: number): P<NP[]> {
   return (c, i) => {
@@ -147,7 +160,7 @@ function pattern(parts: Part[], skip?: number): P<NP[]> {
           if (j >= 0) next.push({ args: s.args, i: j });
           else c.miss(s.i, p.lit);
         } else {
-          for (const h of p.slot === skip ? [{ v: { t: 'gap2' } as NP, i: s.i }] : np(c, s.i)) {
+          for (const h of p.slot === skip ? [{ v: { t: 'gap2' } as NP, i: s.i }] : np2(c, s.i)) {
             const args = [...s.args];
             args[p.slot] = h.v;
             next.push({ args, i: h.i });
@@ -184,8 +197,8 @@ const gap: NP = { t: 'gap' };
 const copula: P<Cond> = alt<Cond>(
   // “不超过任何订单的总额”：否定里的“任何”，就是每一个
   ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => ({ t: 'cmp', op, a: gap, b: w.startsWith('不') && w !== '不到' ? every(b) : b }))),
-  seq([words('是', '等于', '为'), only(np, definite)], (_, b) => ({ t: 'cmp', op: '=', a: gap, b })),
-  seq([words('不是', '不等于', '不为'), only(np, definite)], (_, b) => ({ t: 'cmp', op: '!=', a: gap, b })),
+  seq([words('是', '等于', '为'), only(np2, definite)], (_, b) => ({ t: 'cmp', op: '=', a: gap, b })),
+  seq([words('不是', '不等于', '不为'), only(np2, definite)], (_, b) => ({ t: 'cmp', op: '!=', a: gap, b })),
   seq([kw('是'), only(noun, (n) => !n.prop)], (_, n) => ({ t: 'isa', a: gap, kind: n.kind })),
   seq([kw('不是'), only(noun, (n) => !n.prop)], (_, n) => ({ t: 'isa', a: gap, kind: n.kind, neg: true })),
   seq([kw('有'), attrNoun], (_, attr) => ({ t: 'has', attr, of: gap })),
@@ -233,8 +246,8 @@ function attach(subj: NP, body: Cond, all: boolean): Cond {
   }
   return fill(body, s);
 }
-const clauseOf = (ok: (s: NP) => boolean): P<Cond> => bind(only(np, ok), (s) => seq([opt(kw('都')), vp], (all, b) => attach(s, b, !!all)));
-const clause: P<Cond> = rule('zh.CLAUSE', () => clauseOf((s) => s.t !== 'you'));
+const clauseOf = (ok: (s: NP) => boolean): P<Cond> => bind(only(np2, ok), (s) => seq([opt(kw('都')), vp], (all, b) => attach(s, b, !!all)));
+const clause: P<Cond> = rule('zh.CLAUSE', () => clauseOf(subject));
 
 function S_(c: Ctx, i: number) { return S(c, i); }
 const there: P<Cond> = alt<Cond>(
@@ -273,7 +286,7 @@ const order: P<Concl> = alt(
   seq([words('你不得', '你不可'), action], (_, x): Concl => ({ mode: 'do', c: fill(negate(x)!, you) })),
 );
 const must: P<Concl> = alt<Concl>(
-  bind(only(np, (s) => s.t !== 'you'), (s) => alt<Concl>(
+  bind(only(np2, subject), (s) => alt<Concl>(
     seq([opt(kw('都')), kw('必须'), vp], (_, __, c): Concl => ({ mode: 'must', c: attach(s, c, true) })),
     seq([opt(kw('都')), words('不得', '不可'), only(vp1, (c) => negate(c) !== null)], (_, __, c): Concl => ({ mode: 'must', c: attach(s, negate(c)!, true) })),
   )),
@@ -311,7 +324,7 @@ const statement: P<RuleAst> = seq([lead, concls, opt(unless)], (l, then, u): Rul
 
 const contains = (c: Cond, t: 'which' | 'howmany'): boolean => JSON.stringify(c).includes(`"t":"${t}"`);
 const question: P<AskAst> = (() => {
-  const full = rule('zh.QCLAUSE', () => chain(alt(clauseOf(() => true), there), conj));
+  const full = rule('zh.QCLAUSE', () => chain(alt(clauseOf((s) => !(s.t === 'list' && s.op === 'or')), there), conj));
   const wide = (w: string, ask: 'which' | 'howmany'): P<AskAst> =>
     seq([kw(w), noun, letter, kw('使得'), S_], (_, noun, letter, __, body) => ({ t: 'ask', form: ask, c: { t: 'such', ask, noun, letter, body } }));
   return alt<AskAst>(

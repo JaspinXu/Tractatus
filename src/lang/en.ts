@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { anyOf, bullets, chain, definite, fill, mapNP, mention, negate, openGap, root, sameScope } from './build.ts';
+import { anyOf, bullets, chain, definite, fill, mapNP, mention, names, negate, openGap, root, sameScope } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -202,6 +202,16 @@ const calc: P<NP> = rule('en.CALC', () => (c, i) => {
 });
 
 const np: P<Sub> = rule('en.NP', () => alt(np1, map(calc, sg), map(part, sg)));
+/** Ann, Bob and Cat / draft or paid */
+const several: P<Sub> = rule('en.SEVERAL', () => {
+  const one = alt<NP>(
+    (c, i) => c.lex.nameWords(c.toks, i).map((h) => ({ v: { t: 'name', id: h.v }, i: h.i })),
+    (c, i) => c.lex.constWords('en', c.toks, i).map((h) => ({ v: { t: 'const', id: h.v }, i: h.i })),
+    map(only(literal, (v) => v.t !== 'num'), (v) => ({ t: 'lit', v })),
+  );
+  return map(names(one, conj), (x) => ({ np: x, pl: true }));
+});
+const np2: P<Sub> = alt(np, several);
 
 /** 句式：固定的字对上，空位里放名词短语；skip 是从句里挖掉的那个空位。 */
 function pattern(parts: Part[], skip?: number): P<NP[]> {
@@ -215,7 +225,7 @@ function pattern(parts: Part[], skip?: number): P<NP[]> {
           if (j >= 0) next.push({ args: s.args, i: j });
           else c.miss(s.i, p.lit);
         } else {
-          for (const h of p.slot === skip ? [{ v: sg({ t: 'gap2' }), i: s.i }] : np(c, s.i)) {
+          for (const h of p.slot === skip ? [{ v: sg({ t: 'gap2' }), i: s.i }] : np2(c, s.i)) {
             const args = [...s.args];
             args[p.slot] = h.v.np;
             next.push({ args, i: h.i });
@@ -259,7 +269,7 @@ const copula = (form: VForm): P<Cond> => {
   if (be === null) return () => [];
   const body: P<Cond> = alt<Cond>(
     ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b: b.np }))),
-    map(only(np, (s) => definite(s.np)), (b): Cond => ({ t: 'cmp', op: '=', a: { t: 'gap' }, b: b.np })),
+    map(only(np2, (s) => definite(s.np)), (b): Cond => ({ t: 'cmp', op: '=', a: { t: 'gap' }, b: b.np })),
     seq([A, only(noun('sg'), (n) => !n.prop)], (_, n): Cond => ({ t: 'isa', a: { t: 'gap' }, kind: n.kind })),
   );
   if (!be) return body;
@@ -301,8 +311,10 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
   });
 }
 
+/** “Ann or Bob is a member”说不清是哪一个，做主语的并列只收 and。 */
+const subject = (s: Sub) => s.np.t !== 'you' && !(s.np.t === 'list' && s.np.op === 'or');
 const clause: P<Cond> = rule('en.CLAUSE', () =>
-  bind(only(np, (s) => s.np.t !== 'you'), (s) => map(vp(s.pl ? 'pl' : 'sg'), (c) => fill(c, s.np))));
+  bind(only(np2, subject), (s) => map(vp(s.pl ? 'pl' : 'sg'), (c) => fill(c, s.np))));
 
 function S_(c: Ctx, i: number) { return S(c, i); }
 const some = (s: Sub) => s.np.t === 'new' || s.np.t === 'none' || s.np.t === 'count';
@@ -338,7 +350,7 @@ const order: P<Concl> = (c, i) => {
 };
 
 const must: P<Concl> = alt(
-  bind(only(np, (s) => s.np.t !== 'you' && root(s.np).t !== 'none'), (s) => alt(
+  bind(only(np2, (s) => subject(s) && root(s.np).t !== 'none'), (s) => alt(
     seq([kw('must'), vp('base')], (_, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
     seq([kw('must not'), vp1('base')], (_, c): Concl => ({ mode: 'must', c: fill(negate(c)!, s.np) })),
   )),
@@ -394,7 +406,7 @@ const statement: P<RuleAst> = alt<RuleAst>(
 /** 倒装：Is O1 refundable / Does Ann place O1。 */
 const inverted: P<Cond> = rule('en.INV', () => {
   const ask = (aux: string, plural: boolean | null, form: VForm) =>
-    seq([kw(aux), only(np, (s) => plural === null || s.pl === plural), opt(kw('not')), vp(form)], (_, s, not, c) => {
+    seq([kw(aux), only(np2, (s) => (plural === null || s.pl === plural) && !(s.np.t === 'list' && s.np.op === 'or')), opt(kw('not')), vp(form)], (_, s, not, c) => {
       const body = not ? negate(c) : c;
       return body && fill(body, s.np);
     });
