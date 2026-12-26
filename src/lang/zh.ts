@@ -125,6 +125,10 @@ const which: P<Det> = (() => {
 /** 小安提交的每个订单：定语说在“每个”前面，和“每个小安提交的订单”是一回事。 */
 const fronted: P<NP> = rule('zh.FRONTED', () => seq([many(rel, (_c, i) => [{ v: '', i }]), which, N], (rs, det, n) => det({ noun: n.noun, rel: stack([...rs, ...(n.rel ? [n.rel] : [])]) })));
 
+/** 订单总额、贷款金额：后面是数或日期时，“的”可以不说。别的不行：“小安经理”不是“小安的经理”。 */
+const amount: P<Id> = (c, i) => attrNoun(c, i).filter((h) => ['num', 'date'].includes(c.lex.attrs.get(h.v)!.type.k));
+const ofAttr: P<Id> = alt(seq([kw('的'), attrNoun], (_, a) => a), amount);
+const COUNTED = words('的数量', '数量', '的个数', '个数', '的总数', '总数');
 /** 使得（……）的订单甲 */
 const suchThat: P<{ such: Cond | undefined; noun: Noun; letter: string }> = seq([kw('使得'), kw('('), S_, kw(')'), kw('的'), noun, letter], (_, __, such, ___, ____, n, l) => ({ such, noun: n, letter: l }));
 const agg: P<NP> = rule('zh.AGG', () => alt<NP>(
@@ -132,10 +136,10 @@ const agg: P<NP> = rule('zh.AGG', () => alt<NP>(
   seq([suchThat, kw('的'), attrNoun, kw('之和')], (n, _, attr) => ({ t: 'agg', op: 'sum', attr, ...n })),
   seq([suchThat, words('的最大', '的最高'), attrNoun], (n, _, attr) => ({ t: 'agg', op: 'max', attr, ...n })),
   seq([suchThat, words('的最小', '的最低'), attrNoun], (n, _, attr) => ({ t: 'agg', op: 'min', attr, ...n })),
-  seq([N, kw('的数量')], (n) => ({ t: 'agg', op: 'number', ...n })),
-  seq([N, kw('的'), attrNoun, kw('之和')], (n, _, attr) => ({ t: 'agg', op: 'sum', attr, ...n })),
-  seq([N, words('的最大', '的最高'), attrNoun], (n, _, attr) => ({ t: 'agg', op: 'max', attr, ...n })),
-  seq([N, words('的最小', '的最低'), attrNoun], (n, _, attr) => ({ t: 'agg', op: 'min', attr, ...n })),
+  seq([N, COUNTED], (n) => ({ t: 'agg', op: 'number', ...n })),
+  seq([N, ofAttr, kw('之和')], (n, attr) => ({ t: 'agg', op: 'sum', attr, ...n })),
+  seq([N, words('的最大', '的最高', '最大', '最高'), attrNoun], (n, _, attr) => ({ t: 'agg', op: 'max', attr, ...n })),
+  seq([N, words('的最小', '的最低', '最小', '最低'), attrNoun], (n, _, attr) => ({ t: 'agg', op: 'min', attr, ...n })),
 ));
 
 const np0: P<NP> = rule('zh.NP0', () => alt<NP>(
@@ -166,7 +170,8 @@ const np1: P<NP> = rule('zh.NP1', () => (c, i) => {
   for (let k = 0; k < out.length; k++) {
     const { v, i: j } = out[k];
     if (v.t === 'lit') continue;
-    for (const h of step(c, j)) out.push({ v: { t: 'attr', attr: h.v, of: v }, i: h.i });
+    const noun = 'noun' in v && !!v.noun && !('letter' in v && v.letter);
+    for (const h of (noun || v.t === 'attr' || v.t === 'role' ? ofAttr : step)(c, j)) out.push({ v: { t: 'attr', attr: h.v, of: v }, i: h.i });
   }
   return out;
 });
@@ -185,7 +190,7 @@ const calc: P<NP> = rule('zh.CALC', () => (c, i) => {
 const theirs: P<NP> = rule('zh.THEIRS', () => {
   const list = seq([several, kw('的'), many(attrNoun, kw('的'))], (s, _, as) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), s));
   const total = map(only(list, (x) => root(x).t === 'list'), (x) => x);
-  const those: P<NP> = (c, i) => seq([only(N, (n) => !!n.rel), kw('的'), attrNoun], (n, _, attr): NP => ({ t: 'attr', attr, of: { t: 'each', whole: true, ...n } }))(c, i)
+  const those: P<NP> = (c, i) => seq([only(N, (n) => !!n.rel), ofAttr], (n, attr): NP => ({ t: 'attr', attr, of: { t: 'each', whole: true, ...n } }))(c, i)
     .filter((h) => h.v.t === 'attr' && c.lex.attrs.get(h.v.attr)!.type.k === 'num');
   // O1 和 O2 的总额之和
   const sum: P<NP> = seq([only(several, (s) => s.t === 'list' && s.op === 'and'), kw('的'), attrNoun, kw('之和')], (s, _, attr): NP => ({ t: 'calc', op: '+', xs: (s as Extract<NP, { t: 'list' }>).xs.map((of) => ({ t: 'attr', attr, of })) }));
@@ -214,7 +219,7 @@ const plural = (x: NP): boolean => {
 };
 const all = (s: NP): P<boolean> => (plural(s) ? map(opt(ALL), (x) => !!x) : (_c, i) => [{ v: false, i }]);
 /** 小安提交的订单都……：说了“都”，就是每一个。 */
-const those: P<NP> = (c, i) => seq([N, opt(seq([kw('的'), many(attrNoun, kw('的'))], (_, as) => as))], (n, as = []): NP => {
+const those: P<NP> = (c, i) => seq([N, opt(alt(seq([kw('的'), many(attrNoun, kw('的'))], (_, as) => as), map(amount, (a) => [a])))], (n, as = []): NP => {
   // 每个顾客提交的订单的总额都……：每个订单的，还是每位顾客加在一起的？
   const sum = as.length === 1 && c.lex.attrs.get(as[0])!.type.k === 'num' && !!ownIn(n.rel);
   return as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'each', ...n, ...(sum && { whole: 'all' }) });
@@ -334,9 +339,12 @@ const passive: P<Cond> = rule('zh.PASSIVE', () => {
   return alt(
     seq([kw('是'), of], (_, c) => c),
     seq([kw('不是'), of], (_, c) => negate(c)!),
-    // O1 被小安提交
-    seq([kw('被'), by], (_, c) => c),
+    // O1 被小安提交 / 由至少 2 个员工批准 / 有至少 2 个员工批准
+    seq([words('被', '由'), by], (_, c) => c),
+    seq([kw('有'), only(by, (c) => c.t === 'pred' && ['count', 'new'].includes(root(c.args[0]).t))], (_, c) => c),
     seq([words('没有被', '没被', '未被', '不被'), by], (_, c) => negate(c)!),
+    // 没有员工批准
+    seq([words('没有任何', '没有'), only(by, (c) => c.t === 'pred' && c.args[0].t === 'new' && c.args[0].some === 'bare' && !c.neg)], (_, c) => negate(c)!),
   );
 });
 /** 是损坏的订单 / 是推荐小安的顾客 */

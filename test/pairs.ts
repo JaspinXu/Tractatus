@@ -202,6 +202,16 @@ then the order is refundable.`,
   ["If an order's buyer is a member, then refund the order.", '如果某订单的买家是某会员，则为该订单退款。'],
   ["If an order's buyer is not a member, then refund the order.", '如果某订单的买家不是某个会员，则为该订单退款。'],
 
+  // 名词和数之间不说“的”：订单数量、订单总额
+  ['If the number of orders that Ann places is more than 3, then Ann is a member.', '如果小安提交的订单数量超过 3，则小安是会员。'],
+  ["If an order's total is more than 5 SGD, then refund the order.", '如果某订单总额超过 5 新元，则为该订单退款。'],
+  ['If the sum of the totals of the orders that Ann places is more than 5 SGD, then O1 is late.', '如果小安提交的订单总额之和超过 5 新元，则 O1 延误。'],
+  ["If the largest total of the orders that Ann places is more than 5 SGD, then O1 is late.", '如果小安提交的订单最大总额超过 5 新元，则 O1 延误。'],
+  // 有至少 2 个顾客提交 / 由……提交 / 没有顾客提交
+  ['Every order must be placed by at least 2 customers.', '每个订单都必须有至少 2 个顾客提交。'],
+  ['Every order must be placed by at least 2 customers.', '每个订单都必须由至少 2 个顾客提交。'],
+  ['If no customer places an order, then refund the order.', '如果某订单没有顾客提交，则为该订单退款。'],
+  ['If a member places an order, then refund the order.', '如果某订单有会员提交，则为该订单退款。'],
   // 被动句，只要说了是谁做的
   ['Every order placed by Ann is refundable.', '小安提交的每个订单都是可退款的。'],
   ['Every order that is placed by Ann is refundable.', '每个被小安提交的订单都是可退款的。'],

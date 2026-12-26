@@ -109,9 +109,12 @@ type Full1 = Extract<NP, { noun: Noun; rel?: Cond }>;
 function apiece(x: NP): Full1 | undefined {
   if (x.t === 'attr' || x.t === 'part') return apiece(x.of);
   if (x.t === 'calc') return x.xs.map(apiece).find(Boolean);
-  const own = 'rel' in x ? ownIn(x.rel) : undefined;
-  return own && (root(own.args[0]).t === 'each' || (x.t === 'agg' && x.per)) ? (x as Full1) : undefined;
+  const own = 'rel' in x ? mark(x) : undefined;
+  return own && (own.args.some((y) => root(y).t === 'each') || (x.t === 'agg' && x.per)) ? (x as Full1) : undefined;
 }
+/** 定语里带着“每个”的那一句。数个数、求合计时，宾语里的“每个”也一样：批准每个订单的员工有几个，是一单一单地数，还是数批准了全部的？ */
+const mark = (x: Full1): Extract<Cond, { t: 'pred' }> | undefined =>
+  ownIn(x.rel) ?? (x.t === 'agg' ? (x.rel?.t === 'and' ? x.rel.xs : [x.rel]).find((c): c is Extract<Cond, { t: 'pred' }> => c?.t === 'pred' && !c.neg && !c.joint && c.args.slice(1).some((y) => root(y).t === 'each')) : undefined);
 /** 换掉里面的某一个名词短语。 */
 const swap = (x: NP, from: NP, to: NP): NP =>
   x === from ? to : x.t === 'attr' || x.t === 'part' ? { ...x, of: swap(x.of, from, to) } : x.t === 'calc' ? { ...x, xs: x.xs.map((y) => swap(y, from, to)) } : x;
@@ -191,14 +194,15 @@ class Expand {
    */
   private apart(h: Full1, put: (y: NP) => Cond, pos: Pos): V<Cond>[] {
     if (h.t === 'which' || h.t === 'howmany') throw new Fault('each-asks');
-    const own = ownIn(h.rel)!;
+    const own = mark(h)!;
     const { own: _, ...shared } = own;
-    const who = root(own.args[0]) as Full;
+    const at = own.own ? 0 : own.args.findIndex((x) => root(x).t === 'each');
+    const who = root(own.args[at]) as Full;
     const from = (c: Cond): Cond => {
       const { per: __, ...rest } = h as Extract<NP, { t: 'agg' }>;
       return put({ ...rest, rel: h.rel === own ? c : { ...(h.rel as Many), xs: (h.rel as Many).xs.map((x) => (x === own ? c : x)) } });
     };
-    const by = (x: NP): Cond => ({ ...shared, args: [reroot(own.args[0], x), ...own.args.slice(1)] });
+    const by = (x: NP): Cond => ({ ...shared, args: own.args.map((y, i) => (i === at ? reroot(y, x) : y)) });
     const mine = (): Cond => {
       // 每个顾客提交的每个订单都……：就是“任何顾客提交的任何订单都……”
       if (h.t === 'each' && !own.neg) return from(by({ t: 'new', some: 'bare', ...plain(who) }));
@@ -208,7 +212,7 @@ class Expand {
       return { t: 'such', all: true, noun: who.noun, letter, ...(when && { when }), body: from(by(ref)), made: true };
     };
     const all = h.t === 'agg' && h.per;
-    return [...(all ? [] : [from(shared)]), mine()].flatMap((x) => this.cond(x, pos).map((y) => ({ ...y, ...(!all && { code: 'each-own' }) })));
+    return [...(all ? [] : [from({ ...shared, joint: true })]), mine()].flatMap((x) => this.cond(x, pos).map((y) => ({ ...y, ...(!all && { code: 'each-own' }) })));
   }
 
   private np(x: NP, pos: Pos): V<NP>[] {

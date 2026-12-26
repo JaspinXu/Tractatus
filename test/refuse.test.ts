@@ -66,6 +66,8 @@ const READINGS: [text: string, readings: string[]][] = [
   ['每个顾客提交的订单的数量不得超过 5。', ['每个顾客都提交的订单的数量必须不超过 5。', '对于每个顾客，该顾客提交的订单的数量必须不超过 5。']],
   ['The number of orders that every customer places must be at most 5.', ['The number of orders A such that (for every customer B, B places A) must be at most 5.', 'For every customer, the number of orders that the customer places must be at most 5.']],
   ['The number of orders placed by every customer must be at most 5.', ['The number of orders A such that (for every customer B, B places A) must be at most 5.', 'For every customer, the number of orders that the customer places must be at most 5.']],
+  ['The number of customers who place every order must be at least 2.', ['The number of customers A such that (for every order B, A places B) must be at least 2.', 'For every order, the number of customers who place the order must be at least 2.']],
+  ['提交每个订单的顾客的数量必须至少为 2。', ['使得（对于每个订单乙，甲提交乙）的顾客甲的数量必须不低于 2。', '对于每个订单，提交该订单的顾客的数量必须不低于 2。']],
   ['每个顾客提交的订单的总额之和必须超过 100 新元。', ['每个顾客都提交的订单的总额之和必须超过 100 新元。', '对于每个顾客，该顾客提交的订单的总额之和必须超过 100 新元。']],
   ['每个顾客提交的订单的总额都必须超过 100 新元。', ['顾客提交的每个订单的总额都必须超过 100 新元。', '每个顾客都提交的每个订单的总额都必须超过 100 新元。', '对于每个顾客，该顾客提交的订单的总额之和必须超过 100 新元。']],
   ['任何顾客提交的订单的总额都不得低于 5 新元。', ['顾客提交的每个订单的总额都必须不低于 5 新元。', '对于每个顾客，该顾客提交的订单的总额之和必须不低于 5 新元。']],
