@@ -77,7 +77,7 @@ test('全称、没有、恰好', () => {
 O1 is damaged. O2 is damaged.
 If a customer is a member and every order that the customer places is damaged, then the customer is trusted.
 Ann is a member. Bob is a member.
-Is Ann trusted? Is Bob trusted? Does Ann place exactly 2 orders? Does Bob place no order? Is every order damaged?`), ['Yes.', 'No.', 'Yes.', 'No.', 'No.']);
+Is Ann trusted? Is Bob trusted? Does Ann place exactly 2 orders? Is it so that Bob places no order? Is every order damaged?`), ['Yes.', 'No.', 'Yes.', 'No.', 'No.']);
 });
 
 test('5.53 不同的记号，不同的东西：不会自己和自己成一对', () => {
@@ -229,4 +229,32 @@ test('起什么名字都行，叫 constructor、toString 也只是一个词', ()
     assert.equal(judge(p).answers[0].yes, true);
     for (const x of p.items) for (const l of ['en', 'zh'] as const) assert.ok(p.say(x, l));
   }
+});
+
+test('比每个订单都多：说的是别的订单，不和自己比', () => {
+  const run1 = (rule: string) => answers(`An order is a kind of thing. = 订单是一种事物。
+An order has a size, which is a number. = 订单有大小，是数字。
+An order can be top. = 订单可以是最大的。
+O1, O2 and O3 are orders. O1's size is 1. O2's size is 5. O3's size is 3.
+${rule}
+Which orders are top?`);
+  assert.deepEqual(run1("If an order's size is more than every order's size, then the order is top."), ['O2.']);
+  assert.deepEqual(run1('如果某订单的大小超过每个订单的大小，则该订单是最大的。'), ['O2.']);
+  // 和自己比也说得通的，照字面
+  assert.deepEqual(run1("If an order's size is at least every order's size, then the order is top."), ['O2.']);
+});
+
+test('逻辑记号里，“且”“或”混着写时有括号', () => {
+  const p = compile(`An order is a kind of thing.\nAn order can be late.\nAn order can be damaged.\nA customer is a kind of thing.\nA customer can place an order.\nA customer can be a member.\nAnn is a customer.\nYou can refund an order.\nYou can thank a customer.
+If Ann places more than 2 orders that are late or damaged, then Ann is a member.
+If every order is late, then Ann is a member.
+After you refund every order, thank Ann.
+If every order is late and O1 is damaged, then Ann is a member.`.replace('Ann is a customer.', 'Ann is a customer.\nO1 is an order.'));
+  assert.deepEqual(p.problems.map((x) => x.text), []);
+  assert.deepEqual(p.items.slice(-4).map((x) => x.logic), [
+    '∃≥3 o:order ((late(o) ∨ damaged(o)) ∧ place(Ann, o)) → member(Ann)',
+    '(∀o:order late(o)) → member(Ann)',
+    '(∀o:order ✓refund(o)) → !thank(Ann)',
+    '(∀o:order late(o)) ∧ damaged(O1) → member(Ann)',
+  ]);
 });

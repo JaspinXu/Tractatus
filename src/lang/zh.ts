@@ -1,5 +1,5 @@
 /** 中文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { ahead, anyOf, bullets, chain, definite, every, fill, isNeg, mention, names, negate, negative, openGap, ownIn, reroot, root, sameScope, scoped, spread, whoAsks } from './build.ts';
+import { anyOf, bullets, chain, definite, every, fill, isNeg, mention, names, negate, negative, openGap, ownIn, reroot, root, sameScope, scoped, spread, unlessFirst, whoAsks } from './build.ts';
 import { Unsayable } from './en.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type Hit, type P } from './grammar.ts';
@@ -170,7 +170,6 @@ const np0: P<NP> = rule('zh.NP0', () => alt<NP>(
   unsaid,
   seq([opt(seq([kw('某'), opt(CL)], (_, __) => '')), N, letter], (_, n, l) => ({ t: 'new', letter: l, ...n })),
   seq([words('不是每个', '并非每个'), N], (_, n) => ({ t: 'notall', ...n })),
-  seq([words('没有任何', '没有哪个', '没有'), N], (_, n) => ({ t: 'none', ...n })),
   // 3 个订单：正好 3 个，还是至少 3 个？
   seq([number, CL, N], (n, _, x) => ({ t: 'count', op: '=', n: exact(n), bare: true, ...x })),
   map(literal, (v) => ({ t: 'lit', v })),
@@ -439,7 +438,8 @@ function attach(subj: NP, body: Cond, all: boolean, said = all): Cond {
   if (r.t === 'each' && (('neg' in body && body.neg) || (body.t === 'cmp' && body.op === '!='))) {
     const yes = fill(negate(body)!, reroot(s, { ...r, t: 'none' }));
     // 每个员工都没有批准每个订单：不全批准，还是一个都没批准？
-    return body.t === 'pred' && body.args.some((x) => root(x).t === 'each') ? { ...yes, loose: true } : yes;
+    // 每个员工都没有批准某订单：一个也没批，还是各有一个没批？
+    return body.t === 'pred' && body.args.some((x) => ['each', 'new'].includes(root(x).t)) ? { ...yes, loose: true } : yes;
   }
   return fill(body, s);
 }
@@ -450,8 +450,12 @@ const notAll: P<Cond> = rule('zh.NOTALL', () => only(
     if (r.t === 'list') return negate(b) && { t: 'or', xs: r.xs.map((x) => fill(negate(b)!, x)) };
     return r.t === 'each' || r.t === 'any' ? fill(b, reroot(s, { t: 'notall', noun: r.noun, ...(r.rel && { rel: r.rel }) })) : null;
   }), (c) => c !== null) as P<Cond>);
+/** 没有顾客…… / 没有哪个订单的总额……：只放在句首，中文不说“推荐没有顾客”。 */
+const nobody: P<NP> = seq([words('没有任何', '没有哪个', '没有'), N, opt(alt(seq([kw('的'), many(attrNoun, kw('的'))], (_, as) => as), map(amount, (a) => [a])))], (_, n, as = []) =>
+  as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'none', ...n }));
 const clauseOf = (ok: (s: NP) => boolean): P<Cond> => alt(
   notAll,
+  seq([nobody, vp], (s, b) => attach(s, b, false)),
   bind(only(np2, ok), (s) => seq([all(s), vp], (all, b) => attach(s, b, all))),
   seq([every1, vp], (s, b) => attach(s, b, true)),
   // 如果有至少 2 个订单延误，则……
@@ -513,6 +517,8 @@ const must: P<Concl> = alt<Concl>(
   )),
   seq([every1, MUST, vp], (s, _, c): Concl => ({ mode: 'must', c: attach(s, c, true) })),
   seq([every1, MUST_NOT, only(vp1, (c) => negate(c) !== null)], (s, _, c): Concl => ({ mode: 'must', not: true, c: attach(s, negate(c)!, true) })),
+  // 没有员工必须批准 O1：只是说没有这个要求
+  seq([nobody, alt(MUST, MUST_NOT), vp], (s, _, c): Concl => ({ mode: 'must', idle: true, c: fill(c, s) })),
   seq([MUST, having, opt(vp)], (_, x, b) => ({ mode: 'must', c: b ? attach(x, b, false) : { t: 'there', np: x } })),
   seq([kw('必须满足'), kw(':'), S_], (_, __, c) => ({ mode: 'must', c })),
 );
@@ -531,7 +537,7 @@ const andSep = (() => {
 const orClaim: P<Concl[]> = map(only(S, (c) => c.t === 'or' || c.t === 'mixed'), (c) => [{ mode: 'is', c }]);
 const concls = alt(many(concl, andSep), orClaim);
 
-const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond; unless?: Cond }> = (() => {
+const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond; unless?: Cond; early?: boolean }> = (() => {
   const each: P<NP> = alt(
     only(np0, (s) => s.t === 'each'),
     seq([kw('每'), opt(CL), N, letter], (_, __, n, l): NP => ({ t: 'new', letter: l, ...n })),
@@ -543,15 +549,16 @@ const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond; unless?: Cond }> = (() =>
   const ifs = seq([words('如果', '若', '假如', '当'), S, opt(seq([kw(','), kw('除非'), S], (_, __, c) => c)), words(', 则', ', 那么', ', 就', '则', '那么', '就', ',', ':')], (_, c, u) => ({ c, u }));
   const but = seq([kw('除非'), S, words(', 否则', ',')], (_, c) => c);
   return map(only(seq([opt(all), opt(after), opt(ifs), opt(but)], (all, after, i, u) => ({ all, after, i, u })), (x) => !(x.i?.u && x.u)), ({ all, after, i, u }) => {
-    // 除非某订单是损坏的，否则该订单……
-    const h = u && !i ? ahead(u) : undefined;
-    const no = i?.u ?? h?.c ?? u;
-    const front = [...(all ?? []), ...(h?.all ?? [])];
-    return { ...(front.length && { all: front }), ...(after && { after }), ...(i && { if: i.c }), ...(no && { unless: no }) };
+    const no = i?.u ?? u;
+    return { ...(all && { all }), ...(after && { after }), ...(i && { if: i.c }), ...(no && { unless: no }), ...(u && !i && { early: true }) };
   });
 })();
 const unless = seq([opt(kw(',')), kw('除非'), S], (_, __, c) => c);
-const statement: P<RuleAst> = map(only(seq([lead, concls, opt(unless)], (l, then, u) => ({ l, then, u })), (x) => !(x.l.unless && x.u)), ({ l, then, u }): RuleAst => ({ t: 'rule', ...l, then, ...(u && { unless: u }) }));
+const statement: P<RuleAst> = map(only(seq([lead, concls, opt(unless)], (l, then, u) => ({ l, then, u })), (x) => !(x.l.unless && x.u)), ({ l: { early, ...l }, then, u }): RuleAst => {
+  // 除非某订单是损坏的，否则该订单……
+  const h = early ? unlessFirst(l.unless!, then) : undefined;
+  return { t: 'rule', ...l, ...(h?.all.length && { all: [...(l.all ?? []), ...h.all] }), then, ...(u ? { unless: u } : h && { unless: h.unless }) };
+});
 
 const contains = (c: Cond, t: 'which' | 'howmany'): boolean => JSON.stringify(c).includes(`"t":"${t}"`);
 const question: P<AskAst> = (() => {

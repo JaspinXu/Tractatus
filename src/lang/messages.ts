@@ -87,6 +87,7 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   'each-or-sum': { en: 'each one’s own, or all of them added up?', zh: '各自的，还是加在一起的？' },
   'over-by': { en: 'that share of it, or that much beyond it?', zh: '是它的这么多，还是比它多（少）这么多？' },
   'how-many': { en: 'exactly that many, or at least that many?', zh: '正好这么多，还是至少这么多？' },
+  itself: { en: 'does the thing itself count as one of them?', zh: '它自己算不算在内？' },
   spread: { en: 'does “not” cover all of these, or only the first?', zh: '“不”管着后面每一项，还是只管第一项？' },
   'and-or': { en: 'which goes first, “and” or “or”?', zh: '“且”和“或”哪个先算？' },
 };
@@ -348,8 +349,23 @@ const TEXTS: Record<string, Text> = {
   },
   'not-must': {
     ref: '3.25',
-    en: (a, s) => `“Not every ${s.noun(a.noun)} must …” may lift a requirement, or forbid something. What is not required needs no rule; if you mean the second, write “There must be at least 1 ${s.noun(a.noun)} that …”.`,
-    zh: (a, s) => `“不是每个${s.noun(a.noun)}都必须……”可以是“不要求个个都……”，也可以是“要有一个不……”。不要求的事不用写；如果是后一种，就写“必须有至少 1 个不……的${s.noun(a.noun)}”。`,
+    en: (a, s) => a.none ? `“No ${s.noun(a.noun)} must …” only says that nothing requires it, and what is not required needs no rule. To forbid it, write “No ${s.noun(a.noun)} may …”.` : `“Not every ${s.noun(a.noun)} must …” may lift a requirement, or forbid something. What is not required needs no rule; if you mean the second, write “There must be at least 1 ${s.noun(a.noun)} that …”.`,
+    zh: (a, s) => a.none ? `“没有${s.noun(a.noun)}必须（不得）……”只是说没有这个要求，不要求的事不用写。要禁止，就写“任何${s.noun(a.noun)}都不得……”。` : `“不是每个${s.noun(a.noun)}都必须……”可以是“不要求个个都……”，也可以是“要有一个不……”。不要求的事不用写；如果是后一种，就写“必须有至少 1 个不……的${s.noun(a.noun)}”。`,
+  },
+  'most-must': {
+    ref: '3.25',
+    en: (a, s) => `“At most ${a.n} … must”: is any more than that forbidden, or simply not required? If it is forbidden, write “There must be at most ${a.n} ${s.noun(a.noun)} who …” or “No … may …”.`,
+    zh: (a, s) => `“至多 ${a.n} 个${s.noun(a.noun)}必须……”：是不许再多，还是只要求这么多？不许再多，就写“必须有至多 ${a.n} 个……的${s.noun(a.noun)}”。`,
+  },
+  'if-two': {
+    ref: '3.25',
+    en: () => 'Two conclusions come before this “if”: does it cover both, or only the second? Put the “if” first (“If …, then … and …”), or write two sentences.',
+    zh: () => '前面有两个结论，“if”是两个都管，还是只管后一个？把条件写在前面（“If …, then … and …”），或者分成两句。',
+  },
+  'again-a': {
+    ref: '5.53',
+    en: (a, s) => `“${s.a(a.noun)}” comes up a second time: another one, or possibly the same? For two different ones, write “${s.noun(a.noun)} A … ${s.noun(a.noun)} B”; for the same one, “the ${s.noun(a.noun)}”; if it does not matter, “at least 1 ${s.noun(a.noun)}”.`,
+    zh: (a, s) => `又说到“某${s.noun(a.noun)}”：是另外一个，还是可能就是刚才那个？两个不同的，写“${s.noun(a.noun)}甲……${s.noun(a.noun)}乙”；同一个，写“该${s.noun(a.noun)}”；是不是同一个都行，写“至少 1 个${s.noun(a.noun)}”。`,
   },
   'not-every-do': {
     ref: '3.25',
@@ -398,7 +414,7 @@ const TEXTS: Record<string, Text> = {
   },
   'each-asks': {
     ref: '6.5',
-    en: () => 'Each of them has an answer of its own. Ask about one at a time; for what all of them share, ask “Which orders A are such that every customer places A?”.',
+    en: () => 'Each one has an answer of its own. Ask about one at a time; for what all of them share, ask “Which orders A are such that every customer places A?”.',
     zh: () => '每一个都有自己的答案。一次问一个；要问大家共有的，写成“哪些订单是每个顾客都提交的？”。',
   },
   'one-value': {

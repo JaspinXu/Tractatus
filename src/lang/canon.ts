@@ -9,6 +9,8 @@ import { isAuto, not } from './elaborate.ts';
 import { Unsayable } from './en.ts';
 import type { AskAst, Claim, Cond, Form, Id, Noun, NP, Op, RuleAst, Sense, Term, Var } from './types.ts';
 
+type Said = Extract<Sense, { t: 'rule' | 'ask' }>;
+
 /** 变量该怎么称呼。hole：正在描述的那个东西（写进定语时它是空位）。 */
 interface Names {
   of: (v: string) => NP;
@@ -163,8 +165,38 @@ function tail(then: RuleAst['then']): RuleAst['then'] {
   return [...then.filter((x) => !wide.includes(x)), { mode: 'must', c: { t: 'and', list: true, xs: wide.map((x) => x.c) } }];
 }
 
+/**
+ * “不同的记号，不同的东西”带来的不等，读回来时多半会自己加上，不用说。
+ * 加不上的（“比别的订单都多”里的“别的”）要明说：订单甲不是 O1。
+ */
+function spell<T extends Said>(s: T, style: Style): T {
+  const pair = (a: Term, b: Term) => [a, b].map((x) => JSON.stringify(x)).sort().join();
+  const met = new Set<string>();
+  const each = (x: unknown, f: (y: Record<string, unknown>) => unknown): unknown =>
+    Array.isArray(x) ? x.map((y) => each(y, f)) : x && typeof x === 'object' ? f(x as Record<string, unknown>) : x;
+  const inside = (x: Record<string, unknown>, f: (y: Record<string, unknown>) => unknown) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, each(v, f)]));
+  const scan = (x: Record<string, unknown>): unknown => {
+    const f = x as unknown as Form;
+    if (f.t === 'pred') f.xs.forEach((a, i) => f.xs.slice(0, i).forEach((b) => met.add(pair(a, b))));
+    return inside(x, scan);
+  };
+  each(s, scan);
+  const vars = new Set(s.vars.filter((x) => !x.lifted).map((x) => x.v));
+  const known = (t: Term) => t.t === 'var' && vars.has(t.v);
+  const go = (x: Record<string, unknown>): unknown => {
+    const f = x as unknown as Form;
+    if (isAuto(f) && f.t === 'cmp') return met.has(pair(f.a, f.b)) || (known(f.a) && known(f.b)) ? f : { t: 'cmp', op: f.op, a: f.a, b: f.b };
+    // “每个订单的总额”直接写进比较里，读回来会避开自己
+    if (f.t === 'all' && style === 'in' && f.f.t === 'cmp' && seat(f.f, f.v) >= 0) return { ...f, when: { t: 'and', fs: parts(f.when).map((y) => (isAuto(y) ? y : each(y, go))) } };
+    return inside(x, go);
+  };
+  return each(s, go) as T;
+}
+
 /** 一句话最直白的说法。 */
-export function plainAst(s: Sense, overlap: (a: Id, b: Id) => boolean, list = false, style: Style = 'in'): RuleAst | AskAst {
+export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list = false, style: Style = 'in'): RuleAst | AskAst {
+  if (sense.t !== 'rule' && sense.t !== 'ask') throw new Unsayable();
+  const s = spell(sense, style);
   if (s.t === 'rule') {
     const names = call(s.vars, overlap);
     const used = [...names.values()].map((n) => n.letter);

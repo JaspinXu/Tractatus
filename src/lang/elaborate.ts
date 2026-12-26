@@ -96,12 +96,14 @@ interface Out {
   type: Type;
   q?: Quant;
   pre: Form[];
+  /** “……的总额”里最里面的那样东西。 */
+  base?: { x: Term; kind: Id };
 }
 
 interface Cx {
   /** 新引入的东西记到哪里；null 表示这里不许引入。 */
   bind: Var[] | null;
-  gap?: { x: Term; type: Type };
+  gap?: { x: Term; type: Type; base?: Out['base'] };
   /** 这里的“每个”会变成整句话的全称，它的定语里可以引入东西。 */
   top?: boolean;
 }
@@ -135,8 +137,9 @@ class Elab {
     this.refs.push({ v, kind: noun.kind, noun, ...label(letter), live: true });
     if (noun.prop) pre.push({ t: 'pred', p: noun.prop, xs: [x] });
     const type: Type = { k: 'obj', kind: noun.kind };
-    if (rel) pre.push(this.cond(rel, { ...cx, gap: { x, type }, top: false }));
-    return { x, type, pre };
+    const base = { x, kind: noun.kind };
+    if (rel) pre.push(this.cond(rel, { ...cx, gap: { x, type, base }, top: false }));
+    return { x, type, pre, base };
   }
 
   private refer(noun: Noun | undefined, letter: string | undefined): Out {
@@ -148,7 +151,8 @@ class Elab {
     if (live.length && !letter && !noun!.prop) live.push(...this.refs.filter((r) => r.live && !r.letter && !live.includes(r) && this.lex.isa(r.kind, noun!.kind)));
     if (live.length > 1) throw new Fault('two-referents', { noun });
     if (!live.length) throw new Fault(same.length ? 'out-of-reach' : 'no-referent', { noun, letter, have: this.refs.filter((r) => r.live).map((r) => ({ noun: r.noun, letter: r.letter })) });
-    return { x: { t: 'var', v: live[0].v }, type: { k: 'obj', kind: live[0].kind }, pre: [] };
+    const x: Term = { t: 'var', v: live[0].v };
+    return { x, type: { k: 'obj', kind: live[0].kind }, pre: [], base: { x, kind: live[0].kind } };
   }
 
   private quant(np: Extract<NP, { noun: Noun }> & { rel?: Cond }, cx: Cx, q: Pick<Quant, 't' | 'neg' | 'op' | 'n'>): Out {
@@ -162,12 +166,16 @@ class Elab {
       this.refs.push({ v, kind: np.noun.kind, noun: np.noun, live: true });
       this.bound.add(v);
     }
-    return { x, type, q: { ...q, v, kind: np.noun.kind, when }, pre: [] };
+    return { x, type, q: { ...q, v, kind: np.noun.kind, when }, pre: [], base: { x, kind: np.noun.kind } };
   }
 
   np(np: NP, cx: Cx): Out {
     switch (np.t) {
-      case 'name': return { x: { t: 'obj', id: np.id }, type: { k: 'obj', kind: this.lex.names.get(np.id)!.kind }, pre: [] };
+      case 'name': {
+        const x: Term = { t: 'obj', id: np.id };
+        const { kind } = this.lex.names.get(np.id)!;
+        return { x, type: { k: 'obj', kind }, pre: [], base: { x, kind } };
+      }
       case 'you': return { x: { t: 'you' }, type: YOU, pre: [] };
       case 'gap':
         if (!cx.gap) throw new Fault('cannot-read');
@@ -301,6 +309,21 @@ class Elab {
     return out;
   }
 
+  /**
+   * “总额超过每个订单的总额”：连自己也算进去就永远不成立，说的只能是别的订单。
+   * 和自己比也说得通的（不低于每个订单的总额），照字面，不避开。
+   */
+  private others(a: Out, b: Out, op: Op): void {
+    if (!a.q || !a.base || !b.base || !this.lex.overlap(a.base.kind, b.base.kind) || JSON.stringify(a.base.x) === JSON.stringify(b.base.x)) return;
+    const what = (t: Term): string => (t.t === 'attr' ? `${t.f} ${what(t.x)}` : '');
+    if (!what(a.x) || what(a.x) !== what(b.x)) return;
+    // 和自己比：不低于、不超过、等于都成立，超过、低于、不等于都不成立
+    const itself = op === '>=' || op === '<=' || op === '=';
+    const { t, op: many, n } = a.q;
+    if (t === 'all' ? itself : !itself || !((many === '>=' && n === '1') || (many === '<=' && n === '0'))) return;
+    a.q.when = and(a.q.when, { t: 'cmp', op: '!=', a: a.base.x, b: b.base.x, auto: true });
+  }
+
   /** 半句话说完，“每个……”引出的称呼就失效了。 */
   cond(c: Cond, cx: Cx): Form {
     const before = new Set(this.refs);
@@ -333,6 +356,8 @@ class Elab {
         const a = this.np(c.a, cx);
         const b = this.np(c.b, cx);
         this.comparable(c.op, a.type, b.type);
+        if (b.q) this.others(b, a, c.op);
+        else if (a.q) this.others(a, b, c.op);
         return and(...a.pre, ...b.pre, this.wrap(a.q, this.wrap(b.q, { t: 'cmp', op: c.op, a: a.x, b: b.x })));
       }
       case 'isa': {
@@ -366,7 +391,7 @@ class Elab {
       }
       case 'apply': {
         const s = this.np(c.subj, cx);
-        const f = this.cond(c.body, { ...cx, gap: { x: s.x, type: s.type }, bind: s.q ? null : cx.bind });
+        const f = this.cond(c.body, { ...cx, gap: { x: s.x, type: s.type, base: s.base }, bind: s.q ? null : cx.bind });
         return and(...s.pre, this.wrap(s.q, f));
       }
       case 'and': return and(...c.xs.map((x) => this.cond(x, cx)));

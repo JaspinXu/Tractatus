@@ -11,7 +11,7 @@
 import { mapNP, negate, NEGATED, overAll, ownIn, reroot, root } from './build.ts';
 import { Fault } from './fault.ts';
 import { Rat } from './rational.ts';
-import type { AskAst, Ast, Cond, Mode, Noun, NP, Op, RuleAst } from './types.ts';
+import type { AskAst, Ast, Cond, Id, Mode, Noun, NP, Op, RuleAst } from './types.ts';
 
 export interface Reading {
   ast: Ast;
@@ -333,7 +333,7 @@ class Expand {
     if (known) return known;
     // 每个顾客提交多少个订单？
     const ask = xs.findIndex((x) => ['which', 'howmany'].includes(root(x).t));
-    if (ask > 0 && q.slice(0, ask).some((x) => x === 'each' || x === 'any')) throw new Fault('each-asks');
+    if (ask > 0 && xs.slice(0, ask).some((x) => ['each', 'any', 'new'].includes(root(x).t))) throw new Fault('each-asks');
     const k = xs.findIndex(apiece);
     if (k >= 0) return this.apart(apiece(xs[k])!, (y) => refill(c, xs.map((x, m) => (m === k ? swap(x, apiece(x)!, y) : x))), pos);
     const l = xs.findIndex((x) => x.t === 'list');
@@ -343,7 +343,7 @@ class Expand {
     if (c.loose && q[0] === 'each') {
       const yes = tight(negate(c)!);
       const as = (t: 'none' | 'notall') => refill(yes, [reroot(xs[0], { t, ...plain(root(xs[0]) as Full) }), ...xs.slice(1)]);
-      return again('every-not', as('none'), as('notall'));
+      return [...again('every-not', as('none'), as('notall')), ...this.eachMisses(c, xs, pos)];
     }
 
     const a = q.indexOf('any');
@@ -374,6 +374,8 @@ class Expand {
       const inner = this.such(n, tight(q[0] ? refill(c, xs.map((x, i) => (i ? x : { t: 'gap' }))) : c), e);
       return again('not-every', q[0] ? { t: 'apply', subj: xs[0], body: inner, made: true } : inner, zero(e));
     }
+    // 每个员工都没有批准某订单
+    if (c.loose && q[0] === 'none' && e < 0 && xs.some((x, k) => k > 0 && root(x).t === 'new')) return [...this.eachMisses(negate(refill(c, [reroot(xs[0], { t: 'each', ...plain(root(xs[0]) as Full) }), ...xs.slice(1)]))!, xs, pos), ...this.cond(tight(c), pos)];
     // 每个员工都不得批准每个订单：说的是“不全批准”，还是“一个都不批准”？
     if (c.loose && q[0] === 'none' && e > 0) return again('not-every', tight(c), tight(put(e, one(root(xs[e]) as Full))));
 
@@ -385,6 +387,10 @@ class Expand {
       const y = root(xs[j]) as Extract<NP, { t: 'each' }> | Extract<NP, { t: 'count' }>;
       return again('scope', this.such(x, c, i, { op: x.op, n: x.n }), this.such(y, c, j, y.t === 'count' ? { op: y.op, n: y.n } : { all: true }));
     }
+
+    // 总额不低于至少 2 个订单的总额：它自己算不算一个？
+    const self = c.t === 'cmp' && this.itself(c, pos);
+    if (self) return self;
 
     // a / 某
     for (let k = 0; k < xs.length; k++) {
@@ -408,6 +414,35 @@ class Expand {
       return this.cond({ t: 'apply', subj: c.a, body: c.neg ? { t: 'nor', xs: [both] } : both, made: true }, pos);
     }
     return each(product(xs.map((x) => this.np(x, pos))), (ys) => refill(c, ys));
+  }
+
+  /**
+   * O1 的总额不低于至少 2 个订单的总额：和自己比也成立，那么数个数时它自己算不算？
+   * 只有 1 个或者一个都没有时不用问，算上自己就没意思了（见 elaborate 的 others）。
+   */
+  private itself(c: Extract<Cond, { t: 'cmp' }>, pos: Pos): V<Cond>[] | undefined {
+    if (!['=', '<=', '>='].includes(c.op)) return undefined;
+    const xs = [c.a, c.b];
+    const k = xs.findIndex((x) => { const r = root(x); return r.t === 'count' && !(r.op === '>=' && r.n === '1') && !(r.op === '<=' && r.n === '0'); });
+    const what = (x: NP): string => (x.t === 'attr' ? `${x.attr} ${what(x.of)}` : x.t === 'part' ? '%' : '');
+    if (k < 0 || !what(xs[0]) || what(xs[0]) !== what(xs[1])) return undefined;
+    const n = root(xs[k]) as Extract<NP, { t: 'count' }>;
+    const it = root(xs[1 - k]);
+    const code = 'itself';
+    if (it.t === 'new') return pos === 'intro' || pos === 'rel' ? this.first(it, c, 1 - k, pos, code) : undefined;
+    if (it.t === 'each' || it.t === 'none') return this.cond(this.such(it, c, 1 - k, it.t === 'each' ? { all: true } : { op: '<=', n: '0' }), pos).map((x) => ({ ...x, code }));
+    if (!['name', 'ref', 'gap', 'role'].includes(it.t)) return undefined;
+    const all = this.such(n, c, k, { op: n.op, n: n.n }) as Extract<Cond, { t: 'such' }>;
+    const others: Cond = { ...all, body: { t: 'and', xs: [{ t: 'cmp', op: '!=', a: { t: 'ref', letter: all.letter }, b: it }, ...(all.body.t === 'and' ? all.body.xs : [all.body])] } };
+    return [others, all].flatMap((x) => this.cond(x, pos)).map((x) => ({ ...x, code }));
+  }
+
+  /** 每个员工各有一个订单没有批准。c 是带着否定的原话，主语是“每个”。 */
+  private eachMisses(c: Cond, xs: NP[], pos: Pos): V<Cond>[] {
+    const k = xs.findIndex((x, i) => i > 0 && root(x).t === 'new');
+    if (k < 0 || c.t !== 'pred') return [];
+    const mine = this.such(root(xs[k]) as Full, tight(refill(c, fields(c).map((x, i) => (i ? x : { t: 'gap' })))), k);
+    return this.cond({ t: 'apply', subj: fields(c)[0], body: mine, made: true }, pos).map((x) => ({ ...x, code: 'scope-a' }));
   }
 
   /** 几个名字并列：“推荐小安或小博”就是“推荐小安或推荐小博”。 */
@@ -641,10 +676,59 @@ function recall<T extends RuleAst | AskAst>(ast: T): T {
   };
 }
 
+/**
+ * “If an order is late and an order is damaged”：后一个 an order 是另外一个，还是可能就是刚才那个？
+ * 在同一个关系里（a customer refers a customer）不同的记号指不同的东西；隔了一句，就有两说。起了字母的，字母不同就是不同。
+ */
+function twice(ast: RuleAst | AskAst, overlap: (a: Id, b: Id) => boolean): void {
+  type One = Extract<NP, { t: 'new' }>;
+  const check = (x: One, seen: One[], near: NP[]) => {
+    // 同一个关系里提到了它（a customer refers the customer），就不会是它
+    const by = (y: One) => near.some((z) => z === y || (z.t === 'ref' && (z.letter ? z.letter === y.letter : z.noun?.kind === y.noun.kind && z.noun.prop === y.noun.prop)));
+    const old = seen.find((y) => overlap(x.noun.kind, y.noun.kind) && !(x.letter && y.letter) && !by(y));
+    if (old) throw new Fault('again-a', { noun: x.letter ? old.noun : x.noun });
+  };
+  const inside = (x: NP, owner: One | undefined, seen: One[]): One[] => {
+    const r = root(x);
+    if (r.t !== 'new') return seen;
+    check(r, seen, owner ? [owner] : []);
+    return r.rel ? walk(r.rel, r, [...seen, r]) : [...seen, r];
+  };
+  const walk = (c: Cond, owner: One | undefined, seen: One[]): One[] => {
+    switch (c.t) {
+      case 'and': return c.xs.reduce((s, x) => walk(x, owner, s), seen);
+      case 'or':
+      case 'nor':
+      case 'mixed':
+        c.xs.forEach((x) => walk(x, owner, seen));
+        return seen;
+      case 'such': return seen;
+      case 'apply': {
+        const r = root(c.subj);
+        const next = inside(c.subj, owner, seen);
+        return walk(c.body, r.t === 'new' ? r : owner, next);
+      }
+      default: {
+        // 同一个关系里的几样，彼此不必再问
+        const here = fields(c).map(root);
+        const mine = here.filter((x): x is One => x.t === 'new');
+        mine.forEach((x) => check(x, seen, [...here, ...(owner && here.some((y) => y.t === 'gap') ? [owner] : [])]));
+        return mine.reduce((s, x) => (x.rel ? walk(x.rel, x, s) : s), [...seen, ...mine]);
+      }
+    }
+  };
+  let seen: One[] = [];
+  if (ast.t === 'ask') return void (ast.c && walk(ast.c, undefined, seen));
+  for (const x of ast.all ?? []) if (x.t === 'new') seen = [...seen, x];
+  for (const c of [...(ast.after ?? []), ast.if, ast.unless]) if (c) seen = walk(c, undefined, seen);
+}
+
 /** 一句话的所有读法。只有一种时就是它自己。 */
-export function readings(raw: Ast): Reading[] {
+export function readings(raw: Ast, overlap: (a: Id, b: Id) => boolean): Reading[] {
   if (raw.t !== 'rule' && raw.t !== 'ask') return [{ ast: raw }];
+  if (raw.t === 'rule' && raw.tail && raw.then.length > 1) throw new Fault('if-two');
   const ast = recall(raw);
+  twice(ast, overlap);
   const e = new Expand(ast);
   // O1 和 O2 的总额是多少？一次只能问一个数
   if (ast.t === 'ask' && ast.np && (root(ast.np).t === 'list' || isWhole(ast.np) || apiece(ast.np))) throw new Fault('one-value');
@@ -656,6 +740,9 @@ export function readings(raw: Ast): Reading[] {
     ...ast.then.map((x) => {
       const who = x.mode === 'must' ? subjectOf(x.c) : undefined;
       if (who?.t === 'notall') throw new Fault('not-must', { noun: who.noun });
+      if (x.idle) throw new Fault('not-must', { noun: (who as Full).noun, none: true });
+      // 至多 1 个员工必须批准：不许再多，还是只要求 1 个？
+      if (who?.t === 'count' && (who.op === '<=' || who.op === '<') && x.c.t !== 'there') throw new Fault('most-must', { noun: who.noun, n: who.n });
       if (!x.not) return x;
       const { c, all } = e.free(x.c);
       front.push(...all);

@@ -12,11 +12,22 @@ import { elaborate } from '../src/lang/elaborate.ts';
 import { Fault } from '../src/lang/fault.ts';
 import { identify } from '../src/lang/identity.ts';
 import { readings } from '../src/lang/readings.ts';
+import type { Lexicon } from '../src/lang/lexicon.ts';
 import type { Ast, Sense } from '../src/lang/types.ts';
 import { Maker } from './generate.ts';
 import { WORDS } from './words.ts';
 
 const numRuns = Number(process.env.FUZZ ?? 4000);
+
+/** 一副骨架的各种读法；一开头就该拒绝的，一种也没有。 */
+const heard = (ast: Ast, lex: Lexicon) => {
+  try {
+    return readings(ast, (a, b) => lex.overlap(a, b));
+  } catch (e) {
+    if (e instanceof Fault) return [];
+    throw e;
+  }
+};
 
 test('词典也换一种语言写，意思仍然不变', async () => {
   // 定义先用中文写、英文放在“=”后面：动词里各个位置的编号会不同，指纹不能跟着变
@@ -28,7 +39,7 @@ test('词典也换一种语言写，意思仍然不变', async () => {
   await fc.assert(
     fc.property(fc.gen(), (g) => {
       const ast = new Maker(g).rule();
-      for (const r of readings(ast)) {
+      for (const r of heard(ast, here.lex)) {
         let sense: Sense;
         try {
           sense = elaborate(r.ast, here.lex);
@@ -57,7 +68,7 @@ test(`随机的 ${numRuns} 个句子，换一种语言说，意思不变`, async
       const ast = ask && g(fc.nat, { max: 3 }) === 0 ? make.ask() : make.rule();
       // 骨架本身有几种读法、或者不成句的，不在讨论之列
       const good = new Map<string, { ast: Ast; sense: Sense }>();
-      for (const r of readings(ast)) {
+      for (const r of heard(ast, p.lex)) {
         try {
           const sense = elaborate(r.ast, p.lex);
           good.set(identify(sense, p.lex).key, { ast: r.ast, sense });

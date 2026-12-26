@@ -1,7 +1,7 @@
 /** 两种语言的文法共用的 AST 小工具。 */
 import type { Ctx, Hit, P } from './grammar.ts';
 import type { Part } from './lexicon.ts';
-import type { AskAst, Cond, NP, Op } from './types.ts';
+import type { AskAst, Cond, NP, Op, RuleAst } from './types.ts';
 
 export const NEGATED: Record<Op, Op> = { '=': '!=', '!=': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
 
@@ -28,16 +28,27 @@ export const whoAsks = (c: Ctx, hits: Hit<Cond>[]): Hit<AskAst>[] => hits.flatMa
 /**
  * “除非某订单是损坏的，否则该订单……”“An order is refundable if …”：先引出来的东西，等于在最前面说“对于每个订单”。
  */
-export function ahead(c: Cond): { all: NP[]; c: Cond } {
+export function ahead(c: Cond, want: (x: NP) => boolean = () => true): { all: NP[]; c: Cond } {
   const all: NP[] = [];
   const out = mapNP(c, (x) => {
-    if (x.t !== 'new' && x.t !== 'any') return undefined;
+    if ((x.t !== 'new' && x.t !== 'any') || !want(x)) return undefined;
     const { noun, rel } = x;
     const letter = x.t === 'new' ? x.letter : undefined;
     all.push(letter ? x : { t: 'each', noun, ...(rel && { rel }) });
     return letter ? { t: 'ref', letter } : { t: 'ref', noun };
   });
   return { all, c: out };
+}
+
+/**
+ * 除非某订单是损坏的，否则为该订单退款：后面指回来的，才是对每一个说的。
+ * “除非某个主管批准 O1，否则……”没有指回来，说的就是有这么一个。
+ */
+export function unlessFirst(unless: Cond, then: RuleAst['then']): { all: NP[]; unless: Cond } {
+  const text = JSON.stringify(then);
+  const back = (x: NP) => 'noun' in x && !!x.noun && (('letter' in x && x.letter ? text.includes(`"letter":"${x.letter}"`) : text.includes(`{"t":"ref","noun":${JSON.stringify(x.noun)}}`)) || text.includes('"t":"role"'));
+  const h = ahead(unless, back);
+  return { all: h.all, unless: h.c };
 }
 
 /** 问句里有没有否定。no：“没有一个……”算不算（中文算：“没有提交任何订单吗”；英文的 no 不算）。 */
@@ -96,12 +107,12 @@ export const isNeg = (c: Cond): boolean => ('neg' in c && !!c.neg) || (c.t === '
 export function spread(c: Cond): Cond {
   if (c.t !== 'and' && c.t !== 'or') return c;
   const first = c.xs.findIndex(isNeg);
-  return first >= 0 && c.xs.slice(first).some((x) => !isNeg(x) && negate(x)) ? { ...c, spread: true } : c;
+  return first >= 0 && c.xs.slice(first).some((x) => !isNeg(x) && negate(x)) ? { ...c, spread: first + 1 } : c;
 }
 /** 否定管着后面几项：不（A 或 B）＝ 不 A 且 不 B。 */
 export function overAll(c: Cond & { t: 'and' | 'or' }): Cond {
-  const { spread: _, ...rest } = c;
-  const from = c.xs.findIndex(isNeg);
+  const { spread: at, ...rest } = c;
+  const from = at! - 1;
   let to = from + 1;
   while (to < c.xs.length && !isNeg(c.xs[to])) to++;
   const inner: Cond = { t: c.t === 'and' ? 'or' : 'and', xs: [c.xs[from], ...c.xs.slice(from + 1, to).map((x) => negate(x)!)] };

@@ -40,6 +40,8 @@ export function bones(s: Sense, lex: Lexicon): string {
     }
   };
   const group = (f: Form) => (f.t === 'and' || f.t === 'or' ? `(${form(f)})` : form(f));
+  /** 并列里的“每个……”也要括起来。 */
+  const part = (f: Form) => (f.t === 'all' ? `(${form(f)})` : group(f));
   const form = (f: Form): string => {
     switch (f.t) {
       case 'true': return '⊤';
@@ -48,8 +50,8 @@ export function bones(s: Sense, lex: Lexicon): string {
       case 'has': return `∃${word(f.f)}(${term(f.x)})`;
       case 'cmp': return `${term(f.a)} ${OPS[f.op]} ${term(f.b)}`;
       case 'not': return `¬${group(f.f)}`;
-      case 'and': return f.fs.map(group).join(' ∧ ');
-      case 'or': return f.fs.map(group).join(' ∨ ');
+      case 'and': return f.fs.map(part).join(' ∧ ');
+      case 'or': return f.fs.map(part).join(' ∨ ');
       case 'all': {
         const b = bind(f.v, f.kind);
         return `∀${b}${f.when.t === 'true' ? '' : `[${form(f.when)}]`} ${group(f.f)}`;
@@ -58,7 +60,7 @@ export function bones(s: Sense, lex: Lexicon): string {
         const some = f.op === '>=' && f.n === '1' ? '∃' : f.op === '<=' && f.n === '0' ? '¬∃' : `∃${OPS[f.op]}${f.n} `;
         const b = bind(f.v, f.kind);
         const inner = [f.when, f.f].filter((x) => x.t !== 'true');
-        return `${some}${b}${inner.length ? ` (${inner.map(form).join(' ∧ ')})` : ''}`;
+        return `${some}${b}${inner.length ? ` (${(inner.length > 1 ? inner.map(part) : inner.map(form)).join(' ∧ ')})` : ''}`;
       }
     }
   };
@@ -73,7 +75,8 @@ export function bones(s: Sense, lex: Lexicon): string {
   const head = all(s.vars);
   return s.concls.map((c) => {
     const all = and(s.body, ...(c.when ? [c.when] : []));
-    const body = all.t === 'true' ? '' : form(all);
+    // 条件是一个“每个……”：括起来，不然它看上去管到了句尾
+    const body = all.t === 'true' ? '' : all.t === 'all' ? `(${form(all)})` : form(all);
     const f = c.mode === 'must' ? `□${group(c.f)}` : c.mode === 'do' ? `!${group(c.f)}` : form(c.f);
     return `${head}${head ? '  ' : ''}${body ? `${body} → ` : ''}${f}`;
   }).join(' ;  ');

@@ -226,7 +226,7 @@ export class Program {
         const weak = unsaid(tree);
         let all: Reading[] = [];
         try {
-          all = readings(tree);
+          all = readings(tree, (a, b) => this.lex.overlap(a, b));
         } catch (e) {
           if (!(e instanceof Fault)) throw e;
           blame(e);

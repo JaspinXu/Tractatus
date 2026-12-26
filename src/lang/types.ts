@@ -96,8 +96,8 @@ export type Cond = (
 ) & {
   /** 否定管到哪里可能有两说（every … not），解析时留个记号；意思里没有它。 */
   loose?: true;
-  /** 一个“不”后面并列着几项（没有提交 O1 或推荐小安），它管着哪几项可能有两说。 */
-  spread?: true;
+  /** 一个“不”后面并列着几项（没有提交 O1 或推荐小安），它管着哪几项可能有两说。值是带着“不”的是第几项。 */
+  spread?: number;
   /** 并列的几项是“都”还是“有一个就算”，有两说；值是哪一类分歧。“不是损坏的或延误的”“损坏的、延误的订单”。 */
   either?: 'list-not' | 'list-both';
   /** “每个顾客提交的……”没有写“都”：可能是顾客各自提交的，也可能是每个顾客都提交过的。 */
@@ -118,9 +118,11 @@ export interface RuleAst {
   all?: NP[];
   after?: Cond[];
   if?: Cond;
-  /** not：写的是“不得”“No … may”。 */
-  then: { mode: Mode; c: Cond; not?: true }[];
+  /** not：写的是“不得”“No … may”。idle：“没有员工必须……”，说的只是没有这个要求。 */
+  then: { mode: Mode; c: Cond; not?: true; idle?: true }[];
   unless?: Cond;
+  /** if 写在最后：Refund O1 and refund O2 if … */
+  tail?: true;
 }
 
 export type AskForm = 'whether' | 'which' | 'howmany' | 'value' | 'why';
