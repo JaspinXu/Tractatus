@@ -127,16 +127,21 @@ const unit: P<Id> = (c, i) => {
   const hits = c.lex.unitWords('en', c.toks, i);
   return hits.length ? hits : c.miss(i, '‹unit›');
 };
+/** 在 bind 里面才用到的关键词先在这里登记：诊断要在读第一句话之前就认得它们。 */
+const PERCENT = kw('%');
+const PER = kw('per');
+const MUST = kw('must');
+const MUST_NOT = kw('must not');
 export const literal: P<Lit> = alt<Lit>(
   bind(number, (n) => alt<Lit>(
     (_c, i) => [{ v: { t: 'num', n: exact(n) }, i }],
-    map(kw('%'), () => ({ t: 'num', n: Rat.of(n).div(Rat.of(100)).toString(), pct: true })),
+    map(PERCENT, () => ({ t: 'num', n: Rat.of(n).div(Rat.of(100)).toString(), pct: true })),
     (c, i) => {
       const hits = c.lex.unitWords('en', c.toks, i);
       return hits.length ? hits.map((h) => ({ v: { t: 'num', n: exact(n), unit: h.v }, i: h.i })) : c.miss(i, '‹unit›');
     },
     // 2 SGD per day
-    seq([unit, kw('per'), unit], (u, _, per) => ({ t: 'num', n: exact(n), unit: u, per })),
+    seq([unit, PER, unit], (u, _, per) => ({ t: 'num', n: exact(n), unit: u, per })),
   )),
   tok('“…”', (t) => (t.k === 'text' ? { t: 'text', s: t.s } : undefined)),
   tok('‹date›', (t) => (t.k === 'date' ? { t: 'date', d: t.s } : undefined)),
@@ -203,6 +208,9 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
     map(only(N('sg'), () => q.n === '1'), (n) => sg({ t: 'count', ...q, ...n })),
     map(N('pl'), (n) => ({ np: { t: 'count', ...q, ...n }, pl: true })),
   )),
+  // 3 orders：正好 3 个，还是至少 3 个？
+  seq([only(number, (n) => n === '1'), N('sg')], (n, x) => sg({ t: 'count', op: '=', n, bare: true, ...x })),
+  seq([number, N('pl')], (n, x) => ({ np: { t: 'count', op: '=', n: exact(n), bare: true, ...x }, pl: true })),
   map(literal, (v) => sg({ t: 'lit', v })),
   map(agg, sg),
   seq([THE, attrNoun('sg'), kw('of'), np0], (_, attr, __, of) => sg({ t: 'attr', attr, of: of.np })),
@@ -238,7 +246,7 @@ const several: P<Sub> = rule('en.SEVERAL', () => {
     (c, i) => c.lex.constWords('en', c.toks, i).map((h) => ({ v: { t: 'const', id: h.v }, i: h.i })),
     map(only(literal, (v) => v.t !== 'num'), (v) => ({ t: 'lit', v })),
   );
-  return map(names(one, conj), (x) => ({ np: x, pl: true }));
+  return map(names(one, conj), (x) => ({ np: x, pl: x.t === 'list' && x.op === 'and' }));
 });
 const np2: P<Sub> = alt(np, several);
 
@@ -339,17 +347,16 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
     const chainOf: P<(np: NP) => NP> = map(many(attrNoun('sg'), kw("'s")), (as) => (np: NP) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), np));
     const one = alt<Cond>(
       seq([who, vp(n)], (_, c) => c),
-      seq([who, bind(np1, (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)))], (_, c) => c),
+      seq([who, bind(alt(np1, several), (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)))], (_, c) => c),
       seq([kw('whose'), chainOf, vp1('sg')], (_, of, c) => fill(c, of({ t: 'gap' }))),
     );
     // “every order Ann places”：that 可以不说，但只能说一项，不然接到哪里就看不清了
-    const bare = bind(np1, (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)));
+    const bare = bind(alt(np1, several), (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)));
     return alt(chain(one, conj), bare);
   });
 }
 
-/** “Ann or Bob is a member”说不清是哪一个，做主语的并列只收 and。 */
-const subject = (s: Sub) => s.np.t !== 'you' && !(s.np.t === 'list' && s.np.op === 'or');
+const subject = (s: Sub) => s.np.t !== 'you';
 const clause: P<Cond> = rule('en.CLAUSE', () =>
   bind(only(np2, subject), (s) => map(vp(s.pl ? 'pl' : 'sg'), (c) => fill(c, s.np))));
 
@@ -381,15 +388,13 @@ type Concl = { mode: Mode; c: Cond };
 const act = (form: 'base'): P<Cond> => only(verb(form), (c) => c.t === 'pred');
 const you: NP = { t: 'you' };
 const isAction = (c: Ctx, x: Cond) => x.t === 'pred' && c.lex.preds.get(x.pred)!.action;
-const order: P<Concl> = (c, i) => {
-  const todo = alt(act('base'), seq([kw('do not'), act('base')], (_, x) => negate(x)!), seq([kw('you must'), act('base')], (_, x) => x), seq([kw('you must not'), act('base')], (_, x) => negate(x)!));
-  return todo(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { mode: 'do', c: fill(h.v, you) }, i: h.i }));
-};
+const todo: P<Cond> = alt(act('base'), seq([kw('do not'), act('base')], (_, x) => negate(x)!), seq([kw('you must'), act('base')], (_, x) => x), seq([kw('you must not'), act('base')], (_, x) => negate(x)!));
+const order: P<Concl> = (c, i) => todo(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { mode: 'do', c: fill(h.v, you) }, i: h.i }));
 
 const must: P<Concl> = alt(
   bind(only(np2, (s) => subject(s) && root(s.np).t !== 'none'), (s) => alt(
-    seq([kw('must'), vp(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
-    seq([kw('must not'), vp1(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', c: fill(negate(c)!, s.np) })),
+    seq([MUST, vp(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
+    seq([MUST_NOT, vp1(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', c: fill(negate(c)!, s.np) })),
   )),
   seq([only(np1, (s) => root(s.np).t === 'none'), kw('may'), vp('base')], (s, _, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
   seq([kw('there must be'), only(np0, some)], (_, s): Concl => ({ mode: 'must', c: { t: 'there', np: s.np } })),
@@ -443,7 +448,7 @@ const statement: P<RuleAst> = alt<RuleAst>(
 /** 倒装：Is O1 refundable / Does Ann place O1。 */
 const inverted: P<Cond> = rule('en.INV', () => {
   const ask = (aux: string, plural: boolean | null, form: VForm) =>
-    seq([kw(aux), only(np2, (s) => (plural === null || s.pl === plural) && !(s.np.t === 'list' && s.np.op === 'or')), opt(kw('not')), vp(form)], (_, s, not, c) => {
+    seq([kw(aux), only(np2, (s) => plural === null || s.pl === plural), opt(kw('not')), vp(form)], (_, s, not, c) => {
       // Is every order not damaged? 和陈述句一样，有两说
       const body = not ? negate(c) : c;
       return body && fill(not ? { ...body, loose: true } : body, s.np);

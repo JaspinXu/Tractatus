@@ -32,6 +32,12 @@ const READINGS: [text: string, readings: string[]][] = [
   ['Every order that a customer does not place is late.', ['Every order that no customer places is late.', 'For every customer and every order, if the customer does not place the order, then the order is late.']],
   // 数目里的“any”：合在一起数，还是一位一位地数
   ['If the number of orders that any customer places is more than 3, then Ann is a member.', ['If the number of orders that at least 1 customer places is more than 3, then Ann is a member.', 'For every customer, if the number of orders that the customer places is more than 3, then Ann is a member.']],
+  // 说了个数，没说是正好还是至少
+  ['Every customer must place 1 order.', ['Every customer must place exactly 1 order.', 'Every customer must place at least 1 order.']],
+  ['If a customer places 3 orders, then the customer is a member.', ['If a customer places exactly 3 orders, then the customer is a member.', 'If a customer places at least 3 orders, then the customer is a member.']],
+  ['每个顾客都必须提交 1 个订单。', ['每个顾客都必须提交恰好 1 个订单。', '每个顾客都必须提交至少 1 个订单。']],
+  ['如果有 2 个订单延误，则为 O1 退款。', ['如果恰好 2 个订单延误，则为 O1 退款。', '如果至少 2 个订单延误，则为 O1 退款。']],
+  ['If there are 2 shops, then O1 is late.', ['If there are exactly 2 shops, then O1 is late.', 'If there are at least 2 shops, then O1 is late.']],
   // 一个主语几个谓语，也一样
   ['An order is damaged and late.', ['Every order is damaged and is late.', 'There is an order that is damaged and that is late.']],
   ['Every customer is a member and places an order.', ['Every customer is a member and places at least 1 order.', 'There is an order A such that for every customer B, B is a member and B places A.']],
@@ -47,6 +53,19 @@ const READINGS: [text: string, readings: string[]][] = [
   ['If a customer does not refer Ann or Bob, then the customer is a member.', ['If a customer does not refer Ann and does not refer Bob, then the customer is a member.', 'If a customer does not refer Ann or does not refer Bob, then the customer is a member.']],
   ["If an order's status is not draft or paid, then the order is late.", ["If an order's status is not draft and is not paid, then the order is late.", "If an order's status is not draft or is not paid, then the order is late.", "If an order's status is not draft or is paid, then the order is late."]],
   ['No customer refers Ann and Bob.', ['No customer refers Ann or refers Bob.', 'No customer refers Ann and refers Bob.']],
+  // 小安和 Bob 提交的订单：两人都提交的，还是有一人提交就算
+  ['Every order that Ann and Bob place is late.', ['Every order that Ann places and that Bob places is late.', 'Every order that Ann places or that Bob places is late.']],
+  ['每个小安和 Bob 提交的订单都延误。', ['小安提交的且 Bob 提交的每个订单都延误。', '小安提交的或 Bob 提交的每个订单都延误。']],
+  // “每个”管的是顾客还是订单
+  ['每个顾客提交的订单都是可退款的。', ['顾客提交的每个订单都是可退款的。', '每个顾客都提交的每个订单都是可退款的。']],
+  ['每个顾客提交的每个订单都是可退款的。', ['每个顾客都提交的每个订单都是可退款的。', '顾客提交的每个订单都是可退款的。']],
+  ['如果每个顾客提交的订单都延误，则 O1 是可退款的。', ['如果顾客提交的每个订单都延误，则 O1 是可退款的。', '如果每个顾客都提交的每个订单都延误，则 O1 是可退款的。']],
+  ['如果至少 2 个顾客提交的订单都延误，则 O1 是可退款的。', ['如果顾客提交的至少 2 个订单延误，则 O1 是可退款的。', '如果至少 2 个顾客提交的每个订单都延误，则 O1 是可退款的。']],
+  // 顿号：两样都有的，还是两种都算
+  ['每个损坏的、延误的订单都是可退款的。', ['每个损坏的且延误的订单都是可退款的。', '每个损坏的或延误的订单都是可退款的。']],
+  // 中文的“不是 A 或 B”
+  ['如果某订单不是损坏的或可退款的，则为该订单退款。', ['如果某订单不是损坏的且不是可退款的，则为该订单退款。', '如果某订单不是损坏的或不是可退款的，则为该订单退款。']],
+  ['如果某订单不是损坏的且可退款的，则为该订单退款。', ['如果某订单不是损坏的且不是可退款的，则为该订单退款。', '如果某订单不是损坏的或不是可退款的，则为该订单退款。']],
   // 一个“不”管着几项
   ['If an order is not damaged or late, then the order is refundable.', ['If an order is not damaged or is late, then the order is refundable.', 'If an order is not damaged and is not late, then the order is refundable.']],
   ['If a customer does not place O1 or refer Ann, then the customer is a member.', ['If a customer does not place O1 or refers Ann, then the customer is a member.', 'If a customer does not place O1 and does not refer Ann, then the customer is a member.']],
@@ -91,6 +110,9 @@ const FINE: [text: string, same: string][] = [
   ['不是每个订单都是可退款的吗？', 'Is not every order refundable?'],
   ['Ann places no order.', '小安没有提交任何订单。'],
   ['No order that is damaged is late.', '如果某订单是损坏的，则该订单没有延误。'],
+  // “没有……都……”不成话，所以只剩一种
+  ['没有顾客提交的订单都是可退款的。', 'Every order that no customer places is refundable.'],
+  ['顾客没有提交的订单都是可退款的。', 'Every order that no customer places is refundable.'],
   ['Do not refund an order that is late.', 'If an order is late, then do not refund the order.'],
   ['If a customer places an order whose total is more than 1 SGD, then the customer is a member.', "If a customer places an order and the order's total is more than 1 SGD, then the customer is a member."],
   ['If an order is damaged or the order is late, then the order is refundable.', 'For every order, if the order is damaged or the order is late, then the order is refundable.'],
@@ -186,6 +208,9 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['Ann places at least 1 order.', 'needs-name'],
   ['There is no shop.', 'names-settle'],
   ['O1 is late or O1 is damaged.', 'or-claim'],
+  ['Ann or Bob is a member.', 'or-claim'],
+  ['小安或 Bob 是会员。', 'or-claim'],
+  ['O1 是损坏的或可退款的。', 'or-claim'],
   ["O1's total is at most 5 SGD.", 'bound-claim'],
   ['Refund an order that is late.', 'which-one'],
   // 有两说，而另一种说法这里用不着
@@ -196,8 +221,11 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['If an order is damaged, then the order is refundable and refund the order, unless Ann is a member.', 'unless-two'],
   ['如果某订单是损坏的，则该订单是可退款的，且该订单延误，除非小安是会员。', 'unless-two'],
   ['有顾客提交 O1。', 'needs-name'],
+  // “都”前面要不止一样东西
+  ['小安都是会员。', 'one-all', '都'],
+  ['如果某订单都延误，则为 O1 退款。', 'one-all', '都'],
+  ['为小安提交的订单退款。', 'bare-noun', '小安提交的订单'],
   // 文法里的词不是“没定义的词”
-  ['每个小安或 Bob 提交的订单都延误。', 'cannot-read'],
   ['如果某订单延误，则除非该订单是损坏的，该订单是可退款的。', 'cannot-read'],
   // 说了多少，没说哪几个
   ['No customer places more than 2 orders.', 'bound-count'],
@@ -241,6 +269,7 @@ test('不光列出读法，还说清分歧在哪里', () => {
   assert.match(said('Ann does not place an order.', 'en'), /one particular thing, or any at all\?/);
   assert.match(said('If an order is damaged or is late and is refundable, then refund the order.', 'en'), /which goes first, “and” or “or”\?/);
   assert.match(said('An order is refundable.', 'en'), /every one, or one of them/);
+  assert.match(said('每个顾客都必须提交 1 个订单。', 'zh'), /正好这么多，还是至少这么多？/);
   // 分歧不止一类，或者说不出是哪一类，就只报有几种
   assert.match(said('If a customer refers customer B who places O1 and is a member, then B refers Ann.', 'en'), /^This sentence has 2 readings\. Say/);
 });
@@ -251,4 +280,11 @@ test('好几处都说不清：只列几种，请作者一处一处写清楚', ()
   assert.equal(problem.readings!.length, 4);
   assert.match(problem.text, /16 readings or more/);
   assert.match(problem.text, /one part at a time/);
+});
+
+test('读到句尾才接不下去，不怪最后一个字', () => {
+  for (const s of ['O1 是损坏的的订单。', '小安提交 O1 的订单。', '小安提交小安提交的订单。']) {
+    const { problem } = one(s, 'zh');
+    assert.notEqual(problem.code, 'undefined', problem.text);
+  }
 });

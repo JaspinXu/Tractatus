@@ -89,6 +89,7 @@ export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault {
       if (trap && trap.n >= n && (!n || i >= far - 1)) return new Fault('trap', { word: text(i, i + trap.n), trap: trap.trap }, i);
       i += n || 1;
     }
+    if (c.far < toks.length && toks[far].s === '都') return new Fault('one-all', { word: '都' }, far);
     const bare = missing(c, L, src, 'zh');
     if (bare) return bare;
     // “订单延误或者损坏”：定义的是“是损坏的”
@@ -99,9 +100,11 @@ export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault {
       const at = toks.findIndex((_, i) => i >= far - pieces(inner).length && i <= far && starts(i, inner) > 0 && toks[i - 1]?.s !== '是' && toks[i + starts(i, inner)]?.s !== '的');
       if (at >= 0) return new Fault('say-is', { word: inner, full: (first as { lit: string }).lit }, at);
     }
-    let j = far;
-    while (j < toks.length && (toks[j].k === 'han' || toks[j].k === 'word') && !known(j) && (j === far || !phrase(j))) j++;
-    if (j > far && !phrase(far)) return new Fault('undefined', { word: text(far, j), near: near(text(far, j), L) }, far);
+    // 读到句尾才接不下去的，最后一个字没有错
+    let j = c.far >= toks.length ? toks.length : far;
+    const from = j;
+    while (j < toks.length && (toks[j].k === 'han' || toks[j].k === 'word') && !known(j) && (j === from || !phrase(j))) j++;
+    if (j > from && !phrase(from)) return new Fault('undefined', { word: text(from, j), near: near(text(from, j), L) }, from);
   }
 
   const want = [...c.want].filter(Boolean).slice(0, 8);

@@ -38,8 +38,12 @@ export type NP =
   | { t: 'gap' }
   /** 解析时临时用：从句里除主语以外的空位。 */
   | { t: 'gap2' }
-  /** 引入一样东西：a customer / 某顾客 / 顾客甲。 */
-  | { t: 'new'; noun: Noun; letter?: string; rel?: Cond; /** “有顾客提交……”：当事实说时只有“有这么一个”这一种读法。 */ some?: true }
+  /**
+   * 引入一样东西：a customer / 某顾客 / 顾客甲。
+   * some：there 是“有顾客提交……”，说的只能是有这么一个；bare 是定语里不带“某”的“顾客提交的订单”，
+   * 随便哪位都算，否定时就是一位都没有。
+   */
+  | { t: 'new'; noun: Noun; letter?: string; rel?: Cond; some?: 'there' | 'bare' }
   /** 指回已经引入的东西：the customer / 该顾客 / 甲。 */
   | { t: 'ref'; noun?: Noun; letter?: string }
   | { t: 'each'; noun: Noun; rel?: Cond }
@@ -49,7 +53,7 @@ export type NP =
   | { t: 'notall'; noun: Noun; rel?: Cond }
   | { t: 'which'; noun: Noun; rel?: Cond }
   | { t: 'howmany'; noun: Noun; rel?: Cond }
-  /** bare：说实际的个数（“2 个订单”），只用在解释里。 */
+  /** bare：只说了个数（“2 个订单”）。写在句子里有两说：正好，还是至少；解释里用它报实际的个数。 */
   | { t: 'count'; op: Op; n: string; noun: Noun; rel?: Cond; bare?: true }
   /** 前面说过某订单的买家，后面的“该买家”。 */
   | { t: 'role'; attr: Id }
@@ -87,6 +91,10 @@ export type Cond = (
   loose?: true;
   /** 一个“不”后面并列着几项（没有提交 O1 或推荐小安），它管着哪几项可能有两说。 */
   spread?: true;
+  /** 并列的几项是“都”还是“有一个就算”，有两说；值是哪一类分歧。“不是损坏的或延误的”“损坏的、延误的订单”。 */
+  either?: 'list-not' | 'list-both';
+  /** “每个顾客提交的……”没有写“都”：可能是顾客各自提交的，也可能是每个顾客都提交过的。 */
+  own?: true;
   /** 展开读法时搭出来的句式，意思准确，但不是人会说的样子；呈现时先换别的说法。 */
   made?: true;
   /** 由并列的名字展开来的（小安和小博是会员）：放在结论里，就是各自一个结论。 */

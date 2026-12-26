@@ -75,7 +75,9 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   'bare-a': { en: 'every one, or one of them?', zh: '每一个，还是其中一个？' },
   scope: { en: 'the same ones throughout, or others each time?', zh: '始终是同一批，还是每次可以不同？' },
   'list-not': { en: 'neither of them, or not both?', zh: '两个都不，还是不全？' },
+  'list-both': { en: 'must both hold for each one, or is either enough?', zh: '两样都要，还是有一样就行？' },
   any: { en: 'every one of them, or some one?', zh: '每一个，还是随便哪一个？' },
+  'how-many': { en: 'exactly that many, or at least that many?', zh: '正好这么多，还是至少这么多？' },
   spread: { en: 'does “not” cover all of these, or only the first?', zh: '“不”管着后面每一项，还是只管第一项？' },
   'and-or': { en: 'which goes first, “and” or “or”?', zh: '“且”和“或”哪个先算？' },
 };
@@ -359,6 +361,11 @@ const TEXTS: Record<string, Text> = {
     ref: '3.25',
     en: (a) => `“${a.word}”: whole ones only, or in proportion? In proportion is written as a rate, “5 SGD per week × …”; for a number of things, write “1 SGD × the number of …”.`,
     zh: (a) => `“${a.word}”：满一个才算，还是按比例算？按比例就写成“5 SGD per week × …”；按件数算，就写“1 SGD × the number of …”。`,
+  },
+  'one-all': {
+    ref: '4.002',
+    en: () => '“都” needs more than one thing in front of it: “每个……都”, “任何……都”, “小安和小博都”. With only one, leave it out.',
+    zh: () => '“都”前面要不止一样东西：“每个……都”“任何……都”“小安和小博都”。只说一样东西，就去掉“都”。',
   },
   'say-is': {
     ref: '4.002',

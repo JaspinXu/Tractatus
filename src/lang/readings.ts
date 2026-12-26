@@ -92,6 +92,12 @@ const plain = (n: Full): { noun: Noun; rel?: Cond } => ({ noun: n.noun, ...(n.re
 const none = (n: Full): NP => ({ t: 'none', ...plain(n) });
 /** 至少一个。 */
 const one = (n: Full): NP => ({ t: 'count', op: '>=', n: '1', ...plain(n) });
+/** 只说了个数。 */
+const bare = (x: NP): boolean => { const r = root(x); return r.t === 'count' && !!r.bare; };
+const exactly = (x: NP): NP[] => {
+  const { bare: _, ...n } = x as Extract<NP, { t: 'count' }>;
+  return [{ ...n, op: '=' }, { ...n, op: '>=' }];
+};
 const denies = (c: Cond): boolean => 'neg' in c && !!c.neg;
 const tight = (c: Cond): Cond => {
   const { loose: _, ...rest } = c;
@@ -176,6 +182,7 @@ class Expand {
     switch (c.t) {
       case 'and':
       case 'or': {
+        if (c.either) return again(c.either, { t: 'and', xs: c.xs }, { t: 'or', xs: c.xs });
         if (c.spread) {
           const { spread: _, ...apart } = c;
           return again('spread', apart as Cond, overAll(c));
@@ -196,8 +203,11 @@ class Expand {
   private apply(c: Extract<Cond, { t: 'apply' }>, pos: Pos): V<Cond>[] {
     const r = root(c.subj);
     const put = (y: NP): Cond => ({ ...c, subj: reroot(c.subj, y) });
+    // 小安和小博是会员，且提交 O1
+    if (r.t === 'list') return this.cond({ t: r.op, xs: r.xs.map((x) => put(x)), ...(r.op === 'and' && { apart: true }) } as Cond, pos);
+    if (bare(c.subj)) return exactly(r).flatMap((x) => this.apply(put(x) as typeof c, pos)).map((x) => ({ ...x, code: 'how-many' }));
     if (r.t === 'any') return this.apply(put(this.asking || pos === 'fixed' || pos === 'sum' ? one(r) : pos === 'concl' ? { ...r, t: 'each' } : { ...r, t: 'new' }) as typeof c, pos);
-    if (pos === 'concl' && r.t === 'new' && r.some) return this.apply(put(one(r)) as typeof c, pos);
+    if (pos === 'concl' && r.t === 'new' && r.some === 'there') return this.apply(put(one(r)) as typeof c, pos);
     if (pos === 'concl' && r.t === 'new') {
       const letter = this.letter();
       const one: Cond = { t: 'such', op: '>=', n: '1', noun: r.noun, letter, body: all(about(r.rel, { t: 'ref', letter }), put({ t: 'ref', letter })), made: true };
@@ -219,6 +229,9 @@ class Expand {
     const put = (k: number, y: NP) => refill(c, xs.map((x, m) => (m === k ? reroot(x, y) : x)));
     /** 第 k 个位置“一个都没有”：否定由它来说，动词就不再否定。 */
     const zero = (k: number) => tight(neg ? negate(put(k, none(root(xs[k]) as Full)))! : put(k, none(root(xs[k]) as Full)));
+    // 提交 3 个订单：正好 3 个，还是至少 3 个？
+    const some = xs.findIndex(bare);
+    if (some >= 0) return again('how-many', ...exactly(root(xs[some])).map((x) => put(some, x)));
     if (c.t === 'there') return each(this.np(c.np, pos), (np) => ({ ...c, np }));
     const l = xs.findIndex((x) => x.t === 'list');
     if (l >= 0) return this.list(c, pos, l, again);
@@ -261,12 +274,12 @@ class Expand {
     for (let k = 0; k < xs.length; k++) {
       const r = root(xs[k]);
       if (r.t !== 'new') continue;
-      if (pos === 'concl' && k === 0 && r.some) return this.cond(put(0, one(r)), pos);
-      if (pos === 'concl' && k === 0) return again('bare-a', put(0, { t: 'each', ...plain(r) }), this.such(r, c, 0));
+      if (pos === 'concl' && k === 0 && r.some === 'there') return this.cond(put(0, one(r)), pos);
+      if (pos === 'concl' && k === 0 && !r.some) return again('bare-a', put(0, { t: 'each', ...plain(r) }), this.such(r, c, 0));
       const under = pos === 'fixed' || pos === 'sum' || q.slice(0, k).some(Boolean) || (neg && (k > 0 || pos === 'rel'));
       if (pos !== 'concl' && !under) continue;
       const narrow = neg ? zero(k) : put(k, one(r));
-      if (!under) return this.cond(narrow, pos);
+      if (!under || r.some === 'bare') return this.cond(narrow, pos);
       const code = q.slice(0, k).includes('each') ? 'scope-each' : 'scope-a';
       if (pos === 'concl') return again(code, narrow, this.such(r, c, k));
       return [...again(code, narrow), ...((pos === 'fixed' || pos === 'sum') && neg ? again(code, this.such(r, c, k)) : []), ...this.first(r, c, k, pos, code)];
@@ -279,7 +292,13 @@ class Expand {
     const xs = fields(c);
     const { op, xs: names } = xs[at] as Extract<NP, { t: 'list' }>;
     const put = (x: NP, s: NP = xs[0]) => refill(c, xs.map((y, i) => (i === at ? x : i ? y : s)));
-    if (at === 0) return this.cond({ t: 'and', xs: names.map((x) => put(x, x)), apart: true }, pos);
+    if (at === 0) {
+      const all = (how: 'and' | 'or'): Cond => ({ t: how, xs: names.map((x) => put(x, x)), ...(how === 'and' && { apart: true }) });
+      // 小安或小博不是会员：两个都不是，还是有一个不是？
+      if (op === 'or') return denies(c) || (c.t === 'cmp' && c.op === '!=') ? again('list-not', all('and'), all('or')) : this.cond(all('or'), pos);
+      // 小安和小博提交的订单：两人都提交的，还是有一人提交就算？
+      return xs.some((x, i) => i > 0 && x.t === 'gap') ? again('list-both', all('and'), all('or')) : this.cond(all('and'), pos);
+    }
     const own = (x: NP) => !!kindOf(x) || ['new', 'which', 'howmany'].includes(root(x).t);
     if (xs.some((x, i) => i > 0 && i !== at && (own(x) || x.t === 'list'))) throw new Fault('list-mixed');
     // 主语引出来的东西只能引一次
