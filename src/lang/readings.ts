@@ -288,7 +288,8 @@ class Expand {
     }
     // 主语是“每个顾客”时，谓语里的“某订单”已经在它的管辖之下
     const under = !!kindOf(c.subj);
-    const body = this.cond(c.body, pos === 'concl' || (under && pos !== 'sum') ? 'fixed' : pos).map((x) => (x.code === 'scope-a' && r.t === 'each' ? { ...x, code: 'scope-each' } : x));
+    // 主语只是个名字时，谓语里的“某订单”没有谁管着，先说后说都一样
+    const body = this.cond(c.body, under && pos !== 'sum' ? 'fixed' : pos).map((x) => (x.code === 'scope-a' && r.t === 'each' ? { ...x, code: 'scope-each' } : x));
     const out = each(product<NP | Cond>([this.np(c.subj, pos), body]), ([s, b]): Cond => ({ ...c, subj: s as NP, body: b as Cond }));
     // 结论里托出来的是“有这么一个，使得……”，不是“对于每一个”
     return pos !== 'concl' ? out : out.map((x) => (x.ahead?.length ? { v: exists(x.ahead, x.v, x.after), code: x.code } : x));
@@ -375,24 +376,36 @@ class Expand {
       const n = root(xs[e]) as Full;
       // Every order must not be placed by every customer：一张一张地说，每张都有人没提交
       const inner = this.such(n, tight(q[0] ? refill(c, xs.map((x, i) => (i ? x : { t: 'gap' }))) : c), e);
-      return again('not-every', q[0] ? { t: 'apply', subj: xs[0], body: inner, made: true } : inner, zero(e));
+      // 没有给某顾客提供每个订单：还可能是没有哪位顾客拿到了全部
+      const k = xs.findIndex((x, i) => i > 0 && i !== e && root(x).t === 'new');
+      return again('not-every', q[0] ? { t: 'apply', subj: xs[0], body: inner, made: true } : inner, ...(k > 0 && !q[0] ? [zero(k)] : []), zero(e));
     }
 
     // At least 2 judges score every entry：先数人，还是先看每一篇？
     const i = q.findIndex((x) => x === 'count');
-    const j = q.findIndex((x, k) => k > i && (x === 'each' || x === 'count'));
+    // offers at least 2 orders to no customer：有 2 个谁也没给，还是没有谁拿到 2 个？
+    const j = q.findIndex((x, k) => k > i && (x === 'each' || x === 'count' || (i > 0 && x === 'none')));
     if (i >= 0 && j > i && !q.slice(0, i).some(Boolean)) {
       const x = root(xs[i]) as Extract<NP, { t: 'count' }>;
-      const y = root(xs[j]) as Extract<NP, { t: 'each' }> | Extract<NP, { t: 'count' }>;
-      return again('scope', this.such(x, c, i, { op: x.op, n: x.n }), this.such(y, c, j, y.t === 'count' ? { op: y.op, n: y.n } : { all: true }));
+      const y = root(xs[j]) as Full1;
+      // “不”已经定下来管着后面两个：先把话说全，再说“不是这样”。主语在“不”的外面
+      const { joint, ...rest } = c;
+      const whole = neg && joint && i > 0 ? tight(negate(rest as Cond)!) : undefined;
+      const no = (z: Cond): Cond => (whole ? { t: 'nor', xs: [z], made: true } : z);
+      return again('scope', no(this.such(x, whole ?? c, i, { op: x.op, n: x.n })), no(this.such(y, whole ?? c, j, y.t === 'count' ? { op: y.op, n: y.n } : y.t === 'none' ? { op: '<=', n: '0' } : { all: true })));
     }
 
-    // If a nurse visits every patient：同一位护士，还是每位病人都有护士去过？后面指回“该护士”，第二种就读不通
-    const w = q.indexOf('each');
-    const lead = root(xs[0]);
-    if (c.t === 'pred' && !neg && w > 0 && lead.t === 'new' && !lead.some && !lead.letter && !q.slice(0, w).some(Boolean) && (pos === 'intro' || pos === 'rel')) {
-      const n = root(xs[w]) as Full;
-      return [...each(product(xs.map((x) => this.np(x, pos))), (ys) => refill(c, ys)), ...this.cond(this.such(n, put(0, one(lead)), w, { all: true }), pos)].map((x) => ({ ...x, code: 'scope' }));
+    // If a nurse visits every patient：同一位护士，还是每位病人都有护士去过？后面指回“该护士”，第二种就读不通。
+    // If Marina sends a receipt to at least 2 customers：两个都是宾语时，后面是个数、是“一个都没有”，也一样
+    const lead = xs.findIndex((x) => { const r = root(x); return r.t === 'new' && !r.some && !r.letter; });
+    const w = q.findIndex((x, k) => k > lead && (x === 'each' || (lead > 0 && (x === 'count' || x === 'none'))));
+    if (c.t === 'pred' && !neg && lead >= 0 && w > 0 && !q.slice(0, w).some(Boolean) && (pos === 'intro' || pos === 'rel')) {
+      const n = root(xs[w]) as Full1;
+      const how = n.t === 'count' ? { op: n.op, n: n.n } : n.t === 'none' ? { op: '<=' as const, n: '0' } : { all: true as const };
+      // 后面还有别的“某”，就先把它引出来，剩下的接着分
+      const more = xs.some((x, k) => k > lead && root(x).t === 'new');
+      const first = more ? this.first({ ...(root(xs[lead]) as Full), letter: `~${this.letter()}` }, c, lead, pos, 'scope') : each(product(xs.map((x) => this.np(x, pos))), (ys) => refill(c, ys));
+      return [...first, ...this.cond(this.such(n, put(lead, one(root(xs[lead]) as Full)), w, how), pos)].map((x) => ({ ...x, code: 'scope' }));
     }
 
     // 总额不低于至少 2 个订单的总额：它自己算不算一个？
@@ -631,7 +644,16 @@ class Expand {
     // Any customer must not place every order：对每一位都这样说，一位一位地看有几种读法
     if (a === 0) return this.cond(pos !== 'concl' ? some() : tight(put(0, { t: 'each', ...plain(r) })), pos);
     // Ann does not place any order；前面还有别的量词时，否定管着整个谓语
-    if (denies(c)) return this.cond(before.slice(1).some(Boolean) ? put(a, one(r)) : zero(a), pos);
+    // does not offer exactly 2 orders to any customer：没有哪位顾客拿到 2 个，有 2 个谁也没拿到，还是送出去的不是 2 个？
+    const j = before.findIndex((x, k) => k > 0 && (x === 'count' || x === 'each'));
+    if (denies(c) && j > 0 && !before[0]) {
+      const n = root(fields(c)[j]) as Full1;
+      const how = n.t === 'count' ? { op: n.op, n: n.n } : { all: true as const };
+      const yes = (x: Cond) => tight(negate(x)!);
+      return again('not-count', this.such(r, yes(c), a, { op: '<=', n: '0' }), this.such(n, zero(a), j, how), { t: 'nor', xs: [this.such(n, yes(put(a, one(r))), j, how)], made: true });
+    }
+    // does not send a receipt to any customer：前面还有个 a，也在否定的管辖之下
+    if (denies(c)) return this.cond(before.slice(1).some(Boolean) || fields(c).slice(1, a).some((x) => root(x).t === 'new') ? put(a, one(r)) : zero(a), pos);
     if (c.t === 'cmp' || pos === 'concl') return again('any', put(a, { t: 'each', ...plain(r) }), put(a, one(r)));
     return this.cond(some(), pos);
   }

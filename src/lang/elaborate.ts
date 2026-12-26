@@ -135,7 +135,8 @@ class Elab {
     const x: Term = { t: 'var', v };
     const pre: Form[] = [];
     if (this.lex.kinds.get(noun.kind)?.value) throw new Fault('value-as-thing', { word: noun });
-    for (const r of this.refs) if (r.live && this.lex.overlap(r.kind, noun.kind)) pre.push({ t: 'cmp', op: '!=', a: x, b: { t: 'var', v: r.v }, auto: true });
+    // “每个……”只在它那半句话里，管不到外面引出来的东西
+    for (const r of this.refs) if (r.live && !this.bound.has(r.v) && this.lex.overlap(r.kind, noun.kind)) pre.push({ t: 'cmp', op: '!=', a: x, b: { t: 'var', v: r.v }, auto: true });
     bind.push({ v, kind: noun.kind, noun, ...own(letter) });
     this.refs.push({ v, kind: noun.kind, noun, ...label(letter), live: true });
     if (noun.prop) pre.push({ t: 'pred', p: noun.prop, xs: [x] });
@@ -464,7 +465,9 @@ class Elab {
       const from = vars.length;
       let f = this.cond(c, { bind: vars, top: true });
       // 句子最外层的“每个 / 没有”就是对整句话说的，等于在前面写 For every …
-      for (;;) {
+      // 几条要求并在一句里时，简单的各归各的：小安不得提交任何订单，且小安必须是会员
+      const plain = mode === 'must' && r.then.length > 1 && (f.t === 'all' || f.t === 'num') && f.when.t === 'true' && ['pred', 'not'].includes(f.f.t);
+      while (!plain) {
         if (f.t === 'all') {
           vars.push(this.lift(f.v, f.kind, c));
           body.push(f.when);

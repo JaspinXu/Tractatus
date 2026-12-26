@@ -106,6 +106,11 @@ export function negate(c: Cond): Cond | null {
   }
 }
 
+/** There must not be any order / 不得有超过 2 个订单：不许有，就是必须没有、必须不超过。 */
+export const without = (x: NP): NP | null => {
+  const { t } = x;
+  return t === 'any' || (t === 'new' && !x.letter) ? { t: 'none', noun: x.noun, ...(x.rel && { rel: x.rel }) } : t === 'count' && !x.bare && x.op !== '=' ? { ...x, op: NEGATED[x.op] } : null;
+};
 /** 不得推荐某顾客：禁止的事，说的是随便哪一个。 */
 export function ban(c: Cond): Cond | null {
   const no = negate(c);

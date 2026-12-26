@@ -24,7 +24,7 @@ const waysEn: Way[] = [
   { as: 'if', say: (c, o) => EN.if(`${c} ${places(c)} ${o}`) },
   { as: 'if', not: true, say: (c, o) => EN.if(`${c} ${doesnt(c)} ${o}`) },
   { as: 'unless', say: (c, o) => EN.unless(`${c} ${places(c)} ${o}`) },
-  { as: 'unless', say: (c, o) => `Unless ${c} ${places(c)} ${o}, Marina must offer O2 to Bob.` },
+  { as: 'unless', say: (c, o) => `Unless ${c} ${places(c)} ${o}, O2 must be refundable.` },
   { as: 'ask', say: (c, o) => `${many(c) ? 'Do' : 'Does'} ${c} place ${o}?` },
   { as: 'fact', back: true, say: (c, o) => EN.fact(`${o} ${is(o)} placed by ${c}`) },
   { as: 'fact', back: true, not: true, say: (c, o) => EN.fact(`${o} ${is(o)} not placed by ${c}`) },
@@ -40,7 +40,7 @@ const zhWays = (d: '' | '都'): Way[] => [
   { as: 'if', say: (c, o) => ZH.if(`${c}${d}提交 ${o}`) },
   { as: 'if', not: true, say: (c, o) => ZH.if(`${c}${d}没有提交 ${o}`) },
   { as: 'unless', say: (c, o) => ZH.unless(`${c}${d}提交 ${o}`) },
-  { as: 'unless', say: (c, o) => `除非${c}${d}提交 ${o}，否则 Marina 必须给 Bob 提供 O2。` },
+  { as: 'unless', say: (c, o) => `除非${c}${d}提交 ${o}，否则 O2 必须是可退款的。` },
   { as: 'ask', say: (c, o) => ZH.ask(`${c}${d}提交 ${o} `) },
 ];
 const waysZh: Way[] = [
@@ -103,4 +103,26 @@ for (const lang of ['en', 'zh'] as const) {
     return [cell('fact', ZH.fact(`${s}延误`)), cell('must', ZH.must(`${s}必须延误`)), cell('if', ZH.if(`${s}延误`)), cell('unless', ZH.unless(`${s}延误`)), cell('ask', ZH.ask(`${s}延误`))];
   }))));
   judge(`${lang}：谁提交的哪些订单延误`, cells, MIXED);
+}
+
+// ── 把哪些订单提供给谁：两个都是宾语 ──
+
+for (const lang of ['en', 'zh'] as const) {
+  const plain = ([, k]: Who) => !['both', 'neither', 'not every'].includes(k) && (lang === 'en' || k !== 'no');
+  const cells = orders[lang].filter(plain).flatMap((o) => customers[lang].filter(plain).flatMap((c) => [false, true].flatMap((not) => {
+    // 双重否定不在这张表里问
+    if (not && [o, c].some(([, k]) => k === 'no')) return [];
+    const cell = (as: As, text: string): Cell => {
+      const q = ([, k, det]: Who) => (k === 'any' && !not && o[1] !== 'no' && said(as) ? every : det);
+      // 中文先说给谁，英文先说给什么；先说的管得宽，“不”管着整句
+      const [O, C] = [q(o), q(c)];
+      return { text, as, want: [(w) => not !== (lang === 'en' ? O((x) => C((y) => w.offer(x, y), CUSTOMERS), ORDERS) : C((y) => O((x) => w.offer(x, y), ORDERS), CUSTOMERS))] };
+    };
+    // 禁止里的 a 是随便哪一个，“不”就不再管着它
+    const free = not && lang === 'en' && [o, c].some(([, k]) => k === 'a');
+    if (lang === 'en') return [cell('fact', EN.fact(`Marina ${not ? 'does not offer' : 'offers'} ${o[0]} to ${c[0]}`)), ...(free ? [] : [cell('must', EN.must(`Marina must ${not ? 'not ' : ''}offer ${o[0]} to ${c[0]}`))]), cell('if', EN.if(`Marina ${not ? 'does not offer' : 'offers'} ${o[0]} to ${c[0]}`))];
+    const say = (no: string) => `Marina ${no}给${c[0]}提供 ${o[0]}`;
+    return [cell('fact', ZH.fact(say(not ? '没有' : ''))), cell('must', ZH.must(say(not ? '不得' : '必须'))), cell('if', ZH.if(` ${say(not ? '没有' : '')}`).replace('如果 ', '如果 '))];
+  })));
+  judge(`${lang}：把哪些订单提供给谁`, cells, MIXED, 0.1);
 }

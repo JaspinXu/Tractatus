@@ -11,7 +11,7 @@ import type { Form, Sense, Term } from '../src/lang/types.ts';
 import { WORDS } from './words.ts';
 
 export type Holds = (x: string) => boolean;
-export interface World { place: (c: string, o: string) => boolean; late: Holds; damaged: Holds; member: Holds; total: (o: string) => number }
+export interface World { place: (c: string, o: string) => boolean; offer: (o: string, c: string) => boolean; late: Holds; damaged: Holds; member: Holds; total: (o: string) => number }
 
 export const CUSTOMERS = ['Ann', 'Bob', '?c'];
 export const ORDERS = ['O1', 'O2', '?o'];
@@ -19,7 +19,7 @@ export const ORDERS = ['O1', 'O2', '?o'];
 /** 谁提交了什么，一共 512 种，一种不落。 */
 export const PLACED: World[] = Array.from({ length: 512 }, (_, w) => ({
   place: (c, o) => !!((w >> (CUSTOMERS.indexOf(c) * 3 + ORDERS.indexOf(o))) & 1),
-  late: () => false, damaged: () => false, member: () => false, total: () => 0,
+  offer: () => false, late: () => false, damaged: () => false, member: () => false, total: () => 0,
 }));
 /** 别的也变着来，太多了列不全：取 800 种，每次都是同样的 800 种。 */
 export const MIXED: World[] = (() => {
@@ -29,8 +29,9 @@ export const MIXED: World[] = (() => {
     const often = [0.2, 0.4, 0.5, 0.6, 0.8][i % 5];
     const pick = (xs: string[]) => { const s = new Set(xs.filter(() => random() < often)); return (x: string) => s.has(x); };
     const placed = pick(CUSTOMERS.flatMap((c) => ORDERS.map((o) => `${c} ${o}`)));
+    const offered = pick(CUSTOMERS.flatMap((c) => ORDERS.map((o) => `${c} ${o}`)));
     const totals = new Map(ORDERS.map((o) => [o, 1 + Math.floor(random() * 3)]));
-    return { place: (c, o) => placed(`${c} ${o}`), late: pick(ORDERS), damaged: pick(ORDERS), member: pick(CUSTOMERS), total: (o) => totals.get(o)! };
+    return { place: (c, o) => placed(`${c} ${o}`), offer: (o, c) => offered(`${c} ${o}`), late: pick(ORDERS), damaged: pick(ORDERS), member: pick(CUSTOMERS), total: (o) => totals.get(o)! };
   });
 })();
 
@@ -46,7 +47,7 @@ export type As = 'fact' | 'must' | 'if' | 'unless' | 'ask';
 /** 一格：一句话，和它照字面该是什么意思。有的地方有两种都算照字面的读法。 */
 export interface Cell { text: string; as: As; want: ((w: World) => boolean)[] }
 
-/** 编译出来的意思在一种情形里成不成立。条件句后面那件事（提供 O2）当作没有：整句成立，就是条件不成立。 */
+/** 编译出来的意思在一种情形里成不成立。条件句后面那件事（O2 可退款）当作没有：整句成立，就是条件不成立。 */
 function holds(s: Sense, w: World, as: As): boolean {
   type Env = Record<string, string>;
   const all = (kind: string) => (kind.includes('customer') ? CUSTOMERS : ORDERS);
@@ -64,9 +65,9 @@ function holds(s: Sense, w: World, as: As): boolean {
     switch (f.t) {
       case 'true': return true;
       case 'pred': {
-        const [a, b] = f.xs.map((x) => at(x, e) as string);
-        const p = ['place', 'late', 'damaged', 'member'].find((x) => f.p.includes(x));
-        return p === 'place' ? w.place(a, b) : p ? w[p as 'late'](a) : false;
+        const [a, b, c] = f.xs.map((x) => at(x, e) as string);
+        const p = ['place', 'offer', 'late', 'damaged', 'member'].find((x) => f.p.includes(x));
+        return p === 'place' ? w.place(a, b) : p === 'offer' ? w.offer(b, c) : p ? w[p as 'late'](a) : false;
       }
       case 'cmp': {
         const [a, b] = [at(f.a, e), at(f.b, e)];
@@ -138,11 +139,11 @@ export const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 /** 一句话说在哪里。 */
 export const EN: Record<As, (s: string) => string> = {
   fact: (s) => `${cap(s)}.`, must: (s) => `${cap(s)}.`, ask: (s) => `${cap(s)}?`,
-  if: (s) => `If ${s}, then Marina offers O2 to Bob.`, unless: (s) => `Marina must offer O2 to Bob, unless ${s}.`,
+  if: (s) => `If ${s}, then O2 is refundable.`, unless: (s) => `O2 must be refundable, unless ${s}.`,
 };
 export const ZH: Record<As, (s: string) => string> = {
   fact: (s) => `${s}。`, must: (s) => `${s}。`, ask: (s) => `${s}吗？`,
-  if: (s) => `如果${s}，则 Marina 给 Bob 提供 O2。`, unless: (s) => `Marina 必须给 Bob 提供 O2，除非${s}。`,
+  if: (s) => `如果${s}，则 O2 是可退款的。`, unless: (s) => `O2 必须是可退款的，除非${s}。`,
 };
 export const many = (s: string) => /(?<!whose )(customers|orders)\b| and /.test(s);
 export const said = (as: As) => as === 'fact' || as === 'must';

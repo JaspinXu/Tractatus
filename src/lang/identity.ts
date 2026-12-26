@@ -161,7 +161,17 @@ class Key {
       // 条件里的“有这么一个”，和“对于每一个”是一回事：只要有一个满足，结论就成立
       case 'rule': return [...new Set(s.concls.flatMap((c) => {
         const { vars, items } = open([and(s.body, ...(c.when ? [c.when] : []))]);
-        return (c.f.t === 'and' ? c.f.fs : [c.f]).map((f) => this.closed([...s.vars, ...vars], [and(...items), f], c.mode));
+        return (c.f.t === 'and' ? c.f.fs : [c.f]).map((x) => {
+          // “不得有任何……”就是“对于每一个，不得……”
+          let f = x;
+          const [all, when] = [[...s.vars, ...vars], [...items]];
+          while (f.t === 'all' || (f.t === 'num' && f.op === '<=' && f.n === '0')) {
+            all.push({ v: f.v, kind: f.kind });
+            when.push(f.when);
+            f = f.t === 'all' ? f.f : not(f.f);
+          }
+          return this.closed(all, [and(...when), f], c.mode);
+        });
       }))].sort().join(' ; ');
     }
   }

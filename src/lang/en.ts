@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { ahead, anyOf, ban, bullets, chain, definite, fill, isNeg, mention, names, negate, negative, openGap, root, sameScope, spread, unlessFirst, whoAsks } from './build.ts';
+import { ahead, anyOf, ban, bullets, chain, definite, fill, isNeg, mention, names, negate, negative, openGap, root, sameScope, spread, unlessFirst, whoAsks, without } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -456,6 +456,7 @@ const must: P<Concl> = alt(
   // No customer must …：只是说没有这个要求
   seq([only(np1, (s) => root(s.np).t === 'none'), alt(MUST, MUST_NOT), vp('base')], (s, _, c): Concl => ({ mode: 'must', idle: true, c: fill(c, s.np) })),
   seq([kw('there must be'), only(np0, some)], (_, s): Concl => ({ mode: 'must', c: { t: 'there', np: s.np } })),
+  seq([kw('there must not be'), only(np0, (s) => !!without(s.np))], (_, s): Concl => ({ mode: 'must', c: { t: 'there', np: without(s.np)! } })),
   seq([kw('it must hold that'), S_], (_, c): Concl => ({ mode: 'must', c })),
 );
 

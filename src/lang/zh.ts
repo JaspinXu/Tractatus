@@ -1,5 +1,5 @@
 /** 中文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { anyOf, ban, bullets, chain, definite, every, fill, isNeg, mapNP, mention, names, negate, negative, openGap, ownIn, reroot, root, sameScope, scoped, spread, unlessFirst, whoAsks } from './build.ts';
+import { anyOf, ban, bullets, chain, definite, every, fill, isNeg, mapNP, mention, names, negate, negative, openGap, ownIn, reroot, root, sameScope, scoped, spread, unlessFirst, whoAsks, without } from './build.ts';
 import { Unsayable } from './en.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type Hit, type P } from './grammar.ts';
@@ -519,6 +519,8 @@ const must: P<Concl> = alt<Concl>(
   )),
   seq([every1, MUST, vp], (s, _, c): Concl => ({ mode: 'must', c: attach(s, c, true) })),
   seq([every1, MUST_NOT, only(vp1, (c) => negate(c) !== null)], (s, _, c): Concl => ({ mode: 'must', not: true, c: attach(s, negate(c)!, true) })),
+  // 不得有任何延误的订单 / 不得有超过 2 个顾客
+  seq([MUST_NOT, words('有', '存在'), only(np0, (x) => !!without(x))], (_, __, x): Concl => ({ mode: 'must', c: { t: 'there', np: without(x)! } })),
   // 没有员工必须批准 O1：只是说没有这个要求
   seq([nobody, alt(MUST, MUST_NOT), vp], (s, _, c): Concl => ({ mode: 'must', idle: true, c: fill(c, s) })),
   seq([MUST, having, opt(vp)], (_, x, b) => ({ mode: 'must', c: b ? attach(x, b, false) : { t: 'there', np: x } })),
@@ -1010,7 +1012,7 @@ export class SayZh {
       if (c.neg && none) throw new Unsayable();
       return `${c.neg || none ? '不要' : ''}${this.pattern(v.parts, denied(c, 1))}`;
     }
-    if (c.t === 'there') return c.np.t === 'count' ? `必须有${this.some(c.np)}` : c.np.t === 'new' && !c.np.letter ? `必须有至少 1 个${this.full(c.np)}` : `必须满足：${this.clause(c)}`;
+    if (c.t === 'there') return c.np.t === 'none' ? `不得有任何${this.full(c.np)}` : c.np.t === 'count' ? `必须有${this.some(c.np)}` : c.np.t === 'new' && !c.np.letter ? `必须有至少 1 个${this.full(c.np)}` : `必须满足：${this.clause(c)}`;
     if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'such') return `必须满足：${this.cond(c)}`;
     const s = this.subject(c);
     const body = c.t === 'apply' ? c.body : c;
