@@ -1,5 +1,5 @@
 /** 中文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { anyOf, bullets, chain, definite, every, fill, isNeg, mention, names, negate, negative, openGap, ownIn, reroot, root, sameScope, scoped, spread, unlessFirst, whoAsks } from './build.ts';
+import { anyOf, ban, bullets, chain, definite, every, fill, isNeg, mapNP, mention, names, negate, negative, openGap, ownIn, reroot, root, sameScope, scoped, spread, unlessFirst, whoAsks } from './build.ts';
 import { Unsayable } from './en.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type Hit, type P } from './grammar.ts';
@@ -58,6 +58,7 @@ const PERCENT = kw('%');
 const ALL = kw('都');
 const WHETHER = kw('是否');
 const MUST = kw('必须');
+const SO = words(', 且', ', 并且', '且', '并且', '并');
 const MUST_NOT = words('不得', '不可');
 const OPEN = kw('(');
 const CLOSE = kw(')');
@@ -429,18 +430,11 @@ const rel: P<Cond> = rule('zh.REL', () => {
 });
 
 /**
- * 主语配谓语。“任何顾客都……”就是“每个顾客都……”；“每个顾客都没有……”就是“没有一个顾客……”。
+ * 主语配谓语。“任何顾客都……”就是“每个顾客都……”；“每个顾客都没有……”是对每一位说“没有……”。
  * all：有“都”，或者有“必须”“不得”，说的一定是全体。said：“都”是写出来的。
  */
 function attach(subj: NP, body: Cond, all: boolean, said = all): Cond {
   const s = said && perEach(subj) ? ({ ...subj, per: true } as NP) : said && subj.t === 'list' ? ({ ...subj, all: '都' } as NP) : all ? every(subj) : subj;
-  const r = root(s);
-  if (r.t === 'each' && (('neg' in body && body.neg) || (body.t === 'cmp' && body.op === '!='))) {
-    const yes = fill(negate(body)!, reroot(s, { ...r, t: 'none' }));
-    // 每个员工都没有批准每个订单：不全批准，还是一个都没批准？
-    // 每个员工都没有批准某订单：一个也没批，还是各有一个没批？
-    return body.t === 'pred' && body.args.some((x) => ['each', 'new'].includes(root(x).t)) ? { ...yes, loose: true } : yes;
-  }
   return fill(body, s);
 }
 /** 每个顾客不都是会员 / 小安和小博不都是会员：不是个个都。 */
@@ -507,6 +501,8 @@ const order: P<Concl> = alt(
 const must: P<Concl> = alt<Concl>(
   bind(only(np2, subject), (s) => alt<Concl>(
     seq([all(s), MUST, vp], (a, __, c): Concl => ({ mode: 'must', c: attach(s, c, true, a) })),
+    // 必须提交 O1 且不得推荐小安
+    seq([all(s), only(many(alt(seq([MUST, vp1], (_, c) => c), map(only(seq([MUST_NOT, vp1], (_, c) => ban(c)), Boolean), (c) => c!)), SO), (xs) => xs.length > 1)], (a, xs): Concl => ({ mode: 'must', c: attach(s, { t: 'and', xs }, true, a) })),
     seq([all(s), MUST_NOT, only(vp1, (c) => negate(c) !== null)], (a, __, c): Concl => ({ mode: 'must', not: true, c: attach(s, negate(c)!, true, a) })),
     // 不得是损坏的或延误：两样都不许，还是不许都……？
     seq([all(s), MUST_NOT, only(chain(vp1, conj), (c) => (c.t === 'and' || c.t === 'or') && c.xs.every((x) => !!negate(x)))], (a, __, c): Concl => ({ mode: 'must', not: true, c: attach(s, neither(c), true, a) })),
@@ -822,7 +818,7 @@ export class SayZh {
       case 'const': return this.lex.word(this.lex.consts.get(x.id)!, 'zh');
       case 'you': return '你';
       case 'lit': return this.lit(x.v);
-      case 'new': return x.letter ? `${this.full(x)}${this.letter(x.letter)}` : this.which((rel) => (rel ? '某个' : '某'), x);
+      case 'new': return x.letter ? `${this.full(x)}${this.letter(x.letter)}` : x.some === 'there' ? `有${this.full(x)}` : this.which((rel) => (rel ? '某个' : '某'), x);
       case 'ref': return x.letter ? this.letter(x.letter) : `该${this.noun(x.noun!)}`;
       case 'role': return `该${this.attr(x.attr)}`;
       case 'each': return this.which('每个', x);
@@ -971,10 +967,15 @@ export class SayZh {
     const body = c.t === 'apply' ? c.body : c;
     const q = root(s).t;
     if (q === 'none') {
-      const no = negate(under(body));
+      const low = under(body);
+      const no = negate(low);
       if (!no || ('neg' in body && body.neg)) throw new Unsayable();
-      return `${this.np(s)}都${this.vp(no)}`;
+      // “任何顾客都没有提交 O1 或 O2”有两说，“没有顾客提交 O1 或 O2”只有一说
+      const deep = (low.t === 'pred' ? low.args.slice(1) : low.t === 'cmp' ? [low.b] : []).some((x) => ['list', 'count', 'each', 'new'].includes(root(x).t));
+      return deep ? `${this.np(s).replace(/^任何/, '没有')}${this.vp(low)}` : `${this.np(s)}都${this.vp(no)}`;
     }
+    // “每个订单都不是……”说成“任何订单都不是……”
+    if (q === 'each' && nay(body)) return `${this.np(anyone(s))}都${this.vp(body)}`;
     return glue(this.np(s), `${q === 'each' || q === 'notall' ? '都' : ''}${this.vp(body)}`);
   }
 
@@ -1003,17 +1004,20 @@ export class SayZh {
       if (c.neg && none) throw new Unsayable();
       return `${c.neg || none ? '不要' : ''}${this.pattern(v.parts, denied(c, 1))}`;
     }
-    if (c.t === 'there') return c.np.t === 'count' ? `必须有${this.some(c.np)}` : `必须满足：${this.clause(c)}`;
+    if (c.t === 'there') return c.np.t === 'count' ? `必须有${this.some(c.np)}` : c.np.t === 'new' && !c.np.letter ? `必须有至少 1 个${this.full(c.np)}` : `必须满足：${this.clause(c)}`;
     if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'such') return `必须满足：${this.cond(c)}`;
     const s = this.subject(c);
     const body = c.t === 'apply' ? c.body : c;
     const q = root(s).t;
     const all = q === 'each' || q === 'none' ? '都' : '';
     if (q === 'none') return `${this.np(s)}都不得${body.t === 'and' || body.t === 'or' ? `（${this.vp(body)}）` : this.vp(under(body))}`;
+    // 必须提交 O1 且不得推荐小安：“不”只管自己那一项
+    const duty = (x: Cond) => (isNeg(x) ? `不得${this.vp(negate(x)!)}` : `必须${this.vp(x)}`);
+    if (body.t === 'and' && body.xs.some(isNeg)) return glue(this.np(body.xs.every(nay) ? anyone(s) : s), `${all}${body.xs.map(duty).join('且')}`);
     const neg = 'neg' in body && body.neg;
     // 小安不得推荐任何会员
-    if (body.t === 'pred' && !neg && body.args.some((a, i) => i > 0 && a.t === 'none')) return glue(this.np(s), `${all}不得${this.pattern(this.lex.verb(this.lex.preds.get(body.pred)!, 'zh').parts, denied(body, 1))}`);
-    return glue(this.np(s), `${all}${neg ? '不得' : '必须'}${this.vp(neg ? negate(body)! : body)}`);
+    if (body.t === 'pred' && !neg && body.args.some((a, i) => i > 0 && a.t === 'none')) return glue(this.np(anyone(s)), `${all}不得${this.pattern(this.lex.verb(this.lex.preds.get(body.pred)!, 'zh').parts, denied(body, 1))}`);
+    return glue(this.np(neg ? anyone(s) : s), `${all}${neg ? '不得' : '必须'}${this.vp(neg ? negate(body)! : body)}`);
   }
 
   rule(r: RuleAst): string {
@@ -1030,6 +1034,15 @@ export class SayZh {
   }
 
   ask(a: AskAst): string {
+    // 问句里的 a customer 说成“有顾客”“任何订单”：“某顾客”听起来是心里有数的那一位
+    if (!a.c || !['pred', 'cmp', 'has', 'isa', 'apply'].includes(a.c.t)) return this.asked(a);
+    const first = root(this.subject(a.c));
+    const top = new Set((a.c.t === 'pred' ? a.c.args : a.c.t === 'cmp' ? [a.c.a, a.c.b] : [first]).map(root));
+    // 会员提交的哪些订单：定语里的不带“某”
+    const some = (x: NP): NP | undefined => (x.t === 'new' && !x.letter && !x.some ? { ...x, ...(x === first ? { some: 'there' } : top.has(x) ? { t: 'any' } : { some: 'bare' }) } as NP : undefined);
+    return this.asked({ ...a, c: mapNP(a.c, some) });
+  }
+  private asked(a: AskAst): string {
     if (a.form === 'value') return `${this.np(a.np!)}是${this.isNumber(a.np!) ? '多少' : '什么'}`;
     const c = a.c!;
     if (c.t === 'such' && c.ask) return `${c.ask === 'which' ? '哪些' : '多少个'}${this.noun(c.noun)}${this.letter(c.letter)}使得${this.cond(c.body)}`;
@@ -1121,6 +1134,10 @@ function denied(c: Extract<Cond, { t: 'pred' }>, from?: number): NP[] {
 }
 /** “没有提交 O1 且是会员”里“没有”管到哪里有两说；把否定的放到后面，“是会员且没有提交 O1”就没有了。 */
 const posFirst = (c: Cond): Cond => (c.t === 'and' || c.t === 'or' ? { ...c, xs: [...c.xs.filter((x) => !isNeg(x)), ...c.xs.filter(isNeg)] } : c);
+/** 谓语是否定的。 */
+const nay = (c: Cond): boolean => isNeg(c) || (c.t === 'pred' && c.args.some((a, i) => i > 0 && a.t === 'none'));
+/** 否定的话里，“每个订单都……”说成“任何订单都……”。 */
+const anyone = (s: NP): NP => { const r = root(s); return r.t === 'each' ? reroot(s, { ...r, t: 'any' }) : s; };
 /** 主语是“任何……”时，谓语整个在否定的管辖之下。 */
 const under = (c: Cond): Cond => (c.t === 'pred' ? { ...c, args: denied(c) } : c.t === 'cmp' ? { ...c, b: anyOf(c.b) } : c);
 const de = (s: string) => (s.endsWith('的') ? s : `${s}的`);

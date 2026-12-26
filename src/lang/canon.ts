@@ -106,6 +106,8 @@ export function toCond(f: Form, names: Names): Cond {
     }
     case 'all': {
       if (names.style === 'such' && f.when.t === 'true') return lettered(f, { all: true }, f.f, names);
+      // “没有一个没有顾客提交的订单”绕了两层；说“对于每个订单甲，有顾客提交甲”
+      if (names.style === 'there' && f.when.t === 'true' && f.f.t === 'num' && f.f.op === '>=') return lettered(f, { all: true }, f.f, { ...names, style: 'in' });
       if (names.style && names.style !== 'in') return toCond({ t: 'num', v: f.v, kind: f.kind, when: f.when, f: not(f.f), op: '<=', n: '0' }, names);
       if (seat(f.f, f.v) >= 0) return seated(f.f, f.v, { t: 'each', noun: { kind: f.kind }, ...rel(f.when, f.v, names) }, names);
       if (f.f.t === 'not' && seat(f.f.f, f.v) >= 0) return seated(f.f.f, f.v, { t: 'none', noun: { kind: f.kind }, ...rel(f.when, f.v, names) }, names);

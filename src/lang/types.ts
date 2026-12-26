@@ -118,8 +118,8 @@ export interface RuleAst {
   all?: NP[];
   after?: Cond[];
   if?: Cond;
-  /** not：写的是“不得”“No … may”。idle：“没有员工必须……”，说的只是没有这个要求。 */
-  then: { mode: Mode; c: Cond; not?: true; idle?: true }[];
+  /** not：写的是“不得”“No … may”；may：写的是 may。idle：“没有员工必须……”，说的只是没有这个要求。 */
+  then: { mode: Mode; c: Cond; not?: true; may?: true; idle?: true }[];
   unless?: Cond;
   /** if 写在最后：Refund O1 and refund O2 if … */
   tail?: true;

@@ -152,7 +152,7 @@ then the order is refundable.`,
   ["If an order's status is draft or paid, then the order is refundable.", '如果某订单的状态是草稿或已付款，则该订单是可退款的。'],
   ['If a customer places O1 or O2 and refers Ann, then the customer is a member.', '如果某顾客提交 O1 或 O2，且该顾客推荐小安，则该顾客是会员。'],
   ['Every customer who refers Ann or Bob is a member.', '每个推荐小安或 Bob 的顾客都是会员。'],
-  ['No customer who is a member refers Ann or Bob.', '任何是会员的顾客都没有推荐小安或 Bob。'],
+  ['No customer who is a member refers Ann or Bob.', '没有是会员的顾客推荐小安或 Bob。'],
   ['Does Ann place O1 or O2?', '小安提交 O1 或 O2 吗？'],
   ['Every order whose status is draft or paid is late.', '每个状态是草稿或已付款的订单都延误。'],
 

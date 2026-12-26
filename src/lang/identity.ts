@@ -10,6 +10,22 @@ import type { DefAst, Form, Id, Lit, Sense, Term, Type, Var } from './types.ts';
 
 type Label = (v: string) => string;
 
+const flat = (f: Form): Form[] => (f.t === 'and' ? f.fs.flatMap(flat) : f.t === 'true' ? [] : [f]);
+/** 把“有这么一个 x，使得……”拆开：x 和关于它的话分别列出来。 */
+function open(fs: Form[], first = false): { vars: { v: string; kind: Id }[]; items: Form[] } {
+  const vars: { v: string; kind: Id }[] = [];
+  const items: Form[] = [];
+  const add = (f: Form, top: boolean): void => {
+    if (f.t === 'num' && (top || (f.op === '>=' && f.n === '1'))) {
+      vars.push({ v: f.v, kind: f.kind });
+      [f.when, f.f].flatMap(flat).forEach((x) => add(x, false));
+    } else items.push(f);
+  };
+  fs.flatMap(flat).forEach((f) => add(f, first));
+  return { vars, items };
+}
+const orders = <T>(xs: T[]): T[][] => (xs.length < 2 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((rest) => [x, ...rest])));
+
 class Key {
   readonly lex: Lexicon;
   constructor(lex: Lexicon) { this.lex = lex; }
@@ -60,9 +76,15 @@ class Key {
       // “每个都……”就是“没有哪个不……”，两种说法是一个意思
       case 'all': return this.form({ t: 'num', v: f.v, kind: f.kind, when: f.when, f: not(f.f), op: '<=', n: '0' }, at, depth);
       case 'num': {
-        const inner: Label = (v) => (v === f.v ? `y${depth}` : at(v));
-        const items = [f.when, f.f].flatMap((x) => (x.t === 'and' ? x.fs : x.t === 'true' ? [] : [x])).map((x) => this.form(x, inner, depth + 1));
-        return `num{y${depth}:${this.lex.key(f.kind)}|${[...new Set(items)].sort().join('&')}}${f.op}${f.n}`;
+        // “有一位顾客提交一个订单”和“有一个订单由一位顾客提交”是一回事：挨着的几个“有这么一个”排在一起，不计先后
+        const some = (f.op === '>=' && f.n === '1') || (f.op === '<=' && f.n === '0');
+        const { vars, items } = some ? open([f], true) : { vars: [f], items: [f.when, f.f].flatMap(flat) };
+        const write = (order: { v: string; kind: Id }[]) => {
+          const name = new Map(order.map((x, i) => [x.v, `y${depth + i}`]));
+          const said = items.map((x) => this.form(x, (v) => name.get(v) ?? at(v), depth + order.length));
+          return `num{${order.map((x, i) => `y${depth + i}:${this.lex.key(x.kind)}`).join(',')}|${[...new Set(said)].sort().join('&')}}${f.op}${f.n}`;
+        };
+        return (vars.length > 4 ? [vars] : orders(vars)).map(write).sort()[0];
       }
     }
   }
@@ -134,7 +156,11 @@ class Key {
       }
       case 'ask': return `ask ${s.form} ${s.x ? this.term(s.x, (v) => v, 0) : this.closed(s.vars, [s.f!], '', s.free)}`;
       // 一句话有几个结论，就是几条规则；先说哪条都一样
-      case 'rule': return [...new Set(s.concls.flatMap((c) => (c.f.t === 'and' ? c.f.fs : [c.f]).map((f) => this.closed(s.vars, [and(s.body, ...(c.when ? [c.when] : [])), f], c.mode))))].sort().join(' ; ');
+      // 条件里的“有这么一个”，和“对于每一个”是一回事：只要有一个满足，结论就成立
+      case 'rule': return [...new Set(s.concls.flatMap((c) => {
+        const { vars, items } = open([and(s.body, ...(c.when ? [c.when] : []))]);
+        return (c.f.t === 'and' ? c.f.fs : [c.f]).map((f) => this.closed([...s.vars, ...vars], [and(...items), f], c.mode));
+      }))].sort().join(' ; ');
     }
   }
 }

@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { ahead, anyOf, bullets, chain, definite, fill, mention, names, negate, negative, openGap, root, sameScope, unlessFirst, whoAsks } from './build.ts';
+import { ahead, anyOf, ban, bullets, chain, definite, fill, isNeg, mention, names, negate, negative, openGap, root, sameScope, unlessFirst, whoAsks } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -428,15 +428,18 @@ const isAction = (c: Ctx, x: Cond) => x.t === 'pred' && c.lex.preds.get(x.pred)!
 const todo: P<Cond> = alt(act('base'), seq([kw('do not'), act('base')], (_, x) => negate(x)!), seq([kw('you must'), act('base')], (_, x) => x), seq([kw('you must not'), act('base')], (_, x) => negate(x)!));
 const order: P<Concl> = (c, i) => todo(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { mode: 'do', c: fill(h.v, you) }, i: h.i }));
 
+/** must place O1 and must not refer Ann：一个主语，几条要求 */
+const duties = (f: VForm): P<Cond> => map(only(many(alt(seq([MUST, vp1(f)], (_, c) => c), map(only(seq([MUST_NOT, vp1(f)], (_, c) => ban(c)), Boolean), (c): Cond => c!)), kw('and')), (xs) => xs.length > 1), (xs): Cond => ({ t: 'and', xs }));
 const must: P<Concl> = alt(
   bind(only(np2, (s) => subject(s) && root(s.np).t !== 'none'), (s) => alt(
     seq([MUST, vp(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
+    map(duties(s.pl ? 'bases' : 'base'), (c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
     seq([MUST_NOT, vp1(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', not: true, c: fill(negate(c)!, s.np) })),
     // must not be damaged or refundable：两样都不许，还是不许都……？
     seq([MUST_NOT, alt(together(s.pl ? 'bases' : 'base'), parallel(s.pl ? 'bases' : 'base'))], (_, c): Concl => ({ mode: 'must', not: true, c: fill({ ...(c as Cond & { t: 'and' }), xs: (c as { xs: Cond[] }).xs.map((x) => negate(x)!), either: 'list-not' }, s.np) })),
   )),
   // No order may be damaged and late：两样都不许，还是不许两样都有？
-  seq([only(np1, (s) => root(s.np).t === 'none'), kw('may'), alt(map(vp('base'), (c): Cond => (c.t === 'and' && !c.joint ? { ...c, either: 'list-not' } : c)))], (s, _, c): Concl => ({ mode: 'must', not: true, c: fill(c, s.np) })),
+  seq([only(np2, (s) => { const r = root(s.np); return r.t === 'none' || (r.t === 'list' && !!r.none); }), kw('may'), alt(map(vp('base'), (c): Cond => (c.t === 'and' && !c.joint ? { ...c, either: 'list-not' } : c)))], (s, _, c): Concl => ({ mode: 'must', not: true, may: true, c: fill(c, s.np) })),
   // No customer must …：只是说没有这个要求
   seq([only(np1, (s) => root(s.np).t === 'none'), alt(MUST, MUST_NOT), vp('base')], (s, _, c): Concl => ({ mode: 'must', idle: true, c: fill(c, s.np) })),
   seq([kw('there must be'), only(np0, some)], (_, s): Concl => ({ mode: 'must', c: { t: 'there', np: s.np } })),
@@ -957,8 +960,10 @@ export class Say {
       return `${this.np(s)} may ${both}`;
     }
     const form = this.plural(s) ? 'bases' : 'base';
-    if (body.t === 'cmp' && body.op === '!=') return `${this.np(s)} must not ${this.vp({ ...body, op: '=' }, form)}`;
-    return `${this.np(s)} must ${this.vp(body, form)}`;
+    const duty = (x: Cond) => (x.t === 'cmp' && x.op === '!=' ? `must not ${this.vp({ ...x, op: '=' }, form)}` : `must ${this.vp(x, form)}`);
+    // must place O1 and must not refer Ann：“不”只管自己那一项
+    if (body.t === 'and' && body.xs.some(isNeg)) return `${this.np(s)} ${body.xs.map(duty).join(' and ')}`;
+    return `${this.np(s)} ${duty(body)}`;
   }
 
   rule(r: RuleAst): string {

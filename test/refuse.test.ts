@@ -67,7 +67,7 @@ const READINGS: [text: string, readings: string[]][] = [
   ['The customers who place the late orders are members.', ['Every customer who places every order that is late is a member.', 'Every customer who places at least 1 order that is late is a member.']],
   ['Every order that is not placed by every customer is late.', ['For every order, if there is at least 1 customer who does not place the order, then the order is late.', 'Every order that no customer places is late.']],
   ['The total of the late orders does not exceed 5 SGD.', ['The total of no order that is late is more than 5 SGD.', 'At least 1 order whose total is at most 5 SGD is late.', 'The sum of the totals of the orders that are late is at most 5 SGD.']],
-  ['The late orders must not be damaged or refundable.', ['If an order is late, then the order must not be damaged and the order must not be refundable.', 'If an order is late, then it must hold that the order is not damaged or the order is not refundable.']],
+  ['The late orders must not be damaged or refundable.', ['Every order that is late must not be damaged and must not be refundable.', 'If an order is late, then it must hold that the order is not damaged or the order is not refundable.']],
   ['小安是会员，或者小安提交 O1，并且小安提交 O2。', ['以下任一项成立：\n- 小安是会员\n- 小安提交 O1，且小安提交 O2。', '以下各项都成立：\n- 小安是会员，或小安提交 O1\n- 小安提交 O2。']],
   [
     "Every order's total must not exceed the total of at least 2 orders.",
@@ -94,7 +94,7 @@ const READINGS: [text: string, readings: string[]][] = [
     ],
   ],
   ['No customer may refer Ann and place O1.', ['No customer may both refer Ann and place O1.', 'No customer may refer Ann or place O1.']],
-  ['任何订单都不得是损坏的或延误。', ['每个订单都必须不是损坏的且没有延误。', '每个订单都必须不是损坏的或没有延误。']],
+  ['任何订单都不得是损坏的或延误。', ['任何订单都不得是损坏的且不得延误。', '每个订单都必须不是损坏的或没有延误。']],
   ['Every order must not be placed by every customer.', ['For every order, there must be a customer who does not place the order.', 'For every order and every customer, the customer must not place the order.']],
   ['O1 和 O2 不是损坏的或可退款的。', ['O1 不是损坏的且不是可退款的，且 O2 不是损坏的且不是可退款的。', 'O1 不是损坏的或不是可退款的，且 O2 不是损坏的或不是可退款的。']],
   // 不得超过至少 2 个……：两说
@@ -106,6 +106,31 @@ const READINGS: [text: string, readings: string[]][] = [
       "It must hold that there is at most 1 order A such that O1's total is more than A's total.",
     ],
   ],
+  // 对一个人说不清的话，对每个人、对几个人说也说不清
+  ['Any customer must not place every order.', ['For every customer, there must be an order that the customer does not place.', 'Every customer must place no order.']],
+  ['Any customer must not place at least 2 orders.', ['For every customer, the customer must place at most 1 order.', 'For every customer, there must be at least 2 orders that the customer does not place.']],
+  ['每个顾客都不得提交至少 2 个订单。', ['对于每个顾客，该顾客必须提交至多 1 个订单。', '对于每个顾客，必须有至少 2 个该顾客没有提交的订单。']],
+  ['每个顾客都没有提交 O1 或 O2。', ['每个顾客都没有提交 O1 且没有提交 O2。', '每个顾客都没有提交 O1 或没有提交 O2。']],
+  ['任何顾客都不得提交 O1 或 O2。', ['任何顾客都不得提交 O1 且不得提交 O2。', '每个顾客都必须没有提交 O1 或没有提交 O2。']],
+  ['Ann and Bob must not place every order.', ['There must be an order that Ann does not place and there must be an order that Bob does not place.', 'For every order, Ann must not place the order and Bob must not place the order.']],
+  ['小安和 Bob 都不得提交每个订单。', ['必须有至少 1 个小安没有提交的订单，且必须有至少 1 个 Bob 没有提交的订单。', '对于每个订单，小安不得提交该订单，且 Bob 不得提交该订单。']],
+  ['Neither Ann nor Bob places an order.', ['For every order, Ann does not place the order and Bob does not place the order.', 'There is an order that Ann does not place and that Bob does not place.']],
+  ['Neither Ann nor Bob places no order.', ['Ann places at least 1 order and Bob places at least 1 order.', 'For every order, Ann does not place the order and Bob does not place the order.']],
+  ['Ann and Bob do not place no order.', ['Ann places at least 1 order and Bob places at least 1 order.', 'For every order, Ann does not place the order and Bob does not place the order.']],
+  ['If Ann or Bob places no order, then O1 is late.', ['If there is no order that Ann places or that Bob places, then O1 is late.', 'If Ann places no order or Bob places no order, then O1 is late.']],
+  ['Ann or Bob must not place any order.', ['For every order, Ann must not place the order and Bob must not place the order.', 'It must hold that Ann places no order or Bob places no order.']],
+  ['小安或 Bob 不得提交任何订单。', ['对于每个订单，小安不得提交该订单，且 Bob 不得提交该订单。', '必须满足：小安没有提交任何订单，或 Bob 没有提交任何订单。']],
+  ['Ann or Bob must place any order.', ['It must hold that Ann places every order or Bob places every order.', 'For every order, it must hold that Ann places the order or Bob places the order.', 'There must be an order that Ann places or that Bob places.']],
+  // 同一批人，还是每次可以不同
+  ['At least 2 customers must place O1 and O2.', ['At least 2 customers must place O1 and place O2.', 'At least 2 customers must place O1 and at least 2 customers must place O2.']],
+  ['如果至少 2 个顾客提交 O1 和 O2，则 O1 延误。', ['如果至少 2 个顾客提交 O1 且提交 O2，则 O1 延误。', '如果至少 2 个顾客提交 O1，且至少 2 个顾客提交 O2，则 O1 延误。']],
+  // 一位顾客提交了每一个，还是每一个都有顾客提交
+  ['If a customer places every order, then O1 is late.', ['For every customer, if the customer places every order, then O1 is late.', 'If for every order A, at least 1 customer places A, then O1 is late.']],
+  ['Does a customer place every order?', ['Is it so that there is at least 1 customer who places every order?', 'Is it so that for every order A, at least 1 customer places A?']],
+  // 不许有这么多，还是要有这么多个不……
+  ['At least 2 customers must not place O1.', ['There must be at least 2 customers who do not place O1.', 'There must be at most 1 customer who places O1.']],
+  ['至少 2 个顾客不得提交任何订单。', ['必须有至少 2 个没有提交任何订单的顾客。', '必须有至多 1 个提交至少 1 个订单的顾客。']],
+  ['An order is placed by neither Ann nor Bob.', ['For every order, Ann does not place the order and Bob does not place the order.', 'There is an order that Ann does not place and that Bob does not place.']],
   // 一个主语几个谓语，也一样
   ['An order is damaged and late.', ['Every order is damaged and is late.', 'There is an order that is damaged and that is late.']],
   ['Every customer is a member and places an order.', ['Every customer is a member and places at least 1 order.', 'There is an order A such that for every customer B, B is a member and B places A.']],
@@ -137,7 +162,7 @@ const READINGS: [text: string, readings: string[]][] = [
   ['每个顾客提交的订单的总额之和必须超过 100 新元。', ['每个顾客都提交的订单的总额之和必须超过 100 新元。', '对于每个顾客，该顾客提交的订单的总额之和必须超过 100 新元。']],
   ['每个顾客提交的订单的总额都必须超过 100 新元。', ['顾客提交的每个订单的总额都必须超过 100 新元。', '每个顾客都提交的每个订单的总额都必须超过 100 新元。', '对于每个顾客，该顾客提交的订单的总额之和必须超过 100 新元。']],
   ['任何顾客提交的订单的总额都不得低于 5 新元。', ['顾客提交的每个订单的总额都必须不低于 5 新元。', '对于每个顾客，该顾客提交的订单的总额之和必须不低于 5 新元。']],
-  ['如果每个顾客提交的至少 2 个订单延误，则为 O1 退款。', ['如果每个顾客都提交的至少 2 个订单延误，则为 O1 退款。', '如果对于每个顾客甲，有至少 2 个订单乙使得甲提交乙，且乙延误，则为 O1 退款。']],
+  ['如果每个顾客提交的至少 2 个订单延误，则为 O1 退款。', ['如果每个顾客都提交的至少 2 个订单延误，则为 O1 退款。', '如果对于每个顾客甲，甲提交的至少 2 个订单延误，则为 O1 退款。']],
   ['Every order placed by Ann and Bob is late.', ['Every order that Ann places and that Bob places is late.', 'Every order that Ann places or that Bob places is late.']],
   ['如果每个顾客提交的订单都延误，则 O1 是可退款的。', ['如果顾客提交的每个订单都延误，则 O1 是可退款的。', '如果每个顾客都提交的每个订单都延误，则 O1 是可退款的。']],
   ['如果至少 2 个顾客提交的订单都延误，则 O1 是可退款的。', ['如果顾客提交的至少 2 个订单延误，则 O1 是可退款的。', '如果至少 2 个顾客提交的每个订单都延误，则 O1 是可退款的。']],
@@ -221,15 +246,26 @@ const FINE: [text: string, same: string][] = [
   // 和自己比不成立的，说的就是别的
   ["Every order's total must be less than O1's total.", '每个订单的总额都必须低于 O1 的总额。'],
   ["If no order's total is at least O1's total, then O1 is late.", '如果任何订单的总额都低于 O1 的总额，则 O1 延误。'],
+  // 后面指回了“该顾客”，就只能是同一位提交了每一个
+  ['If a customer places every order, then the customer is a member.', '如果某顾客提交每个订单，则该顾客是会员。'],
+  ['Ann and Bob place every order.', '小安和 Bob 都提交每个订单。'],
+  ['Every customer must place O1 and must not refer Ann.', '每个顾客都必须提交 O1 且不得推荐小安。'],
+  ['Ann must not place O1 and must not refer a member.', '小安不得提交 O1 且不得推荐任何会员。'],
+  ['Neither Ann nor Bob may place O1.', '小安和 Bob 都不得提交 O1。'],
+  ['Neither Ann nor Bob does not place O1.', '小安和 Bob 都提交 O1。'],
+  ['No customer places O1 or O2.', '没有顾客提交 O1 或 O2。'],
+  ['No customer may place at least 2 orders.', '每个顾客都必须提交至多 1 个订单。'],
+  // 有这么一位、有这么一个：先说哪个都一样
+  ['If at least 1 customer places an order, then O1 is late.', '如果有顾客提交某订单，则 O1 延误。'],
+  ['Does any customer place an order?', '有顾客提交任何订单吗？'],
   // 起了字母的，字母不同就是不同的人
   ['If customer A places O1 and customer B places O2, then O2 is late.', '如果顾客甲提交 O1，且顾客乙提交 O2，则 O2 延误。'],
   // 禁止做的事，说的是随便哪一个
   ['A customer must not refer Ann.', 'No customer may refer Ann.'],
   ['Every customer must not place an order that is late.', 'No customer may place any order that is late.'],
-  ['某顾客必须提交 O1。', 'At least 1 customer must place O1.'],
   // 说不上有两种读法的，就只留说得通的那种
   ['If no order is a late order placed by a member, then O1 is damaged.', 'If there is no order that is late and that at least 1 member places, then O1 is damaged.'],
-  ['Neither Ann nor Bob places an order.', 'For every order, Ann does not place the order and Bob does not place the order.'],
+  ['Neither Ann nor Bob places any order.', 'For every order, Ann does not place the order and Bob does not place the order.'],
   ['Every order must not be placed by Ann.', 'Ann must place no order.'],
   ['O1 是损坏的、延误的订单。', 'O1 is damaged and late.'],
   ['Ann places no order.', '小安没有提交任何订单。'],
@@ -347,6 +383,12 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['Is no order late?', 'not-asked'],
   ['Does Ann place no order?', 'not-asked'],
   // “没有哪个必须……”只是说没有这个要求
+  ['Neither Ann nor Bob must place O1.', 'not-must'],
+  ['If neither Ann nor Bob does not place every order, then O1 is late.', 'list-mixed'],
+  // 条件之外的“某”：心里有数的那一个
+  ['小安必须提交某订单。', 'needs-name'],
+  ['某顾客必须提交 O1。', 'needs-name', '某'],
+  ['小安提交某订单吗？', 'needs-name'],
   ['没有顾客必须提交 O1。', 'not-must'],
   ['没有顾客不得提交 O1。', 'not-must'],
   ['No customer must place O1.', 'not-must'],

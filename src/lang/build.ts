@@ -102,6 +102,13 @@ export function negate(c: Cond): Cond | null {
   }
 }
 
+/** 不得推荐某顾客：禁止的事，说的是随便哪一个。 */
+export function ban(c: Cond): Cond | null {
+  const no = negate(c);
+  const any = (x: NP): NP => { const r = root(x); return r.t === 'new' && !r.letter ? reroot(x, { t: 'any', noun: r.noun, ...(r.rel && { rel: r.rel }) }) : x; };
+  return no && (no.t === 'pred' ? { ...no, args: no.args.map(any) } : no.t === 'cmp' ? { ...no, b: any(no.b) } : no);
+}
+
 export const isNeg = (c: Cond): boolean => ('neg' in c && !!c.neg) || (c.t === 'cmp' && c.op === '!=');
 /** “没有提交 O1 或推荐小安”：后面几项没有自己的“没有”，前面那个管不管得到，记下来。 */
 export function spread(c: Cond): Cond {

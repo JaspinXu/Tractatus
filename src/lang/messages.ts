@@ -82,6 +82,7 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   'list-both': { en: 'must both hold for each one, or is either enough?', zh: '两样都要，还是有一样就行？' },
   any: { en: 'every one of them, or some one?', zh: '每一个，还是随便哪一个？' },
   apiece: { en: 'that many each, or that many between them?', zh: '每人这么多，还是一共这么多？' },
+  alone: { en: 'one of them alone, or the two between them?', zh: '一个人就做到，还是合起来算？' },
   'not-count': { en: 'does the “not” reach the number after it?', zh: '“不”管不管得到后面的数目？' },
   'each-own': { en: 'each one’s own, or only what they all share?', zh: '各算各的，还是只算每个都有份的？' },
   'each-or-sum': { en: 'each one’s own, or all of them added up?', zh: '各自的，还是加在一起的？' },
@@ -314,8 +315,8 @@ const TEXTS: Record<string, Text> = {
   // 断言不了
   'needs-name': {
     ref: '5.61',
-    en: (a, s) => `This says that there is some ${s.noun(a.noun)}, without saying which. Name it; or, if it is a requirement, write “must”.`,
-    zh: (a, s) => `这话说有那么一个${s.noun(a.noun)}，却没说是哪一个。叫出名字；如果是要求，就写“必须”。`,
+    en: (a, s) => (a.which ? `“某…” sounds like one ${s.noun(a.noun)} you have in mind. Name it; or, if any will do, write “至少 1 个…”.` : `This says that there is some ${s.noun(a.noun)}, without saying which. Name it; or, if it is a requirement, write “must”.`),
+    zh: (a, s) => (a.which ? `“某${s.noun(a.noun)}”听起来是心里有数的那一个。叫出名字；随便哪个都行，就写“至少 1 个${s.noun(a.noun)}”。` : `这话说有那么一个${s.noun(a.noun)}，却没说是哪一个。叫出名字；如果是要求，就写“必须”。`),
   },
   'names-settle': {
     ref: '5.61',
@@ -349,8 +350,8 @@ const TEXTS: Record<string, Text> = {
   },
   'not-must': {
     ref: '3.25',
-    en: (a, s) => a.none ? `“No ${s.noun(a.noun)} must …” only says that nothing requires it, and what is not required needs no rule. To forbid it, write “No ${s.noun(a.noun)} may …”.` : `“Not every ${s.noun(a.noun)} must …” may lift a requirement, or forbid something. What is not required needs no rule; if you mean the second, write “There must be at least 1 ${s.noun(a.noun)} that …”.`,
-    zh: (a, s) => a.none ? `“没有${s.noun(a.noun)}必须（不得）……”只是说没有这个要求，不要求的事不用写。要禁止，就写“任何${s.noun(a.noun)}都不得……”。` : `“不是每个${s.noun(a.noun)}都必须……”可以是“不要求个个都……”，也可以是“要有一个不……”。不要求的事不用写；如果是后一种，就写“必须有至少 1 个不……的${s.noun(a.noun)}”。`,
+    en: (a, s) => a.none ? `“${a.noun ? `No ${s.noun(a.noun)}` : 'Neither … nor …'} must …” only says that nothing requires it, and what is not required needs no rule. To forbid it, write “${a.noun ? `No ${s.noun(a.noun)}` : 'Neither … nor …'} may …”.` : `“Not every ${s.noun(a.noun)} must …” may lift a requirement, or forbid something. What is not required needs no rule; if you mean the second, write “There must be at least 1 ${s.noun(a.noun)} that …”.`,
+    zh: (a, s) => a.none ? `“没有${a.noun ? s.noun(a.noun) : '谁'}必须（不得）……”只是说没有这个要求，不要求的事不用写。要禁止，就写“${a.noun ? `任何${s.noun(a.noun)}都` : '……都'}不得……”。` : `“不是每个${s.noun(a.noun)}都必须……”可以是“不要求个个都……”，也可以是“要有一个不……”。不要求的事不用写；如果是后一种，就写“必须有至少 1 个不……的${s.noun(a.noun)}”。`,
   },
   'most-must': {
     ref: '3.25',
