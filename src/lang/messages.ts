@@ -63,6 +63,7 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   'every-not': { en: 'none of them, or not all of them?', zh: '一个都不，还是不都？' },
   'not-every': { en: 'some are left out, or all of them?', zh: '漏了几个，还是一个都没有？' },
   'double-not': { en: 'do the two negatives cancel out?', zh: '两个否定互相抵消，还是都算？' },
+  'scope-each': { en: 'the same one for all, or one each?', zh: '同一个，还是各有各的？' },
   'scope-a': { en: 'one particular thing, or any at all?', zh: '特定的一个，还是随便哪个？' },
   'bare-a': { en: 'every one, or one of them?', zh: '每一个，还是其中一个？' },
   scope: { en: 'the same ones throughout, or others each time?', zh: '始终是同一批，还是每次可以不同？' },

@@ -195,11 +195,12 @@ export class Expand {
       };
       // 否定句里的 “a”：一个都没有
       const narrow = 'neg' in c && c.neg && k > 0 ? put({ t: 'none', ...plain(r) }, true) : put({ t: 'count', op: '>=', n: '1', ...plain(r) });
-      if (pos === 'concl') return under ? again('scope-a', narrow, thereIs(r, c, k)) : this.cond(narrow, pos);
+      const code = q.slice(0, k).includes('each') ? 'scope-each' : 'scope-a';
+      if (pos === 'concl') return under ? again(code, narrow, thereIs(r, c, k)) : this.cond(narrow, pos);
       const w = this.wide(r, (n) => xs.some((x, m) => m !== k && 'noun' in root(x) && JSON.stringify((root(x) as { noun: Noun }).noun) === JSON.stringify(n)));
       return [
-        ...again('scope-a', narrow),
-        ...this.cond(put(w.ref), pos).map((y) => ({ ...y, code: 'scope-a', hoist: [w.hoist, ...(y.hoist ?? [])] })),
+        ...again(code, narrow),
+        ...this.cond(put(w.ref), pos).map((y) => ({ ...y, code, hoist: [w.hoist, ...(y.hoist ?? [])] })),
       ];
     }
     return each(product(xs.map((x) => this.np(x, pos))), (ys) => refill(c, ys));

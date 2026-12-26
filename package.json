@@ -14,6 +14,7 @@
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json",
     "build": "node scripts/build.mjs",
+    "figures": "node scripts/figures.ts",
     "prepare": "node scripts/build.mjs"
   },
   "engines": {

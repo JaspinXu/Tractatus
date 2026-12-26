@@ -148,7 +148,9 @@ test('不光列出读法，还说清分歧在哪里', () => {
   const said = (text: string, ui: 'en' | 'zh') => one(text, ui).problem.text;
   assert.match(said('Every order is not refundable.', 'en'), /2 readings: none of them, or not all of them\?/);
   assert.match(said('Every order is not refundable.', 'zh'), /2 种读法：一个都不，还是不都？/);
-  assert.match(said('每个顾客都提交某订单。', 'zh'), /特定的一个/);
+  assert.match(said('每个顾客都提交某订单。', 'zh'), /同一个，还是各有各的？/);
+  assert.match(said('Every customer places an order.', 'en'), /the same one for all, or one each\?/);
+  assert.match(said('Ann does not place an order.', 'en'), /one particular thing, or any at all\?/);
   assert.match(said('If an order is damaged or is late and is refundable, then refund the order.', 'en'), /which goes first, “and” or “or”\?/);
   assert.match(said('An order is refundable.', 'en'), /every one, or one of them/);
   // 分歧不止一类，或者说不出是哪一类，就只报有几种
