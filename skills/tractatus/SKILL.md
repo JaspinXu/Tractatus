@@ -13,7 +13,7 @@ Text that reads like English (or Chinese) and means exactly one thing. The compi
 2. Run `tractatus check policy.tract` (add `--json` if you will read it yourself).
 3. Fix what it reports and run it again until it says there is nothing to settle.
    - **Two readings:** never pick one yourself if the person's words do not settle it. Show them the listed readings and ask which they mean.
-   - **A clash:** show the person the situation (`When …`) and ask which rule should win. Then add `unless …` to the other one.
+   - **A clash:** show the person the situation (`When …`) and ask which rule should win. The report gives the changed sentence for either answer.
    - **An undefined word:** define it, or ask what it means.
 4. Ask questions with `tractatus ask policy.tract "Which orders are refundable?"`, or carry it out with `tractatus run policy.tract --tools tools.mjs`.
 
@@ -55,13 +55,14 @@ The refund window is 30 days.
 # Rules
 
 If an order's age is at most the refund window, then the order is refundable, unless the order's status is draft.
-Every order that is damaged is refundable.
+Every damaged order is refundable.
 If customer A refers customer B and B is a member, then A is a member.
 If a customer places at least 3 orders, then the customer is a member.
 If an order has a coupon and the order's coupon is "X10", then the order is refundable.
 No customer may place more than 5 orders.
 Every order's total must be at least 1 SGD.
 If an order is refundable, then refund the order.
+Do not refund any order whose status is draft.
 After you refund an order, send the receipt of the order to the order's buyer.
 For every order, if any of these holds:
 - the order's status is shipped
@@ -82,11 +83,15 @@ Is Bob a member? No.
 Why is O1 refundable?
 ```
 
+- **`is` makes it so, `must` only checks.** `If a parcel is lost, then the parcel's fee is 0 SGD.` settles the fee. With `must be` nothing is settled; it is reported when it does not hold.
+- A rule settles one thing. For “X, but never more than Y” write two rules: one for when X is at most Y, one for when it is more.
+- Say who may do something by a rule that makes it so (`If …, then the guest enters the lounge.`), and forbid with `No … may …`.
+
 ## What to write instead
 
 | Do not write | Write |
 |---|---|
-| all, any, each | `every order …`, `no order …` |
+| all, each | `every order …`, `no order …`; `any` is fine after a “not” or “no”, and in a condition |
 | it, they, this | the noun again: `the order` |
 | two of the same kind | `customer A … customer B` |
 | may, can, should (in a rule) | `must`, `must not`, `No customer may …`; what is not forbidden is allowed |
@@ -98,6 +103,10 @@ Why is O1 refundable?
 | Every X is not Y | `No X is Y` or `Not every X is Y` |
 | Every customer places an order | `Every customer places at least 1 order` |
 | A and B or C on one line | brackets, or the lists `all of these hold:` / `any of these holds:` |
+| is not A or B | `is not A and is not B`, or `is not A or is not B` |
+| two of them, somebody else | `at least 2 teachers who are not the exam's author check the exam` |
+| 1.5 SGD an hour | `1.5 SGD per hour × the visit's length` |
+| the total weight of a courier's parcels | `the sum of the weights of the parcels that the courier carries` |
 | when | `If …, then …` for a condition, `After you …, …` for something you have done |
 
 A statement cannot say that *some* order exists, that *one of* two things is so, or that a value is *at most* something: name it, or make it a requirement with `must`.
@@ -119,10 +128,13 @@ An order is a kind of thing. = 订单是一种事物。
 你可以为订单退款。 = You can refund an order.
 
 如果某顾客是会员，且该顾客提交某订单，则该订单是可退款的，除非该订单的总额低于 5 新元。
+如果某顾客提交的订单的总额之和超过 3 × 100 新元，则该顾客是会员。
 如果顾客甲提交某订单，且该订单的总额超过 100 新元，则甲是会员。
 每个总额不低于 50 新元的订单都是可退款的。
 任何顾客都不得提交超过 5 个订单。
 如果某订单是可退款的，则为该订单退款。
 ```
+
+Every noun needs a word in front that says which: 某订单 (introduces one), 该订单 (points back), 每个订单, 任何订单, 至少 2 个订单. Never a bare 订单. An attribute needs its owner: 该订单的总额. Use 且、或、则、除非; forbid with 任何……都不得…….
 
 `tractatus say FILE --in zh` (or `en`) turns a whole text into the other language without changing its meaning.

@@ -15,6 +15,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "build": "node scripts/build.mjs",
     "figures": "node scripts/figures.ts",
+    "evidence": "node bench/report.ts",
     "prepare": "node scripts/build.mjs"
   },
   "engines": {

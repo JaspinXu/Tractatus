@@ -122,16 +122,17 @@ If an order's buyer is a member, then the order's fee is 0 SGD. = 如果某订�
 
 ## 3 一句话有且只有一种分析 · A sentence has one and only one analysis
 
-**3.1** 在条件里用 `a` / `某` 引出一样东西，之后用 `the` / `该` 指回它。同一种有两个，就用字母：`customer A` / `顾客甲`。没有代词。
-In a condition, `a` introduces a thing and `the` points back to it. Two of the same kind take letters: `customer A`. There are no pronouns.
+**3.1** 在条件里用 `a` / `某` 引出一样东西，之后用 `the` / `该` 指回它。同一种有两个，就用字母：`customer A` / `顾客甲`。说过“某订单的买家”，后面也可以说“该买家”。没有代词。
+In a condition, `a` introduces a thing and `the` points back to it. Two of the same kind take letters: `customer A`. Once “an order's buyer” has been mentioned, `the buyer` will do. There are no pronouns.
 
 ```tractatus
 If a customer places an order and the order's status is paid, then the customer is a member.
 如果顾客甲推荐顾客乙，且乙是会员，则甲是会员。
+If an order's buyer is a member and the buyer refers Ann, then thank the buyer. = 如果某订单的买家是会员，且该买家推荐小安，则感谢该买家。
 ```
 
-**3.11** 同一句话里引出的几样东西是不同的东西；同一个关系里，不同的记号也指不同的东西（5.53）。所以“顾客甲推荐顾客乙”不会是自己推荐自己。
-Things introduced in one sentence are different things, and within one relation different signs stand for different things (5.53). “Customer A refers customer B” is never someone referring themselves.
+**3.11** 同一句话里引出的几样东西是不同的东西；同一个关系里，不同的记号也指不同的东西（5.53）。所以“顾客甲推荐顾客乙”不会是自己推荐自己，“小安没有推荐的顾客”也不把小安算进去。
+Things introduced in one sentence are different things, and within one relation different signs stand for different things (5.53). “Customer A refers customer B” is never someone referring themselves, and “a customer that Ann does not refer” is never Ann.
 
 **3.2** 说多少：`every`、`no`、`at least 3`、`at most`、`exactly`、`more than`、`fewer than`。先说的管得宽。
 How many: `every`, `no`, `at least 3`, `at most`, `exactly`, `more than`, `fewer than`. What is said first reaches further.
@@ -139,6 +140,15 @@ How many: `every`, `no`, `at least 3`, `at most`, `exactly`, `more than`, `fewer
 ```tractatus
 Every order that is damaged is refundable. = 每个损坏的订单都是可退款的。
 No customer who places at least 3 orders refers Bob. = 任何提交至少 3 个订单的顾客都没有推荐小博。
+```
+
+**3.21** `any` / `任何`：在否定里是一个都没有，在条件和问题里是至少有一个，在一句话的开头（中文带“都”）是每一个。别处有两说，不收。
+`any`: after a “not” or “no” it means none, in a condition or a question at least one, at the head of a statement every one. Elsewhere it has two readings and is not accepted.
+
+```tractatus
+If a customer does not place any order, then the customer refers Bob. = 如果某顾客没有提交任何订单，则该顾客推荐小博。
+Any order that is damaged is refundable. = 任何损坏的订单都是可退款的。
+Does Ann place any order that is damaged? = 小安提交任何损坏的订单吗？
 ```
 
 **3.25** 有两种读法的句子不收，两种读法都列出来，由作者挑。下面这些都是人人都写、又人人各有理解的句子。
@@ -152,7 +162,11 @@ Every customer places an order.
 Ann does not place an order.
 An order is refundable.
 If a customer is a member or places at least 3 orders and refers Bob, then the customer refers Ann.
+If an order is not damaged or refundable, then the order's fee is 0 SGD.
+If an order's total is more than the total of any order that Ann places, then the order is refundable.
+Not every order must have a coupon.
 每个顾客都提交某订单。
+如果某顾客没有推荐小安和小博，则该顾客是会员。
 ```
 
 **3.3** 条件用 `and` / `且` 或 `or` / `或` 连接；`or` 包括两样都有。两种混用时，用括号或逐条列出。
@@ -170,15 +184,24 @@ If an order is damaged or the order's total is less than 5 SGD, then the order i
 则该顾客推荐小安。
 ```
 
+几个名字并列时，动词不用重复。
+Names can be listed without repeating the verb.
+
+```tractatus
+If an order's status is draft or paid, then the order's fee is 1 SGD. = 如果某订单的状态是草稿或已付款，则该订单的费用是 1 新元。
+Every customer who refers Ann or Bob is a member. = 每个推荐小安或小博的顾客都是会员。
+```
+
 **3.31** 列表的一项到行尾为止；列表后面接着说的话另起一行。
 A list item ends with its line; what follows the list starts on a new line.
 
-**3.4** 定语从句跟在名词后面（`that`、`who`、`whose`），中文放在名词前面。它修饰谁若有两说，整句就不收。
-Relative clauses follow the noun (`that`, `who`, `whose`); in Chinese they stand before it. If it is unclear what one belongs to, the sentence is not accepted.
+**3.4** 定语从句跟在名词后面（`that`、`who`、`whose`），中文放在名词前面。一个词的性质可以直接放在名词前面。它修饰谁若有两说，整句就不收。
+Relative clauses follow the noun (`that`, `who`, `whose`); in Chinese they stand before it. A property of one word can stand right before the noun. If it is unclear what one belongs to, the sentence is not accepted.
 
 ```tractatus
 Every order whose total is more than 100 SGD and that Ann places is refundable.
 每个总额超过 100 新元的订单都是可退款的。
+Every damaged order Ann places is refundable. = 每个小安提交的损坏订单都是可退款的。
 ```
 
 **3.5** 比较：`at most` / `不超过`，`at least` / `不低于`，`less than` / `低于`，`more than` / `超过`，相等就用 `is` / `是`。日期用 `before`、`after`、`on or before`、`on or after` / `早于`、`晚于`、`不晚于`、`不早于`。两边单位要相同。
@@ -189,12 +212,14 @@ If an order's age is at most the refund window, then the order is refundable.
 如果某订单的到期日早于今天，则该订单的费用是 5 新元。
 ```
 
-**3.51** 算式用 `+ - × /` 和 `5% of …` / `……的 5%`。数是精确的分数，没有误差。几种运算写在一起必须加括号。日期相减得天数。
-Sums use `+ - × /` and `5% of …`. Numbers are exact fractions. Different operations in one sum need brackets. The difference of two dates is a number of days.
+**3.51** 算式用 `+ - × /`，也可以写成字（`plus`、`minus`、`3 times …`、`half of …` / 加、减、……的 3 倍、……的一半），比例写 `5% of …` / `……的 5%`。数是精确的分数，没有误差。几种运算写在一起必须加括号。日期相减得天数；每天多少钱，乘上天数就是钱。
+Sums use `+ - × /`, in signs or in words (`plus`, `minus`, `3 times …`, `half of …`), and `5% of …`. Numbers are exact fractions. Different operations in one sum need brackets. The difference of two dates is a number of days; so much a day, times a number of days, is an amount.
 
 ```tractatus
 If an order's status is shipped, then the order's fee is (5% of the order's total) + 2 SGD.
 如果某订单的状态是草稿，且该订单的到期日 - 今天低于 7 天，则该订单的费用是 1 新元。
+If an order is damaged, then the order's fee is 0.5 SGD per day × the order's age. = 如果某订单是损坏的，则该订单的费用是每天 0.5 新元 × 该订单的账龄。
+If an order's total is more than 3 times O1's total, then the order is refundable. = 如果某订单的总额超过 O1 的总额的 3 倍，则该订单是可退款的。
 ```
 
 **3.52** 合计：`the number of`、`the sum of the … of the`、`the largest`、`the smallest`。
@@ -225,8 +250,8 @@ O1's total is 120 SGD. O1's status is paid. O1's due date is 2027-01-15.
 O2 没有优惠码。
 ```
 
-**4.2** 规则：`If …, then …` / `如果……，则……`，或者 `every`、`no` 开头的一句话。末尾可以加 `unless` / `除非`。
-Rules: `If …, then …`, or a sentence with `every` or `no`. `unless` may follow at the end.
+**4.2** 规则：`If …, then …` / `如果……，则……`，或者 `every`、`no` 开头的一句话。末尾可以加 `unless` / `除非`；前面有两个结论时不行，因为看不出它管几个。
+Rules: `If …, then …`, or a sentence with `every` or `no`. `unless` may follow at the end, but not after two conclusions: it would be unclear whether it covers both.
 
 ```tractatus
 If an order's age is at most 30 days, then the order is refundable, unless the order's status is draft.
@@ -248,7 +273,7 @@ Commands start with the verb. `After you …` puts them in order.
 ```tractatus
 If an order is refundable, then refund the order.
 在你为某订单退款之后，感谢该订单的买家。
-Do not refund an order that has a coupon.
+Do not refund any order that has a coupon.
 ```
 
 **4.5** 没说死的话不能断言：有那么一个、两样里有一样、不超过某数。作为条件和要求都可以。
@@ -307,6 +332,7 @@ An undefined word is not guessed at; an ambiguous word is refused, with the reas
 Carol places O1.
 All orders are refundable.
 If an order is damaged, then refund it.
+Customers are members.
 Only members are refundable.
 If an order's age is within 30 days, then the order is refundable.
 如果某订单的账龄在 30 天以内，则该订单是可退款的。

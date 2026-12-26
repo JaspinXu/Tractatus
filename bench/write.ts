@@ -1,7 +1,7 @@
 /**
  * 实验二：模型只看一页说明，能不能把一段普通的规定写成 Tractatus，并且写对。
  *
- *   node bench/write.ts [每个任务做几次=2]
+ *   node bench/write.ts [每个任务做几次=2] [只跑哪一组：dev 或 held]
  *
  * 两条路，用同一批没给它看过的案例来考：
  *   write   模型写规则 → 编译器报出的问题原样退给它改，最多改 4 次 → 引擎判案例
@@ -60,11 +60,12 @@ async function decide(m: Model, t: Task) {
 }
 
 const times = Number(process.argv[2] ?? 2);
+const tasks = TASKS.filter((t) => !process.argv[3] || t.set === process.argv[3]);
 const models = await present();
 const rows: object[] = [];
 const failed: string[] = [];
 await Promise.all(models.map(async (m) => {
-  const jobs = Array.from({ length: times }, (_, round) => TASKS.flatMap((t) => (['write', 'decide'] as const).map((way) => ({ round, t, way })))).flat();
+  const jobs = Array.from({ length: times }, (_, round) => tasks.flatMap((t) => (['write', 'decide'] as const).map((way) => ({ round, t, way })))).flat();
   const got = await pool(jobs, 3, async (j) => {
     const r = j.way === 'write' ? await write(m, j.t) : await decide(m, j.t);
     process.stderr.write(j.way === 'write' ? 'w' : 'd');
@@ -74,9 +75,9 @@ await Promise.all(models.map(async (m) => {
     const { t, way, round } = jobs[i];
     if (r instanceof Error) return void failed.push(`${m.name} ${t.id} ${way} #${round}: ${r.message.slice(0, 200)}`);
     const right = r.answers?.filter((a, k) => a === gold.get(t.id)![k]).length ?? 0;
-    rows.push({ model: m.name, task: t.id, round, way, right, of: t.questions.length, ...r });
+    rows.push({ model: m.name, task: t.id, set: t.set, round, way, right, of: t.questions.length, ...r });
   });
 }));
 mkdirSync('bench/results', { recursive: true });
-writeFileSync('bench/results/write.json', `${JSON.stringify({ date: new Date().toISOString().slice(0, 10), times, fixes: FIXES, models: models.map((m) => ({ name: m.name, maker: m.maker })), gold: Object.fromEntries(gold), rows, failed }, null, 1)}\n`);
+writeFileSync('bench/results/write.json', `${JSON.stringify({ date: new Date().toLocaleDateString('sv'), times, fixes: FIXES, models: models.map((m) => ({ name: m.name, maker: m.maker })), gold: Object.fromEntries(gold), rows, failed }, null, 1)}\n`);
 process.stderr.write(`\n${rows.length} results, ${failed.length} failed\n${failed.join('\n')}\n`);

@@ -56,8 +56,10 @@ async function chat(base: string, key: string | undefined, model: string, prompt
     signal: AbortSignal.timeout(900_000),
   });
   if (!r.ok) throw new Error(`${model}: ${r.status} ${(await r.text()).slice(0, 300)}`);
-  const j = (await r.json()) as { choices: { message: { content: string } }[]; usage?: { completion_tokens?: number } };
-  return { text: j.choices[0].message.content, tokens: j.usage?.completion_tokens };
+  const j = (await r.json()) as { choices: { message: { content: string | null } }[]; usage?: { completion_tokens?: number } };
+  const text = j.choices[0].message.content;
+  if (!text) throw new Error(`${model}: an empty reply`);
+  return { text, tokens: j.usage?.completion_tokens };
 }
 
 const claude = (id: string, name: string): Model => ({

@@ -100,7 +100,7 @@ await Promise.all(byModel.map(async (mine, m) => {
 }));
 
 const out: Results = {
-  date: new Date().toISOString().slice(0, 10), times,
+  date: new Date().toLocaleDateString('sv'), times,
   models: [...(old?.models ?? []).filter((x) => !MODELS.some((m) => m.name === x.name)), ...MODELS.map((m) => ({ name: m.name, maker: m.maker }))],
   gold: Object.fromEntries(gold), rows, tokens, failed,
 };
