@@ -55,11 +55,13 @@ export interface JudgeOptions {
   told?: Told[];
   /** 问过了，答案是“不”或“没有”的（needKey）。 */
   no?: ReadonlySet<string>;
+  /** 都用这种语言说；不写就跟着每句话自己的语言。 */
+  lang?: Lang;
 }
 
 export function judge(p: Program, opts: JudgeOptions = {}): Report {
   const world = new World(p.lex, lawsOf(p), thingsOf(p), opts.told, opts.no);
-  const lang = (item: number): Lang => p.ui ?? p.items[item].lang;
+  const lang = (item: number): Lang => opts.lang ?? p.ui ?? p.items[item].lang;
   const tell = { en: new Teller(p, world, 'en'), zh: new Teller(p, world, 'zh') };
   const at = (item: number) => tell[lang(item)];
   const problems = [...p.problems];

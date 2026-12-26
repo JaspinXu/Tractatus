@@ -14,7 +14,7 @@ import { bones } from './bones.ts';
 import { Lexicon } from './lexicon.ts';
 import { explain } from './messages.ts';
 import { readings } from './readings.ts';
-import { blocks, lineCol, pieces, type Tok } from './text.ts';
+import { blocks, lex as lexWords, lineCol, pieces, type Tok } from './text.ts';
 import { TRAPS } from './traps.ts';
 import type { Ast, Lang, Rule, Sense } from './types.ts';
 import { zh } from './zh.ts';
@@ -55,8 +55,8 @@ export interface Problem {
   col: number;
   /** 第几个句子（items 的下标）。 */
   item: number;
-  /** 几种读法，写成没有歧义的句子。 */
-  readings?: { id: string; text: string }[];
+  /** 几种读法，写成没有歧义的句子；text 用原句的语言。 */
+  readings?: { id: string; text: string; en: string; zh: string }[];
 }
 
 export interface Heading {
@@ -95,6 +95,7 @@ export class Program {
   /** `>` 开头、给人看的注。 */
   readonly notes: { text: string; a: number; b: number }[] = [];
   readonly problems: Problem[] = [];
+  private readonly faults = new Map<Problem, Fault>();
   readonly ui?: Lang;
 
   constructor(src: string, opts: Options = {}) {
@@ -150,14 +151,23 @@ export class Program {
     const args = { ...e.args };
     if (typeof args.at === 'number') args.no = (args.at as number) >= 0 ? this.items[args.at as number]?.no : undefined;
     const lang = this.ui ?? item.lang;
-    const { text, ref } = explain(new Fault(e.code, args), this.lex, lang);
+    const fault = new Fault(e.code, args);
+    const { text, ref } = explain(fault, this.lex, lang);
     const t = e.tok === undefined ? undefined : toks[Math.min(e.tok, toks.length - 1)];
     const a = t ? t.a : item.a;
     const b = t ? t.b : item.b;
-    this.problems.push({
+    const problem: Problem = {
       code: e.code, level: 'error', text, ref, a, b, ...lineCol(this.src, a), item: this.items.indexOf(item),
       ...(args.readings ? { readings: args.readings as Problem['readings'] } : {}),
-    });
+    };
+    this.problems.push(problem);
+    this.faults.set(problem, fault);
+  }
+
+  /** 同一条诊断，换一种语言说。 */
+  tell(x: Problem, lang: Lang): string {
+    const f = this.faults.get(x);
+    return f ? explain(f, this.lex, lang).text : x.text;
   }
 
   /** 读一句话：恰好一个意思才返回，否则抛 Fault。at 是它在 items 里的下标。 */
@@ -182,7 +192,7 @@ export class Program {
     if (found.length === 1) return found[0];
     if (found.length > 1) {
       const { lang } = found[0];
-      throw new Fault('many-senses', { n: found.length, trap: found.find((f) => f.code)?.code, readings: found.map((f) => ({ id: f.id, text: this.plainly(f, lang) })) });
+      throw new Fault('many-senses', { n: found.length, trap: found.find((f) => f.code)?.code, readings: found.map((f) => this.reading(f, lang)) });
     }
     throw first ?? fault ?? this.unreadable(ctx, order[0]);
   }
@@ -272,6 +282,53 @@ export class Program {
     return new Fault('cannot-read', { rest: c.far >= toks.length ? '' : text(far, Math.min(toks.length, far + (lang === 'zh' ? 6 : 3))), want }, far);
   }
 
+  /**
+   * 写到这里，接下来能写什么。文法走到句尾时本来想要的东西，就是答案；
+   * 最后一个词没写完时，把它当作开头去找。返回的是整个词组（“is damaged”），由 complete 接上去。
+   */
+  suggest(text: string, lang: Lang): string[] {
+    const toks = lexWords(text);
+    const L = this.lex;
+    const fill: Record<string, () => string[]> = {
+      noun: () => [...L.kinds.values()].filter((k) => !k.value && k.at >= 0).map((k) => L.noun(k, lang).sg),
+      attribute: () => [...L.attrs.values()].map((a) => L.noun(a, lang).sg),
+      name: () => [...L.names.values()].filter((n) => !L.kinds.get(n.kind)?.values).map((n) => L.word(n, lang)),
+      unit: () => [...L.units.values()].filter((u) => u.at >= 0 || u.id === 'u:day').map((u) => (lang === 'en' ? L.noun(u, lang).pl! : L.noun(u, lang).sg)),
+    };
+    const kinds: Record<string, string> = { 名词: 'noun', 属性: 'attribute', 名字: 'name', 单位: 'unit' };
+    const common = SURFACES[lang].common;
+    const after = (n: number): string[] => {
+      const c = new Ctx(toks.slice(0, n), L);
+      for (const end of ['.', '?'] as const) SURFACES[lang].parse(c, end, false);
+      const words = new Set<string>();
+      const glue = new Set<string>();
+      if (c.far >= n) {
+        for (const w of c.want) {
+          const kind = /^‹(.+)›$/.exec(w)?.[1];
+          if (kind) (fill[kinds[kind] ?? kind]?.() ?? []).forEach((x) => words.add(x));
+          else if (common.includes(w)) glue.add(w);
+          else if (w && !keywordSet.has(w)) words.add(w);
+        }
+      }
+      // 定义句不归文法管，单独提示
+      const all = toks.slice(0, n);
+      const noun = (from: number) => all.length > from && L.nouns(lang, 'sg', all, from).some((h) => h.i === all.length && !h.v.prop);
+      if (lang === 'en' && (all[0]?.s === 'a' || all[0]?.s === 'an') && noun(1)) ['can', 'can be', 'has a'].forEach((x) => words.add(x));
+      if (lang === 'zh' && noun(0)) ['可以', '可以是', '有'].forEach((x) => words.add(x));
+      const keys = [...glue].sort((x, y) => common.indexOf(x) - common.indexOf(y));
+      return n ? [...words, ...keys] : [...keys, ...fill.name(), ...(lang === 'en' ? ['a'] : fill.noun())];
+    };
+    // 英文里末尾有空格，说明最后一个词写完了：“the ”后面是名词，不是 there
+    const open = lang === 'en' && (!toks.length || /\s$/.test(text));
+    const next = open || lang === 'zh' ? after(toks.length) : [];
+    for (let k = Math.min(lang === 'zh' ? 6 : 3, toks.length); k > 0; k--) {
+      const part = toks.slice(-k).map((t) => t.s).join(lang === 'en' ? ' ' : '') + (open ? ' ' : '');
+      const hits = after(toks.length - k).filter((w) => w.toLowerCase().startsWith(part) && w.toLowerCase() !== part);
+      if (hits.length) return unique(open ? [...next, ...hits] : hits, lang === 'en' && k === toks.length && !open);
+    }
+    return unique(next, lang === 'en' && !toks.length);
+  }
+
   /** 拼写最接近的已知词。 */
   private near(word: string): string | undefined {
     const L = this.lex;
@@ -311,7 +368,7 @@ export class Program {
         if (!got.found.length) throw got.fault ?? this.unreadable(got.ctx, lang);
         const same = got.found.find((f) => f.key === identify(item.sense!, this.lex).key);
         if (!same) throw new Fault('link-differs');
-        if (got.found.length > 1) throw new Fault('many-senses', { n: got.found.length, readings: got.found.map((f) => ({ id: f.id, text: this.plainly(f, lang) })) });
+        if (got.found.length > 1) throw new Fault('many-senses', { n: got.found.length, readings: got.found.map((f) => this.reading(f, lang)) });
       }
     } catch (e) {
       if (!(e instanceof Fault)) throw e;
@@ -354,6 +411,11 @@ export class Program {
     return found.length === 1 ? found[0].key : null;
   }
 
+  private reading(f: Read, lang: Lang) {
+    const [en, zh] = [this.plainly(f, 'en'), this.plainly(f, 'zh')];
+    return { id: f.id, text: lang === 'en' ? en : zh, en, zh };
+  }
+
   private plainly(f: Read, lang: Lang): string {
     try {
       return this.voice(f.ast, f.sense, lang);
@@ -361,6 +423,20 @@ export class Program {
       return bones(f.sense, this.lex);
     }
   }
+}
+
+const keywordSet = new Set(keywords());
+const unique = (xs: string[], cap: boolean) => [...new Set(cap ? xs.map((x) => x[0].toUpperCase() + x.slice(1)) : xs)];
+
+/** 把提示的词组接到已经写下的文字后面，重叠的部分不重复。 */
+export function complete(text: string, phrase: string, lang: Lang): string {
+  const low = text.toLowerCase().trimEnd();
+  for (let k = Math.min(phrase.length, low.length); k > 0; k--) {
+    const tail = low.slice(-k);
+    if (phrase.toLowerCase().startsWith(tail) && (lang === 'zh' || low.length === k || /[^a-z0-9]/.test(low.at(-k - 1)!))) return text.trimEnd().slice(0, -k) + phrase;
+  }
+  const space = lang === 'en' && !/^[,'%]/.test(phrase) && low && !/[(]$/.test(low);
+  return `${text.trimEnd()}${space ? ' ' : ''}${phrase}`;
 }
 
 function distance(a: string, b: string): number {

@@ -956,6 +956,8 @@ export const en = {
   parse,
   define,
   say: (ast: Ast, lex: Lexicon) => new Say(lex).say(ast),
+  /** 提示下一个词时，值得提示的文法用词，按常用的先后。 */
+  common: ['if', 'every', 'no', 'which', 'how many', 'what is', 'is', 'does', 'why', 'for every', 'after you', 'do not', 'that', 'who', 'whose', "'s", 'the', 'a', ', then', 'and', 'or', ', unless', 'then', 'at least', 'at most', 'more than', 'less than', 'fewer than', 'exactly', 'before', 'after', 'on or before', 'on or after', 'is not', 'does not', 'has', 'has no', 'must', 'must not', 'may', 'there is', 'there are', 'there must be', 'the number of', 'the sum of the', 'the largest', 'the smallest', 'of', 'all of these hold', 'any of these holds', 'none of these hold', 'such that', '%', '+', '-', '×', '/'],
   /** 半句话：不带句号。 */
   phrase: (c: Cond, lex: Lexicon) => new Say(lex).clause(c),
 };

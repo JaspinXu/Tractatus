@@ -433,7 +433,7 @@ function thingsOfRules(q: Search, _s: State): Thing[] {
 }
 
 /** 找出这篇文字里规则之间的冲突。 */
-export function conflicts(p: Program): Conflict[] {
+export function conflicts(p: Program, tongue?: Lang): Conflict[] {
   const all = lawsOf(p);
   const laws = all.filter((l) => !isFact(l));
   const stated = new Set(all.filter(isFact).flatMap(({ rule: { head } }) => (head.t === 'pred' && !head.neg ? [head.p] : head.t === 'attr' && !head.neg ? [head.f] : [])));
@@ -471,7 +471,7 @@ export function conflicts(p: Program): Conflict[] {
         }
       }
       const { b, w, hit } = best;
-      out.push({ kind, items: [...items.filter((i) => i !== no.item), no.item], ...describe(p, w, b, p.ui ?? p.items[no.item].lang, hit.text) });
+      out.push({ kind, items: [...items.filter((i) => i !== no.item), no.item], ...describe(p, w, b, tongue ?? p.ui ?? p.items[no.item].lang, hit.text) });
       return false;
     });
   };
@@ -529,7 +529,7 @@ export function conflicts(p: Program): Conflict[] {
     if (possible || q.gaveUp || seen.has(`never${law.item}`)) continue;
     if (!feasible(q, r.body, kinds)) {
       seen.add(`never${law.item}`);
-      const en = (p.ui ?? p.items[law.item].lang) === 'en';
+      const en = (tongue ?? p.ui ?? p.items[law.item].lang) === 'en';
       out.push({ kind: 'never', items: [law.item], scene: '', facts: [], text: en ? 'This can never apply: its conditions cannot all hold.' : '这句话永远用不上：它的条件不可能同时成立。' });
     }
   }
