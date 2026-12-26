@@ -136,13 +136,14 @@ function lettered(f: { v: string; kind: Id }, q: { all?: true; op?: Op; n?: stri
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 /** 给每个变量安排称呼：同一个名词只有一个就叫“该订单”，有几个就用字母。 */
-function call(vars: Var[]): Map<string, { noun: Noun; letter?: string }> {
+function call(vars: Var[], overlap: (a: Id, b: Id) => boolean): Map<string, { noun: Noun; letter?: string }> {
   const out = new Map<string, { noun: Noun; letter?: string }>();
   const taken = new Set(vars.flatMap((x) => (x.letter ? [x.letter] : [])));
   const free = [...LETTERS].filter((l) => !taken.has(l));
   for (const x of vars) {
-    const twins = vars.filter((y) => y.kind === x.kind);
-    out.set(x.v, { noun: { kind: x.kind }, ...(twins.length > 1 && { letter: x.letter ?? free.shift()! }) });
+    // 黄金顾客也是顾客，“该顾客”就可能指他
+    const twins = vars.some((y) => y !== x && overlap(y.kind, x.kind));
+    out.set(x.v, { noun: { kind: x.kind }, ...(twins && { letter: x.letter ?? free.shift()! }) });
   }
   return out;
 }
@@ -165,7 +166,7 @@ function tail(then: RuleAst['then']): RuleAst['then'] {
 /** 一句话最直白的说法。 */
 export function plainAst(s: Sense, overlap: (a: Id, b: Id) => boolean, list = false, style: Style = 'in'): RuleAst | AskAst {
   if (s.t === 'rule') {
-    const names = call(s.vars);
+    const names = call(s.vars, overlap);
     const used = [...names.values()].map((n) => n.letter);
     const letters = [...LETTERS].filter((l) => !used.includes(l));
     const ref: Names = {

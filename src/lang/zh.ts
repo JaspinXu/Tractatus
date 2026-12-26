@@ -426,7 +426,7 @@ const rel: P<Cond> = rule('zh.REL', () => {
     adjective,
     bind(doer, (s) => seq([all(s), gapped], (all, c): Cond => {
       if (c.t !== 'pred') return c;
-      const by = (x: NP): Cond => ({ ...c, args: openGap([x, ...c.args.slice(1)]), ...(!all && ['each', 'any'].includes(root(x).t) && { own: true }) });
+      const by = (x: NP): Cond => ({ ...c, args: openGap([x, ...c.args.slice(1)]), ...(!all && (['each', 'any'].includes(root(x).t) || (root(x) as { some?: string }).some === 'bare') && { own: true }) });
       // 小安和小博都提交的订单
       return all && s.t === 'list' ? { t: 'and', xs: s.xs.map(by) } : by(all ? every(s) : s);
     })),
@@ -831,7 +831,11 @@ export class SayZh {
       case 'calc': return x.xs.map((y) => (y.t === 'calc' || y.t === 'part' ? `(${this.np(y)})` : this.np(y))).join(` ${x.op === '*' ? '×' : x.op} `);
       case 'part': return `${this.np(x.of)}的 ${Rat.of(x.n).mul(Rat.of(100)).show()}%`;
       case 'agg': {
+        // 数个数的时候，“顾客提交的”可能是一位一位地数，得说“至少 1 个顾客提交的”
+        const was = this.exact;
+        this.exact = true;
         const n = x.such ? `使得（${this.inline(x.such)}）的${this.noun(x.noun)}${this.letter(x.letter!)}` : this.full(x);
+        this.exact = was;
         if (x.op === 'number') return `${n}的数量`;
         if (x.op === 'sum') return `${n}的${this.attr(x.attr!)}之和`;
         return `${n}的${x.op === 'max' ? '最大' : '最小'}${this.attr(x.attr!)}`;
@@ -885,7 +889,7 @@ export class SayZh {
     }
     // “至少 1 个顾客提交的”就是“顾客提交的”
     const r = root(subj);
-    const any = (r.t === 'count' && r.op === '>=' && r.n === '1' && !('neg' in c && c.neg)) || (r.t === 'new' && r.some === 'bare' && !this.called.has(r.noun.kind));
+    const any = !this.exact && ((r.t === 'count' && r.op === '>=' && r.n === '1' && !('neg' in c && c.neg)) || (r.t === 'new' && r.some === 'bare' && !this.called.has(r.noun.kind)));
     const bare = (x: NP): string => (x.t === 'attr' ? `${bare(x.of)}的${this.attr(x.attr)}` : this.full(x as { noun: Noun; rel?: Cond }));
     const who = any ? bare(subj) : this.np(subj);
     if (c.t === 'pred' && c.args.filter((a) => a.t === 'gap').length === 1) return glue(who, `${root(subj).t === 'each' ? '都' : ''}${this.vp(c)}`);
@@ -1087,6 +1091,7 @@ export class SayZh {
     return p.letters?.[i] ? `${n}${this.letter(p.letters[i]!)}` : n;
   }
 
+  private exact = false;
   /** 后面还要用“该顾客”指回来的，前面就得说“某顾客”。 */
   private called = new Set<Id>();
   say(ast: Ast): string {

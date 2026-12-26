@@ -53,6 +53,11 @@ const READINGS: [text: string, readings: string[]][] = [
   ['小安和 Bob 必须提交至少 2 个订单。', ['小安必须提交至少 2 个订单，且 Bob 必须提交至少 2 个订单。', '必须有至少 2 个小安提交的或 Bob 提交的订单。']],
   ['If Ann and Bob place an order, then refund O1.', ['If Ann places an order and Bob places the order, then refund O1.', 'If Ann places at least 1 order and Bob places at least 1 order, then refund O1.']],
   ['If Ann or Bob places every order, then refund O1.', ['If Ann places every order or Bob places every order, then refund O1.', 'If there is no order that Ann does not place and that Bob does not place, then refund O1.']],
+  ['哪些订单是小安和 Bob 提交的？', ['哪些订单甲使得小安提交甲，且 Bob 提交甲？', '哪些订单甲使得小安提交甲，或 Bob 提交甲？']],
+  ['每个订单都是小安和 Bob 提交的。', ['对于每个订单，小安提交该订单，且 Bob 提交该订单。', '对于每个订单，小安提交该订单，或 Bob 提交该订单。']],
+  // 会员提交的订单的总额：每个订单的，还是这位会员合计的
+  ['会员提交的订单的总额必须低于该会员提交的订单的数量 × 5 新元。', ['如果某顾客是会员，且该顾客提交某订单，则该订单的总额必须低于该顾客提交的订单的数量 × 5 新元。', '如果某顾客是会员，则该顾客提交的订单的总额之和必须低于该顾客提交的订单的数量 × 5 新元。']],
+  ['顾客提交的订单的数量不得超过 5。', ['至少 1 个顾客提交的订单的数量必须不超过 5。', '对于每个顾客，该顾客提交的订单的数量必须不超过 5。']],
   ['Which orders do Ann and Bob place?', ['Which orders A are such that Ann places A and Bob places A?', 'Which orders A are such that Ann places A or Bob places A?']],
   ['Every order that Marina offers to Ann and Bob is late.', ['Every order that Marina offers to Ann and that Marina offers to Bob is late.', 'Every order that Marina offers to Ann or that Marina offers to Bob is late.']],
   ['Both Ann and Bob are not members.', ['Ann is not a member and Bob is not a member.', 'Ann is not a member or Bob is not a member.']],
@@ -194,6 +199,7 @@ const FINE: [text: string, same: string][] = [
   ['每个顾客提交的订单的数量都不得超过 5。', 'For every customer, the number of orders that the customer places must be at most 5.'],
   ['任何顾客提交的订单的数量都不得超过 5。', 'For every customer, the number of orders that the customer places must be at most 5.'],
   ['每个顾客都提交的订单的数量必须不超过 5。', 'The number of orders A such that (every customer places A) must be at most 5.'],
+  ['顾客提交的订单的数量都不得超过 5。', 'For every customer, the number of orders that the customer places must be at most 5.'],
   ['每个推荐小安的顾客提交的订单的数量都不得超过 5。', 'For every customer, if the customer refers Ann, then the number of orders that the customer places must be at most 5.'],
   // “该顾客”只能是各自的那一位
   ['每个顾客提交的订单的数量不得超过该顾客推荐的顾客的数量。', 'For every customer, the number of orders that the customer places must be at most the number of customers that the customer refers.'],
@@ -285,6 +291,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['O1 is placed by the members.', 'the-one', 'the members'],
   // “the customer”是哪一位
   ['A customer must not refer a customer, unless the customer is a member.', 'two-referents'],
+  ['A customer must not refer a gold customer, unless the customer is a member.', 'two-referents'],
   // 否定的问句：答“是”是什么意思，中英文正好相反
   ['Is Ann not a member?', 'not-asked'],
   ['Is not every order damaged?', 'not-asked'],

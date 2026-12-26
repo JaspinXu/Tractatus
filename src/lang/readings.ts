@@ -387,7 +387,7 @@ class Expand {
       const under = pos === 'fixed' || pos === 'sum' || q.slice(0, k).some(Boolean) || (neg && (k > 0 || pos === 'rel'));
       if (pos !== 'concl' && !under) continue;
       const narrow = neg ? zero(k) : put(k, one(r));
-      if (!under || r.some === 'bare') return this.cond(narrow, pos);
+      if (!under || (r.some === 'bare' && pos !== 'sum')) return this.cond(narrow, pos);
       const code = q.slice(0, k).includes('each') ? 'scope-each' : 'scope-a';
       if (pos === 'concl') return again(code, narrow, this.such(r, c, k));
       return [...again(code, narrow), ...((pos === 'fixed' || pos === 'sum') && neg ? again(code, this.such(r, c, k)) : []), ...this.first(r, c, k, pos, code)];
@@ -415,15 +415,16 @@ class Expand {
     }
     if (at === 0) return this.people(c, pos, xs[0] as List, again);
     const put = (x: NP, s: NP = xs[0]) => refill(c, xs.map((y, i) => (i === at ? x : i ? y : s)));
-    // Every order placed by Ann and Bob / Marina 提供给小安和小博的订单：两人都有份的，还是有一人就算？
-    const said = more.all === '都';
-    if (op === 'and' && !said && c.t === 'pred' && c.args[0].t !== 'gap' && xs.some((x) => x.t === 'gap')) return again('list-both', { t: 'and', xs: names.map((x) => put(x)) }, { t: 'or', xs: names.map((x) => put(x)) });
     const own = opens;
     if (xs.some((x, i) => i > 0 && i !== at && (own(x) || x.t === 'list'))) throw new Fault('list-mixed');
     // placed by a member or a student：放在别的量词后面，就是随便哪个会员、随便哪个学生
     const loose = names.map((x) => (own(xs[0]) && x.t === 'new' && !x.letter ? one(x) : x));
     // 主语引出来的东西只能引一次
     const all = (how: 'and' | 'or'): Cond => (own(xs[0]) ? { t: 'apply', subj: xs[0], body: { t: how, xs: loose.map((x) => put(x, { t: 'gap' })) } } : { t: how, xs: names.map((x) => put(x)), apart: true });
+    // Every order placed by Ann and Bob / Marina 提供给小安和小博的订单：两人都有份的，还是有一人就算？
+    const said = more.all === '都';
+    const open = xs.some((x) => x.t === 'gap' || ['which', 'howmany'].includes(root(x).t)) || (c.t === 'pred' && c.args[0] === xs[at] && !!kindOf(xs[0]));
+    if (op === 'and' && !said && c.t === 'pred' && c.args[0].t !== 'gap' && open) return again('list-both', all('and'), all('or'));
     // 没有推荐小安和小博：两个都没有，还是不全有？
     if (said) return this.cond(all('and'), pos);
     if (denies(c) || (c.t === 'cmp' && c.op === '!=')) return again('list-not', all('and'), all('or'));

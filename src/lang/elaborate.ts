@@ -62,6 +62,8 @@ export function count(f: Extract<Form, { t: 'num' }>): Form {
   return f;
 }
 
+/** ~~1 是展开读法时起的，原话里它就在前面：用名词也指得到它，和没起字母的一样。 */
+const label = (letter: string | undefined): { letter?: string; tag?: string } => (!letter ? {} : letter.startsWith('~~') ? { tag: letter } : { letter });
 /** 作者自己写的字母，呈现时沿用；展开读法时临时起的（~1）不用。 */
 const own = (letter: string | undefined) => (letter && !letter.startsWith('~') ? { letter } : {});
 
@@ -130,7 +132,7 @@ class Elab {
     if (this.lex.kinds.get(noun.kind)?.value) throw new Fault('value-as-thing', { word: noun });
     for (const r of this.refs) if (r.live && this.lex.overlap(r.kind, noun.kind)) pre.push({ t: 'cmp', op: '!=', a: x, b: { t: 'var', v: r.v }, auto: true });
     bind.push({ v, kind: noun.kind, noun, ...own(letter) });
-    this.refs.push({ v, kind: noun.kind, noun, letter, live: true });
+    this.refs.push({ v, kind: noun.kind, noun, ...label(letter), live: true });
     if (noun.prop) pre.push({ t: 'pred', p: noun.prop, xs: [x] });
     const type: Type = { k: 'obj', kind: noun.kind };
     if (rel) pre.push(this.cond(rel, { ...cx, gap: { x, type }, top: false }));
@@ -382,7 +384,7 @@ class Elab {
     if (this.lex.kinds.get(noun.kind)?.value) throw new Fault('value-as-thing', { word: noun });
     if (this.refs.some((r) => r.letter === letter && r.live)) throw new Fault('letter-again', { letter });
     const v = this.fresh();
-    const ref: Ref = { v, kind: noun.kind, noun, ...(letter.startsWith('~~') ? { tag: letter } : { letter }), live: true, ...(/^~[^~]/.test(letter) && { hidden: true }) };
+    const ref: Ref = { v, kind: noun.kind, noun, ...label(letter), live: true, ...(/^~[^~]/.test(letter) && { hidden: true }) };
     if (ask) {
       if (!this.asking || this.free) throw new Fault('which-outside');
       this.free = { v, kind: noun.kind, noun, ...own(letter) };
