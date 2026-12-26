@@ -360,6 +360,11 @@ const TEXTS: Record<string, Text> = {
     en: (a) => `“${a.word}”: whole ones only, or in proportion? In proportion is written as a rate, “5 SGD per week × …”; for a number of things, write “1 SGD × the number of …”.`,
     zh: (a) => `“${a.word}”：满一个才算，还是按比例算？按比例就写成“5 SGD per week × …”；按件数算，就写“1 SGD × the number of …”。`,
   },
+  'say-is': {
+    ref: '4.002',
+    en: (a) => `“${a.word}” cannot stand alone here. Write “${a.full}”, as it was defined.`,
+    zh: (a) => `“${a.word}”在这里单独说不成话，要照定义写成“${a.full}”。`,
+  },
   'the-which': {
     ref: '3.3',
     en: (a, s) => `“${a.word}” describes it a second time. Point back with the noun alone, “the ${s.noun(a.noun)}”, or say it as a condition of its own.`,

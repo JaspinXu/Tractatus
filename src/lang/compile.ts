@@ -310,6 +310,14 @@ export class Program {
       }
       const bare = this.missing(c, 'zh');
       if (bare) return bare;
+      // “订单延误或者损坏”：定义的是“是损坏的”
+      for (const p of this.lex.preds.values()) {
+        const first = this.lex.verb(p, 'zh').parts[0];
+        const inner = 'lit' in first ? /^是(.+)的$/.exec(first.lit)?.[1] : undefined;
+        if (!inner) continue;
+        const at = toks.findIndex((_, i) => i >= far - pieces(inner).length && i <= far && starts(i, inner) > 0 && toks[i - 1]?.s !== '是' && toks[i + starts(i, inner)]?.s !== '的');
+        if (at >= 0) return new Fault('say-is', { word: inner, full: (first as { lit: string }).lit }, at);
+      }
       let j = far;
       while (j < toks.length && (toks[j].k === 'han' || toks[j].k === 'word') && !known(j) && (j === far || !phrase(j))) j++;
       if (j > far) return new Fault('undefined', { word: text(far, j), near: this.near(text(far, j)) }, far);

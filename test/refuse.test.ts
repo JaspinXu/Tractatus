@@ -174,6 +174,9 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['If a customer places orders, then the customer is a member.', 'bare-noun', 'orders'],
   ['If order is late, then refund the order.', 'bare-noun', 'order'],
   ['If an order is damaged and age is more than 7 days, then the order is refundable.', 'bare-attr', 'age'],
+  // “损坏”要说成“是损坏的”
+  ['如果某订单延误或者损坏，则为该订单退款。', 'say-is', '损坏'],
+  ['O1 损坏。', 'say-is', '损坏'],
   // 被动句藏起了是谁
   ['If an order is not placed, then refund the order.', 'passive', 'placed'],
   ['If O1 is placed by Ann, then refund O1.', 'passive', 'placed'],
