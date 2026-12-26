@@ -10,6 +10,8 @@ import { sentence } from '../lang/render.ts';
 import { lineCol } from '../lang/text.ts';
 import type { Id, Lang } from '../lang/types.ts';
 import { lawsOf } from '../logic/judge.ts';
+import { asset } from './files.ts';
+import { toJson } from './report.ts';
 
 const HELP = `tractatus: every sentence has exactly one meaning
 
@@ -111,23 +113,6 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
     ? red(say(lang, `${bad} to settle`, `有 ${bad} 处要解决`))
     : green(say(lang, `${said} sentences, ${rules} rules: each has one meaning, and no two clash`, `${said} 句话，${rules} 条规则：每句只有一个意思，彼此没有矛盾`)));
   return out.join('\n\n');
-}
-
-export function toJson(src: { at(pos: number): object }, p: Program, r: Report, cs: Conflict[]) {
-  const line = (i: number) => ({ no: p.items[i].no, text: p.items[i].text, ...src.at(p.items[i].a) });
-  const lines = (items: number[]) => [...items].sort((a, b) => a - b).map(line);
-  return {
-    ok: r.ok && !cs.length,
-    problems: r.problems.map((x) => ({ code: x.code, proposition: x.ref, message: x.text, sentence: p.items[x.item] && line(x.item), ...src.at(x.a), ...(x.readings && { readings: x.readings.map((y) => y.text) }) })),
-    conflicts: cs.map((c) => ({ kind: c.kind, sentences: lines(c.items), when: c.scene, then: c.text })),
-    contradictions: r.clashes.map((c) => ({ message: c.text, sentences: lines(c.items) })),
-    broken: r.broken.map((b) => ({ message: b.text, sentences: lines(b.items) })),
-    missing: r.missing.map((m) => m.text),
-    failed: r.failed.map((f) => ({ message: f.text, sentences: lines(f.items) })),
-    answers: r.answers.map((a) => ({ question: p.items[a.item].text, answer: a.text, ...(a.yes !== undefined && { yes: a.yes }) })),
-    needs: r.needs.map((n) => n.text),
-    todo: r.todo.map((t) => ({ do: t.text, because: p.items[t.item].no })),
-  };
 }
 
 /** 每个词的意思从哪里来。最后一栏空着的，就是要靠人（或 AI）去判断的地方。 */
@@ -246,7 +231,7 @@ async function main(argv: string[]): Promise<number> {
   });
   const [cmd, ...rest] = positionals;
   if (v.version) {
-    console.log(JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version);
+    console.log(JSON.parse(asset('package.json')).version);
     return 0;
   }
   if (v.help || !cmd) {
