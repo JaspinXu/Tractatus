@@ -92,6 +92,8 @@ export class Program {
   readonly lex = new Lexicon();
   readonly items: Item[] = [];
   readonly heads: Heading[] = [];
+  /** `>` 开头、给人看的注。 */
+  readonly notes: { text: string; a: number; b: number }[] = [];
   readonly problems: Problem[] = [];
   readonly ui?: Lang;
 
@@ -110,6 +112,7 @@ export class Program {
         continue;
       }
       if (b.t === 'note') {
+        this.notes.push(b);
         const prev = this.items.at(-1);
         if (prev?.ast?.t === 'def') prev.note = prev.note ? `${prev.note}\n${b.text}` : b.text;
         continue;

@@ -156,6 +156,7 @@ class Search {
         const key = (ys: Term[], u: State) => JSON.stringify(ys.map((y) => this.root(y, u)));
         if (t.known.some((k) => k.p === g.p && !!k.done === !!g.done && key(k.xs, t) === key(xs, t))) return this.go([...extra, ...rest], t, done);
         t = clone(t);
+        xs = xs.map((x) => (x.t === 'attr' ? this.valueOf(x, t) : x));
         t.known.push({ p: g.p, xs, ...(g.done && { done: true }) });
         const heads = this.by(g.p, !!g.done);
         for (const law of heads) {
@@ -438,6 +439,7 @@ export function conflicts(p: Program): Conflict[] {
   const stated = new Set(all.filter(isFact).flatMap(({ rule: { head } }) => (head.t === 'pred' && !head.neg ? [head.p] : head.t === 'attr' && !head.neg ? [head.f] : [])));
   const out: Conflict[] = [];
   const seen = new Set<string>();
+  const covered = (items: number[]) => out.some((c) => c.items.every((i) => items.includes(i)));
 
   const attempt = (kind: 'clash' | 'broken', no: Law, goals: (kinds: Map<string, Id>, q: Search) => Form[], hits: (w: World) => { text: (t: Teller) => string } | null, from: Law[] = []) => {
     const q = new Search(p.lex, laws, (id) => stated.has(id));
@@ -445,7 +447,9 @@ export function conflicts(p: Program): Conflict[] {
     const start: State = { kinds, same: new Map(), atoms: [], vals: [], nums: [], apart: [], used: from.map((l) => laws.indexOf(l)), known: [] };
     const want = goals(kinds, q);
     q.go(want, start, (s) => {
-      if (!s.used.length) return false;
+      const items = [...new Set([...s.used.map((i) => laws[i].item), no.item])];
+      // 已经报过的，或者只是在它上面多绕了几条规则的，不再报
+      if (!s.used.length || covered(items)) return false;
       const run = (state: State) => {
         const b = build(q, clone(state));
         if (!b) return null;
@@ -467,12 +471,8 @@ export function conflicts(p: Program): Conflict[] {
         }
       }
       const { b, w, hit } = best;
-      const items = [...new Set([...s.used.map((i) => laws[i].item), no.item])];
-      const key = `${[...items].sort((x, y) => x - y).join()}`;
-      if (seen.has(key)) return true;
-      seen.add(key);
       out.push({ kind, items: [...items.filter((i) => i !== no.item), no.item], ...describe(p, w, b, p.ui ?? p.items[no.item].lang, hit.text) });
-      return true;
+      return false;
     });
   };
 
@@ -533,7 +533,7 @@ export function conflicts(p: Program): Conflict[] {
       out.push({ kind: 'never', items: [law.item], scene: '', facts: [], text: en ? 'This can never apply: its conditions cannot all hold.' : '这句话永远用不上：它的条件不可能同时成立。' });
     }
   }
-  return out;
+  return out.sort((a, b) => a.items.at(-1)! - b.items.at(-1)! || a.items[0] - b.items[0]);
 }
 
 /** 造不出例子有两种可能：真的不可能，或者只是式子不是线性的、算不了。后一种不下结论。 */
@@ -584,12 +584,21 @@ function both(t: Teller, c: World['clashes'][number]): string {
 /** 把情形说成话：第一次提到说“某订单”，以后说“该订单”；同一种有几个就起字母。 */
 function describe(p: Program, w: World, b: { things: Thing[]; told: Told[] }, lang: Lang, text: (t: Teller) => string): { scene: string; text: string; facts: string[] } {
   const made = b.things.filter((t) => t.v.startsWith('?'));
+  // 只当过某个订单的买家的那位，就叫“该订单的买家”，不另起名字
+  const roles = new Map<V, Extract<Told, { f: Id }>>();
+  for (const t of made) {
+    const as = b.told.filter((x): x is Extract<Told, { f: Id }> => 'f' in x && x.val === t.v);
+    if (as.length === 1 && as[0].x !== t.v && !roles.has(as[0].x)) roles.set(t.v, as[0]);
+  }
   const letters = new Map<V, string>();
-  for (const t of made) if (made.filter((u) => u.kind === t.kind).length > 1) letters.set(t.v, 'ABCDEFGHJKLMNPQRSTUVWXYZ'[letters.size]);
+  const own = made.filter((t) => !roles.has(t.v));
+  for (const t of own) if (own.filter((u) => u.kind === t.kind).length > 1) letters.set(t.v, 'ABCDEFGHJKLMNPQRSTUVWXYZ'[letters.size]);
   const seen = new Set<V>();
   const alias = (v: V): NP | undefined => {
     const t = made.find((x) => x.v === v);
     if (!t) return undefined;
+    const role = roles.get(v);
+    if (role) return { t: 'attr', attr: role.f, of: alias(role.x) ?? { t: 'name', id: role.x } };
     const noun = { kind: t.kind };
     const letter = letters.get(v);
     const first = !seen.has(v);
@@ -598,8 +607,8 @@ function describe(p: Program, w: World, b: { things: Thing[]; told: Told[] }, la
     return first ? { t: 'new', noun } : { t: 'ref', noun };
   };
   const t = new Teller(p, w, lang, alias);
-  const facts = b.told.map((x) => ('p' in x ? t.tupleText({ node: x.done ? `✓${x.p}` : x.p, xs: x.xs, why: { env: new Map() } }) : t.slotText({ f: x.f, x: x.x, val: x.val, why: { env: new Map() } })));
-  for (const x of made) if (!seen.has(x.v)) facts.unshift(t.clause({ t: 'there', np: alias(x.v)! }));
+  const facts = b.told.filter((x) => !('f' in x && roles.get(x.val) === x)).map((x) => ('p' in x ? t.tupleText({ node: x.done ? `✓${x.p}` : x.p, xs: x.xs, why: { env: new Map() } }) : t.slotText({ f: x.f, x: x.x, val: x.val, why: { env: new Map() } })));
+  for (const x of own) if (!seen.has(x.v)) facts.unshift(t.clause({ t: 'there', np: alias(x.v)! }));
   const scene = facts.map((f, i) => (i && lang === 'en' && !startsWithName(p, f) ? f[0].toLowerCase() + f.slice(1) : f)).join(lang === 'en' ? ', and ' : '，且') + t.stop;
   return { scene, facts, text: text(t) };
 }

@@ -39,6 +39,18 @@ No order that is a final sale is refundable.`);
   assert.equal(c.text, 'The order is refundable, and the order is not refundable.');
 });
 
+test('一条“不行”撞上几条“行”，每一处都报；条件里有“订单的顾客”也一样', () => {
+  const p = compile(`${SHOP}
+An order has a buyer, which is a customer.
+If an order's age is at most 30 days, then the order is refundable.
+If an order's buyer is a member and the order's age is at most 60 days, then the order is refundable.
+Every order that is damaged is refundable.
+No order that is a final sale is refundable.`);
+  const r = conflicts(p);
+  assert.deepEqual(r.map((c) => c.items.map((i) => p.items[i].no).join('×')), ['16×19', '17×19', '18×19']);
+  assert.match(r[1].scene, /buyer is|is a member/);
+});
+
 test('加上 unless，就不再撞', () => {
   assert.deepEqual(find(`
 If an order's age is at most 30 days, then the order is refundable, unless the order is a final sale.

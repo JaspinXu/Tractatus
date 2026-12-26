@@ -3,7 +3,7 @@ import { compile, type Program, type Problem } from '../lang/compile.ts';
 import { Fault } from '../lang/fault.ts';
 import type { Form, Id, Lang, Lit, Sense, Term } from '../lang/types.ts';
 import { Teller } from './why.ts';
-import { World, type Env, type Law, type Thing, type Told, type V } from './world.ts';
+import { World, type Env, type Law, type Need, type Thing, type Told, type V } from './world.ts';
 
 export interface Answer {
   /** 第几个句子（items 的下标）。 */
@@ -40,6 +40,8 @@ export interface Report {
   /** 写在问题后面的答案，和算出来的不一样。 */
   failed: Finding[];
   todo: Todo[];
+  /** 还需要知道什么：文字里写明“你可以查询 / 判断”的那些，而且确实用得着。 */
+  needs: { need: Need; text: string }[];
   /** 读不懂的句子，和自己否定自己的规则。 */
   problems: Problem[];
   ok: boolean;
@@ -51,10 +53,12 @@ export const thingsOf = (p: Program): Thing[] => [...p.lex.names.values()].map((
 export interface JudgeOptions {
   /** 外面告诉的事实：工具查到的、判断过的、已经做完的。 */
   told?: Told[];
+  /** 问过了，答案是“不”或“没有”的（needKey）。 */
+  no?: ReadonlySet<string>;
 }
 
 export function judge(p: Program, opts: JudgeOptions = {}): Report {
-  const world = new World(p.lex, lawsOf(p), thingsOf(p), opts.told);
+  const world = new World(p.lex, lawsOf(p), thingsOf(p), opts.told, opts.no);
   const lang = (item: number): Lang => p.ui ?? p.items[item].lang;
   const tell = { en: new Teller(p, world, 'en'), zh: new Teller(p, world, 'zh') };
   const at = (item: number) => tell[lang(item)];
@@ -125,8 +129,10 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
     .map(({ a, t }): Todo => ({ act: a.id, args: t.xs, text: at(t.why.law!.item).order(a.id, t.xs), item: t.why.law!.item }))
     .sort((a, b) => a.item - b.item || a.args.map((x, i) => (names.get(x) ?? 0) - (names.get(b.args[i]) ?? 0)).find((d) => d) || 0);
 
+  const ui = at(Math.max(0, p.items.findIndex((x) => x.sense)));
+  const needs = [...world.needs.values()].map((need) => ({ need, text: ui.question(need) }));
   const ok = !problems.some((x) => x.level === 'error') && !clashes.length && !broken.length && !failed.length;
-  return { program: p, world, clashes, broken, missing, answers, failed, todo, problems, ok };
+  return { program: p, world, clashes, broken, missing, answers, failed, todo, needs, problems, ok };
 }
 
 const lower = (s: string, p: Program) => ([...p.lex.names.values()].some((n) => Object.values(n.forms).some((f) => s.startsWith(f))) ? s : s[0].toLowerCase() + s.slice(1));
@@ -159,7 +165,12 @@ function reply(w: World, t: Teller, s: Extract<Sense, { t: 'ask' }>): Omit<Answe
     env = new Map(e);
     return true;
   });
-  if (s.form === 'why') return { yes: !!env, text: t.explain(f, env ?? new Map()) };
+  if (s.form === 'why') {
+    w.asking = false;
+    const text = t.explain(f, env ?? new Map());
+    w.asking = true;
+    return { yes: !!env, text };
+  }
   return { yes: !!env, text: env ? (t.lang === 'en' ? 'Yes.' : '是。') : t.lang === 'en' ? 'No.' : '不是。' };
 }
 /** 问句里顺带引入的东西，只要有就行。 */

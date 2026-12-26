@@ -1,0 +1,40 @@
+# Words = 词语
+
+A customer is a kind of thing. = 顾客是一种事物。
+An order is a kind of thing. = 订单是一种事物。
+SGD is a unit. = 新元是一种单位。
+
+A customer can be a member. = 顾客可以是会员。
+An order has a customer. = 订单有顾客。
+An order has a total in SGD. = 订单有总额，以新元计。
+An order has an age in days. = 订单有账龄，以天计。
+An order can be damaged. = 订单可以是损坏的。
+> The parcel arrived broken or wet.
+An order can be a final sale. = 订单可以是清仓品。
+An order can be refundable. = 订单可以是可退款的。
+You can refund an order. = 你可以为订单退款。
+You can thank a customer. = 你可以感谢顾客。
+
+# Rules = 规则
+
+If an order's age is at most 30 days, then the order is refundable, unless the order is a final sale.
+If an order's customer is a member and the order's age is at most 60 days, then the order is refundable, unless the order is a final sale.
+Every order that is damaged is refundable.
+No order that is a final sale is refundable, unless the order is damaged.
+If an order is refundable, then refund the order.
+
+# Cases = 情形
+
+Ann and Bob are customers. = 小安、小博是顾客。
+Ann is a member.
+O1, O2 and O3 are orders.
+O1's customer is Ann. O1's total is 120 SGD. O1's age is 45 days.
+O2's customer is Bob. O2's total is 80 SGD. O2's age is 45 days.
+O3's customer is Bob. O3's total is 15.5 SGD. O3's age is 3 days. O3 is a final sale. O3 is damaged.
+
+Is O1 refundable? Yes.
+Is O2 refundable? No.
+Which orders are refundable? O1 and O3.
+Why is O3 refundable?
+Why is O2 not refundable?
+What is the sum of the totals of the orders that are refundable? 135.5 SGD.

@@ -59,6 +59,10 @@ export interface Thing {
 /** 外面告诉的事实：某关系成立，或者某属性的值。 */
 export type Told = { p: Id; xs: V[]; done?: boolean } | { f: Id; x: V; val: V };
 
+/** 文字用得着、却只有外面才知道的事：“你可以查询……”“你可以判断……”。 */
+export type Need = { t: 'look'; f: Id; x: V } | { t: 'judge'; p: Id; xs: V[] };
+export const needKey = (n: Need) => (n.t === 'look' ? `${n.f} ${n.x}` : `${n.p} ${n.xs.join(' ')}`);
+
 const nodeOf = (p: Id, done?: boolean) => (done ? `✓${p}` : p);
 
 class Rel {
@@ -137,6 +141,12 @@ export class World {
   readonly clashes: Clash[] = [];
   readonly broken: Broken[] = [];
   readonly paradoxes: Paradox[] = [];
+  /** 求值时碰到的、还不知道的事。 */
+  readonly needs = new Map<string, Need>();
+  /** 要不要记下 needs：写解释时不用。 */
+  asking = true;
+  /** 问过了，答案是“不”或者“没有”。 */
+  private readonly no: ReadonlySet<string>;
   /** 被哪句话明说了“不”。 */
   readonly denied = new Map<string, Why>();
   private readonly things: Thing[];
@@ -147,7 +157,8 @@ export class World {
   /** 这一轮新得到的行，半朴素求值用。 */
   private fresh: Map<string, Tuple[]> | null = null;
 
-  constructor(lex: Lexicon, laws: Law[], things: Thing[], told: Told[] = []) {
+  constructor(lex: Lexicon, laws: Law[], things: Thing[], told: Told[] = [], no: ReadonlySet<string> = new Set()) {
+    this.no = no;
     this.lex = lex;
     this.laws = laws;
     this.things = things;
@@ -185,6 +196,17 @@ export class World {
     return { tuples: [...this.rels.values()].flatMap((r) => [...r.all]), slots: [...this.slots.values()].flatMap((m) => [...m.values()]) };
   }
 
+  private want(n: Need): void {
+    const key = needKey(n);
+    if (this.asking && !this.no.has(key)) this.needs.set(key, n);
+  }
+  /** 属性的值；要靠外面查的，没有就记下来。 */
+  private read(f: Id, x: V): Slot | undefined {
+    const s = this.slot(f, x);
+    if (!s && this.lex.attrs.get(f)?.looked !== undefined) this.want({ t: 'look', f, x });
+    return s;
+  }
+
   // ── 值 ──
 
   encode(v: Lit): V {
@@ -204,7 +226,7 @@ export class World {
       case 'const': return this.encode(this.lex.consts.get(t.id)!.v);
       case 'attr': {
         const x = this.term(t.x, env);
-        return x === undefined ? undefined : this.slot(t.f, x)?.val;
+        return x === undefined ? undefined : this.read(t.f, x)?.val;
       }
       case 'calc': {
         const a = this.term(t.a, env);
@@ -251,7 +273,10 @@ export class World {
       case 'true': return true;
       case 'pred': {
         const xs = this.values(f.xs, env);
-        return !!xs && !!this.rels.get(nodeOf(f.p, f.done))?.get(xs);
+        if (!xs) return false;
+        const yes = !!this.rels.get(nodeOf(f.p, f.done))?.get(xs);
+        if (!yes && this.lex.preds.get(f.p)!.judged !== undefined) this.want({ t: 'judge', p: f.p, xs });
+        return yes;
       }
       case 'isa': {
         const x = this.term(f.x, env);
@@ -259,7 +284,7 @@ export class World {
       }
       case 'has': {
         const x = this.term(f.x, env);
-        return x !== undefined && !!this.slot(f.f, x);
+        return x !== undefined && !!this.read(f.f, x);
       }
       case 'cmp': {
         const a = this.term(f.a, env);
@@ -334,6 +359,8 @@ export class World {
   /** 用这个条件来枚举，大约有多少候选。 */
   private cost(f: Form, env: Env): number {
     if (f.t === 'pred') {
+      // 要靠外面判断的，不能只看已经知道的几行：先把是谁定下来，再一个一个问
+      if (this.lex.preds.get(f.p)!.judged !== undefined) return Infinity;
       const r = this.rels.get(nodeOf(f.p, f.done));
       if (!r) return 0;
       let n = r.all.length;

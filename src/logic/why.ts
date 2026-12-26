@@ -5,8 +5,9 @@ import type { Program } from '../lang/compile.ts';
 import { SURFACES } from '../lang/compile.ts';
 import { Unsayable } from '../lang/en.ts';
 import { Rat } from '../lang/rational.ts';
+import { pangu } from '../lang/zh.ts';
 import type { Cond, Form, Id, Lang, Lit, NP, Term, Var } from '../lang/types.ts';
-import { isoOf, type Env, type Law, type Slot, type Tuple, type V, type Why, type World } from './world.ts';
+import { isoOf, type Env, type Law, type Need, type Slot, type Tuple, type V, type Why, type World } from './world.ts';
 
 /** 解释的一行。item：依据第几句；kids：这一步又靠什么。 */
 export interface Line {
@@ -32,7 +33,7 @@ export class Teller {
     this.alias = alias;
   }
 
-  private t(en: string, zh: string) { return this.lang === 'en' ? en : zh; }
+  private t(en: string, zh: string) { return this.lang === 'en' ? en : pangu(zh); }
   get stop() { return this.t('.', '。'); }
 
   // ── 值 ──
@@ -116,6 +117,12 @@ export class Teller {
   /** 吩咐：Refund O1 / 为 O1 退款。 */
   order(p: Id, xs: V[]): string {
     return SURFACES[this.lang].say({ t: 'rule', then: [{ mode: 'do', c: { t: 'pred', pred: p, args: xs.map((x) => this.np(x)) } }] }, this.p.lex);
+  }
+  /** 还不知道的事，问成一句话。 */
+  question(n: Need): string {
+    const say = SURFACES[this.lang].say;
+    if (n.t === 'look') return say({ t: 'ask', form: 'value', np: { t: 'attr', attr: n.f, of: this.np(n.x) } }, this.p.lex);
+    return say({ t: 'ask', form: 'whether', c: { t: 'pred', pred: n.p, args: n.xs.map((x) => this.np(x)) } }, this.p.lex);
   }
   tupleText(t: Tuple): string {
     const done = t.node.startsWith('✓');
@@ -323,6 +330,9 @@ export class Teller {
 
   /** “为什么”的完整回答。 */
   explain(f: Form, env: Env): string {
+    return this.lang === 'zh' ? pangu(this.explained(f, env)) : this.explained(f, env);
+  }
+  private explained(f: Form, env: Env): string {
     this.told.clear();
     const { w } = this;
     const no = (i: number) => this.p.items[i].no;
