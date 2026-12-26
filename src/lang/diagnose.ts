@@ -85,8 +85,10 @@ export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault {
       if (t.k !== 'word' && t.k !== 'punct') continue;
       const isKnown = t.k === 'punct' || EN_WORDS.has(t.s) || (t.s.startsWith('non-') && L.knows('en', t.s.slice(4))) || verbs.has(t.s) || L.knows('en', t.s) || (/^[A-Z]$/.test(t.raw) && t.raw !== 'I');
       // every order that Ann places 里的 that 连着前面的名词；refund that order 才是在指
-      const trap = t.s === 'that' && (!L.nouns('en', 'sg', toks, i + 1).length || ends(L, 'en', toks, i)) ? undefined : trapAt(i);
-      if (trap && (!isKnown || (i >= far - 1 && i <= far + 1 && !known(i)))) return new Fault('trap', { word: text(i, i + trap.n), trap: trap.trap }, i);
+      // placed by Ann 里的 by 说的是谁做的；by 2026-03-31 才说不清那天算不算
+      const plain = (t.s === 'that' && (!L.nouns('en', 'sg', toks, i + 1).length || ends(L, 'en', toks, i))) || (t.s === 'by' && !['num', 'date'].includes(toks[i + 1]?.k) && !L.constWords('en', toks, i + 1).some((h) => L.consts.get(h.v)!.type.k === 'date'));
+      const trap = plain ? undefined : trapAt(i);
+      if (trap && (!isKnown || t.s === 'by' || (i >= far - 1 && i <= far + 1 && !known(i)))) return new Fault('trap', { word: text(i, i + trap.n), trap: trap.trap }, i);
       if (!isKnown) {
         const pred = verbOf(t.s, L);
         // placed by Ann：说了是谁，这个词没有毛病
@@ -97,6 +99,17 @@ export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault {
         }
         return pred ? new Fault('passive', { word: t.raw, pred }, i) : new Fault('undefined', { word: t.raw, near: near(t.raw, L) }, i);
       }
+    }
+    // Who is late? 问的不是人
+    if (['who', 'what', 'whom'].includes(toks[0].s)) return new Fault('trap', { word: toks[0].raw, trap: trapAt(0)!.trap }, 0);
+    // The order that Ann places、The order placed by Ann、The members：是只有一个，还是全部？
+    for (let i = 0; i <= far; i++) {
+      if (toks[i].s !== 'the') continue;
+      const [one, many] = (['sg', 'pl'] as const).map((n) => L.nouns('en', n, toks, i + 1).sort((x, y) => y.i - x.i)[0]);
+      const h = one ?? many;
+      if (!h || far > h.i + 1 || far < h.i) continue;
+      const next = toks[h.i]?.s;
+      if (!many || one ? next && (['that', 'who', 'which', 'whose', 'whom'].includes(next) || verbOf(next, L)) : true) return new Fault('the-one', { word: text(i, h.i), noun: h.v, pl: !one }, i);
     }
     const again = toks.findIndex((t, i) => t.s === 'the' && !L.nouns('en', 'sg', toks, i + 1).length && L.nouns('en', 'sg', toks, i + 2).length > 0 && i + 1 <= far && i + 3 > far);
     if (again >= 0) {
@@ -118,6 +131,9 @@ export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault {
     const verbs = [...L.preds.values()].flatMap((p) => { const x = L.verb(p, 'zh').parts[0]; return 'lit' in x ? [x.lit] : []; });
     const bei = toks.findIndex((t, i) => t.s === '被' && verbs.some((v) => starts(i + 1, v) > 0));
     if (bei >= 0 && bei <= far) return new Fault('trap', { word: '被', trap: trapAt(bei)!.trap }, bei);
+    // 谁延误？问的不是人
+    const ask = toks.findIndex((_, i) => starts(i, '谁') > 0 || starts(i, '什么') > 0);
+    if (ask >= 0) return new Fault('trap', { word: text(ask, ask + trapAt(ask)!.n), trap: trapAt(ask)!.trap }, ask);
     if (c.far < toks.length && toks[far].s === '都') return new Fault('one-all', { word: '都' }, far);
     const bare = missing(c, L, src, 'zh');
     if (bare) return bare;
@@ -219,11 +235,13 @@ function missing(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault | undefined
         tries.push([lang === 'en' ? `the ${L.noun(L.kinds.get(of)!, 'en').sg}'s` : `该${L.noun(L.kinds.get(of)!, 'zh').sg}的`, () => new Fault('bare-attr', { word: upTo(own.i), attr, of })]);
       }
       // 名词可能带着定语：“批准损坏的订单”“refund late orders”，补在定语前面
-      const n = lang === 'en' ? [0, 1, 2, 3].flatMap((k) => [...L.nouns('en', 'sg', toks, i + k).map((h) => ({ ...h, pl: false })), ...L.nouns('en', 'pl', toks, i + k).map((h) => ({ ...h, pl: true }))])[0] : toks.findIndex((_, k) => k >= i && k < i + 12 && L.nouns('zh', 'sg', toks, k).length > 0);
+      const n = lang === 'en' ? [0, 1, 2, 3].flatMap((k) => [...L.nouns('en', 'sg', toks, i + k).map((h) => ({ ...h, pl: false })), ...L.nouns('en', 'pl', toks, i + k).map((h) => ({ ...h, pl: true }))])[0] : toks.findIndex((_, k) => k >= i && k < i + 12 && L.nouns('zh', 'sg', toks, k).some((h) => toks[h.i]?.s !== '的' || k === i));
       if (typeof n === 'number') {
         if (n >= 0) {
           const h = L.nouns('zh', 'sg', toks, n)[0];
-          for (const d of ['某', '任何']) tries.push([d, () => new Fault('bare-noun', { word: upTo(h.i), noun: h.v })]);
+          // 小安提交的订单：定语里有自己的主语，“每个”说在后面才顺口
+          const own = n > i && toks[n - 1].s === '的' && (L.nameWords(toks, i).length || L.nouns('zh', 'sg', toks, i).length) ? upTo(n) : undefined;
+          for (const d of ['某', '任何']) tries.push([d, () => new Fault('bare-noun', { word: upTo(h.i), noun: h.v, own })]);
         }
       } else if (n) for (const d of n.pl ? ['no', 'any', 'at least 2'] : ['a', 'the']) tries.push([d, () => new Fault('bare-noun', { word: upTo(n.i), noun: n.v })]);
       for (const [d, fault] of tries) {

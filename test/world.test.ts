@@ -49,7 +49,7 @@ O1's age is 12 days. O2's age is 45 days. O3's age is 1 week.
 `;
 
 test('没有说出、也推不出的，就不是事实', () => {
-  assert.deepEqual(answers(`${SHOP} Ann is a member. Is Ann a member? Is Bob a member? Is Bob not a member? Does Bob place O1?`), ['Yes.', 'No.', 'Yes.', 'No.']);
+  assert.deepEqual(answers(`${SHOP} Ann is a member. Is Ann a member? Is Bob a member? Is it so that Bob is not a member? Does Bob place O1?`), ['Yes.', 'No.', 'Yes.', 'No.']);
 });
 
 test('规则、除非、单位换算、精确的小数', () => {

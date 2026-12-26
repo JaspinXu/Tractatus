@@ -3,7 +3,7 @@
  * 每个词条可以有英文、中文两种词形；缺一种时退回另一种的原词，意思仍然准确，只是读起来夹着外文。
  */
 import { Fault } from './fault.ts';
-import { article, plural } from './forms.ts';
+import { article, isPerson, plural } from './forms.ts';
 import { match, type Hit } from './grammar.ts';
 import { Rat } from './rational.ts';
 import { lex, pieces, type Tok } from './text.ts';
@@ -126,6 +126,11 @@ export class Lexicon {
   isa(a: Id, b: Id): boolean {
     for (let k: Id | null = a; k; k = this.kinds.get(k)?.parent ?? null) if (k === b) return true;
     return b === THING && !this.kinds.get(a)?.value && a !== 'k:#you';
+  }
+  /** 说的是人吗。 */
+  animate(kind: Id): boolean {
+    for (let k: Id | null = kind; k; k = this.kinds.get(k)?.parent ?? null) if (Object.values(this.kinds.get(k)?.forms ?? {}).some((f) => isPerson(f.sg))) return true;
+    return false;
   }
   overlap(a: Id, b: Id) { return this.isa(a, b) || this.isa(b, a); }
   /** got 能不能放进要求 want 的位置。 */

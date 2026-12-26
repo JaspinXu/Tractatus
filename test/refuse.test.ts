@@ -39,13 +39,45 @@ const READINGS: [text: string, readings: string[]][] = [
   ['如果有 2 个订单延误，则为 O1 退款。', ['如果恰好 2 个订单延误，则为 O1 退款。', '如果至少 2 个订单延误，则为 O1 退款。']],
   ['If there are 2 shops, then O1 is late.', ['If there are exactly 2 shops, then O1 is late.', 'If there are at least 2 shops, then O1 is late.']],
   ['Every order is not a damaged order.', ['No order is damaged.', 'There is an order that is not damaged.']],
+  // “没有”管的是顾客，还是订单
+  ['没有顾客提交的订单不得延误。', ['任何顾客都没有提交的任何订单都不得延误。', '顾客提交的任何订单都不得没有延误。']],
+  ['没有提交 O1 的顾客不得推荐小安。', ['任何没有提交 O1 的顾客都不得推荐小安。', '任何提交 O1 的顾客都不得没有推荐小安。']],
+  ['没有顾客提交的订单延误。', ['任何顾客都没有提交的每个订单都延误。', '顾客提交的任何订单都没有延误。']],
+  ['如果没有顾客提交的订单延误，则为 O1 退款。', ['如果任何顾客都没有提交的某订单延误，则为 O1 退款。', '如果顾客提交的任何订单都没有延误，则为 O1 退款。']],
+  ['小安不得推荐没有提交 O1 的顾客。', ['小安不得推荐任何没有提交 O1 的顾客。', '小安必须推荐至少 1 个提交 O1 的顾客。', '小安不得推荐任何提交 O1 的顾客。']],
+  ['如果至少 2 个顾客提交的订单延误，则为 O1 退款。', ['如果顾客提交的至少 2 个订单延误，则为 O1 退款。', '如果至少 2 个顾客提交的某订单延误，则为 O1 退款。']],
+  ['每个顾客提交的订单必须延误。', ['顾客提交的每个订单都必须延误。', '每个顾客都提交的每个订单都必须延误。']],
+  ['哪些顾客提交的订单延误？', ['顾客提交的哪些订单延误？', '哪些顾客提交的至少 1 个订单延误？']],
+  // 两个人、几样东西：同一个还是各自的，一共还是每人
+  ['Ann and Bob must place at least 2 orders.', ['Ann must place at least 2 orders and Bob must place at least 2 orders.', 'There must be at least 2 orders that Ann places or that Bob places.']],
+  ['小安和 Bob 必须提交至少 2 个订单。', ['小安必须提交至少 2 个订单，且 Bob 必须提交至少 2 个订单。', '必须有至少 2 个小安提交的或 Bob 提交的订单。']],
+  ['If Ann and Bob place an order, then refund O1.', ['If Ann places an order and Bob places the order, then refund O1.', 'If Ann places at least 1 order and Bob places at least 1 order, then refund O1.']],
+  ['If Ann or Bob places every order, then refund O1.', ['If Ann places every order or Bob places every order, then refund O1.', 'If there is no order that Ann does not place and that Bob does not place, then refund O1.']],
+  ['Which orders do Ann and Bob place?', ['Which orders A are such that Ann places A and Bob places A?', 'Which orders A are such that Ann places A or Bob places A?']],
+  ['Every order that Marina offers to Ann and Bob is late.', ['Every order that Marina offers to Ann and that Marina offers to Bob is late.', 'Every order that Marina offers to Ann or that Marina offers to Bob is late.']],
+  ['Both Ann and Bob are not members.', ['Ann is not a member and Bob is not a member.', 'Ann is not a member or Bob is not a member.']],
+  // 除非后面指回“每个订单”，也不能丢掉“同一位顾客”那种读法
+  [
+    "Every order must be placed by a customer, unless the order's total is less than 5 SGD.",
+    ["If an order's total is at least 5 SGD, then at least 1 customer must place the order.", 'There must be a customer who places every order whose total is at least 5 SGD.'],
+  ],
+  // the late orders：全部，还是随便哪个
+  ['The customers who place the late orders are members.', ['Every customer who places every order that is late is a member.', 'Every customer who places at least 1 order that is late is a member.']],
+  ['Every order that is not placed by every customer is late.', ['For every order, if there is at least 1 customer who does not place the order, then the order is late.', 'Every order that no customer places is late.']],
+  ['The total of the late orders does not exceed 5 SGD.', ['The total of no order that is late is more than 5 SGD.', 'At least 1 order whose total is at most 5 SGD is late.', 'The sum of the totals of the orders that are late is at most 5 SGD.']],
+  ['The late orders must not be damaged or refundable.', ['If an order is late, then the order must not be damaged and the order must not be refundable.', 'If an order is late, then it must hold that the order is not damaged or the order is not refundable.']],
+  ['小安是会员，或者小安提交 O1，并且小安提交 O2。', ['以下任一项成立：\n- 小安是会员\n- 小安提交 O1，且小安提交 O2。', '以下各项都成立：\n- 小安是会员，或小安提交 O1\n- 小安提交 O2。']],
+  // 不得超过至少 2 个……：两说
+  [
+    "O1's total must not exceed the total of at least 2 orders.",
+    ["O1's total must be at most the total of at least 2 orders.", "It must hold that there are at most 1 order A such that O1's total is more than A's total."],
+  ],
   // 一个主语几个谓语，也一样
   ['An order is damaged and late.', ['Every order is damaged and is late.', 'There is an order that is damaged and that is late.']],
   ['Every customer is a member and places an order.', ['Every customer is a member and places at least 1 order.', 'There is an order A such that for every customer B, B is a member and B places A.']],
   ['If every customer is a member and places an order, then O1 is late.', ['If every customer is a member and places at least 1 order, then O1 is late.', 'For every order, if there is no customer who is not a member or who does not place the order, then O1 is late.']],
   // 问句也一样
-  ['Is every order not damaged?', ['Is no order damaged?', 'Is not every order damaged?']],
-  ['Does Ann not place an order that Bob places?', ['Does Ann place no order that Bob places?', 'Is it so that there is an order that Bob places and that Ann does not place?']],
+  ['Is it so that every order is not damaged?', ['Is no order damaged?', 'Is it so that there is at least 1 order that is not damaged?']],
   ['Which customers do not place an order?', ['Which customers place no order?', 'Which customers A are such that there is at least 1 order that A does not place?']],
   // “任何”在比较里
   ['如果某订单的总额超过任何损坏的订单的总额，则该订单延误。', ['如果某订单的总额超过每个损坏的订单的总额，则该订单延误。', '如果某订单的总额超过至少 1 个损坏的订单的总额，则该订单延误。']],
@@ -61,7 +93,7 @@ const READINGS: [text: string, readings: string[]][] = [
   ['每个顾客提交的订单都是可退款的。', ['顾客提交的每个订单都是可退款的。', '每个顾客都提交的每个订单都是可退款的。']],
   ['每个顾客提交的每个订单都是可退款的。', ['每个顾客都提交的每个订单都是可退款的。', '顾客提交的每个订单都是可退款的。']],
   ['Every order that every customer places is late.', ['For every order, if every customer places the order, then the order is late.', 'Every order that a customer places is late.']],
-  ['每个订单的买家提交的订单都延误。', ['每个订单的买家都提交的每个订单都延误。', '某订单的买家提交的每个订单都延误。']],
+  ['每个订单的买家提交的订单都延误。', ['订单的买家提交的每个订单都延误。', '每个订单的买家都提交的每个订单都延误。']],
   // 个数、合计：每位顾客各算各的，还是只算人人都提交过的
   ['每个顾客提交的订单的数量不得超过 5。', ['每个顾客都提交的订单的数量必须不超过 5。', '对于每个顾客，该顾客提交的订单的数量必须不超过 5。']],
   ['The number of orders that every customer places must be at most 5.', ['The number of orders A such that (for every customer B, B places A) must be at most 5.', 'For every customer, the number of orders that the customer places must be at most 5.']],
@@ -139,7 +171,21 @@ const FINE: [text: string, same: string][] = [
   ['If the number of orders that a customer places is more than 3, then the customer is a member.', 'For every customer, if the number of orders that the customer places is more than 3, then the customer is a member.'],
   ['如果某顾客提交的订单的数量超过 3，则该顾客是会员。', 'For every customer, if the number of orders that the customer places is more than 3, then the customer is a member.'],
   ['每个订单都不是可退款的。', 'No order is refundable.'],
-  ['不是每个订单都是可退款的吗？', 'Is not every order refundable?'],
+  ['是否满足：不是每个订单都是可退款的？', 'Is it so that not every order is refundable?'],
+  // 随便哪位提交都算，说的是同一个订单
+  ['如果小安或 Bob 提交某订单，则为该订单退款。', 'For every order, if Ann places the order or Bob places the order, then refund the order.'],
+  ['If Ann or Bob places an order, then refund the order.', 'For every order, if Ann places the order or Bob places the order, then refund the order.'],
+  ['小安和 Bob 没有提交任何订单。', 'For every order, Ann does not place the order and Bob does not place the order.'],
+  ['小安和 Bob 都必须提交至少 2 个订单。', 'Ann must place at least 2 orders and Bob must place at least 2 orders.'],
+  // 禁止做的事，说的是随便哪一个
+  ['A customer must not refer Ann.', 'No customer may refer Ann.'],
+  ['Every customer must not place an order that is late.', 'No customer may place any order that is late.'],
+  ['某顾客必须提交 O1。', 'At least 1 customer must place O1.'],
+  // 说不上有两种读法的，就只留说得通的那种
+  ['If no order is a late order placed by a member, then O1 is damaged.', 'If there is no order that is late and that at least 1 member places, then O1 is damaged.'],
+  ['Neither Ann nor Bob places an order.', 'For every order, Ann does not place the order and Bob does not place the order.'],
+  ['Every order must not be placed by Ann.', 'Ann must place no order.'],
+  ['O1 是损坏的、延误的订单。', 'O1 is damaged and late.'],
   ['Ann places no order.', '小安没有提交任何订单。'],
   ['No order that is damaged is late.', '如果某订单是损坏的，则该订单没有延误。'],
   // 有了“都”，说的就是每位顾客各自的
@@ -225,6 +271,25 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['如果某订单延误，则该订单的总额是 O1 的总额加 1 新元减 2 新元。', 'mixed-sum'],
   ['Not every customer must place an order.', 'not-must'],
   ['If an order is late and the damaged order is refundable, then refund the order.', 'the-which', 'the damaged order'],
+  // the order that …：只有一个吗
+  ['The order that Ann places is late.', 'the-one', 'The order'],
+  ['The order placed by Ann is late.', 'the-one', 'The order'],
+  ['The members refer Ann.', 'the-one', 'The members'],
+  ['O1 is placed by either Ann or Bob.', 'trap', 'either'],
+  ['Every order that is placed by 2026-03-31 is late.', 'trap', 'by'],
+  ['The number of orders that Ann places is 2.', 'bound-count'],
+  ['不是会员的顾客推荐小安。', 'bare-noun', '不是会员的顾客'],
+  // “the customer”是哪一位
+  ['A customer must not refer a customer, unless the customer is a member.', 'two-referents'],
+  // 否定的问句：答“是”是什么意思，中英文正好相反
+  ['Is Ann not a member?', 'not-asked'],
+  ['Is not every order damaged?', 'not-asked'],
+  ['小安不是会员吗？', 'not-asked'],
+  ['小安没有提交任何订单吗？', 'not-asked'],
+  ['Who is late?', 'trap', 'Who'],
+  ['谁延误？', 'trap', '谁'],
+  ['某顾客提交的订单都延误。', 'needs-name'],
+  ['某顾客提交至少 2 个订单。', 'needs-name'],
   // 名词前面要写明是哪些，属性前面要写明是谁的
   ['任何顾客都不得提交订单。', 'bare-noun', '订单'],
   ['每个顾客都没有提交订单。', 'bare-noun', '订单'],
@@ -301,7 +366,6 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['如果某订单都延误，则为 O1 退款。', 'one-all', '都'],
   ['为小安提交的订单退款。', 'bare-noun', '小安提交的订单'],
   ['如果某订单延误，除非该订单是损坏的，则该订单是可退款的，且为该订单退款。', 'unless-two'],
-  ['除非某订单是损坏的，否则为该订单退款。', 'no-referent'],
   // 说了多少，没说哪几个
   ['No customer places more than 2 orders.', 'bound-count'],
   ['没有顾客提交超过 2 个订单。', 'bound-count'],

@@ -45,6 +45,12 @@ export function article(word: string): string {
   return /^[aeiou]/i.test(word) || /^[FHLMNRSX][A-Z0-9]/.test(word) ? 'an' : 'a';
 }
 
+const PEOPLE = new Set(
+  'person customer user member employee manager student teacher patient doctor guest client tenant visitor driver admin administrator reviewer author candidate applicant buyer seller agent child parent friend engineer operator borrower lender owner colleague passenger traveller resident citizen reader borrower judge nurse lawyer officer supervisor boss leader staff worker partner vendor supplier'.split(' '),
+);
+/** 说的是人吗：用 who 还是 that，能不能问“谁”。 */
+export const isPerson = (word: string): boolean => PEOPLE.has(word.toLowerCase().split(' ').at(-1)!) || /(人|员|者|客|师|生|长|手|工|民|友|户|家|商|方|经理|主管|司机|孩子|父母)$/.test(word);
+
 const PAST = table({
   send: 'sent', pay: 'paid', make: 'made', give: 'given gave', buy: 'bought', sell: 'sold', take: 'taken took', write: 'written wrote', show: 'shown showed', keep: 'kept', hold: 'held', lend: 'lent',
   build: 'built', bring: 'brought', get: 'got gotten', find: 'found', lose: 'lost', leave: 'left', meet: 'met', win: 'won', choose: 'chosen chose', know: 'known knew', see: 'seen saw', do: 'done did',

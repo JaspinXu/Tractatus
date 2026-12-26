@@ -1,6 +1,6 @@
 /** 两种语言的文法共用的 AST 小工具。 */
 import type { Ctx, Hit, P } from './grammar.ts';
-import { YOU, type Part } from './lexicon.ts';
+import type { Part } from './lexicon.ts';
 import type { AskAst, Cond, NP, Op } from './types.ts';
 
 export const NEGATED: Record<Op, Op> = { '=': '!=', '!=': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
@@ -18,12 +18,38 @@ export function fill(body: Cond, subj: NP): Cond {
   }
 }
 
-/** Who places O1 / 谁提交 O1：是哪一种，看动词的主语要什么。 */
-export const who = (c: Ctx, hits: Hit<Cond>[]): Hit<AskAst>[] => hits.flatMap(({ v, i }) => {
+/** Who places O1 / 谁提交 O1：是哪一种，看动词的主语要什么；问的得是人。 */
+export const whoAsks = (c: Ctx, hits: Hit<Cond>[]): Hit<AskAst>[] => hits.flatMap(({ v, i }) => {
   const p = (v.t === 'and' || v.t === 'or' ? v.xs : [v]).find((x) => x.t === 'pred');
   const type = p?.t === 'pred' ? c.lex.preds.get(p.pred)!.places[p.args.findIndex((x) => x.t === 'gap')] : undefined;
-  return type?.k === 'obj' && type.kind !== YOU.kind ? [{ v: { t: 'ask', form: 'which', c: fill(v, { t: 'which', noun: { kind: type.kind } }) }, i }] : [];
+  return type?.k === 'obj' && c.lex.animate(type.kind) ? [{ v: { t: 'ask', form: 'which', c: fill(v, { t: 'which', noun: { kind: type.kind } }) }, i }] : [];
 });
+
+/**
+ * “除非某订单是损坏的，否则该订单……”“An order is refundable if …”：先引出来的东西，等于在最前面说“对于每个订单”。
+ */
+export function ahead(c: Cond): { all: NP[]; c: Cond } {
+  const all: NP[] = [];
+  const out = mapNP(c, (x) => {
+    if (x.t !== 'new' && x.t !== 'any') return undefined;
+    const { noun, rel } = x;
+    const letter = x.t === 'new' ? x.letter : undefined;
+    all.push(letter ? x : { t: 'each', noun, ...(rel && { rel }) });
+    return letter ? { t: 'ref', letter } : { t: 'ref', noun };
+  });
+  return { all, c: out };
+}
+
+/** 问句里有没有否定。no：“没有一个……”算不算（中文算：“没有提交任何订单吗”；英文的 no 不算）。 */
+export function negative(c: Cond | undefined, no: boolean): boolean {
+  if (!c) return false;
+  if (c.t === 'and' || c.t === 'or') return c.xs.some((x) => negative(x, no));
+  const none = (x: NP) => root(x).t === 'notall' || (no && root(x).t === 'none');
+  if (c.t === 'apply') return none(c.subj) || negative(c.body, no);
+  if (c.t === 'there') return c.np.t === 'none';
+  if (c.t === 'such' || c.t === 'nor' || c.t === 'mixed') return c.t !== 'mixed' && c.t !== 'such';
+  return !!c.loose || (no && isNeg(c)) || (c.t === 'pred' ? c.args.some(none) : none(c.t === 'has' ? c.of : c.a));
+}
 
 /** 名词短语最里面的那个：“每个订单的总额”里的“每个订单”。 */
 export const root = (x: NP): NP => (x.t === 'attr' || x.t === 'part' ? root(x.of) : x);
@@ -54,7 +80,10 @@ export function negate(c: Cond): Cond | null {
       return neg ? rest : { ...c, neg: true };
     }
     // “不比任何订单多”就是“至多和每个订单一样多”
-    case 'cmp': return { ...c, op: NEGATED[c.op], b: every(c.b) };
+    case 'cmp': {
+      const { flipped, ...rest } = c;
+      return { ...rest, op: NEGATED[c.op], b: every(c.b), ...(!flipped && ['count', 'each'].includes(root(c.b).t) && { flipped: true }) };
+    }
     default: return null;
   }
 }

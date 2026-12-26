@@ -155,6 +155,8 @@ const together = (cs: Claim[], late: boolean): { mode: Claim['mode']; fs: Form[]
 
 /** “必须满足：……”后面的话都会被它包进去，所以合成一个，放在最后说。 */
 function tail(then: RuleAst['then']): RuleAst['then'] {
+  // “小安是会员或小安提交 O1，且小安提交 O2”写在一行里，看不出先算哪个
+  if (then.length > 1 && then.every((x) => x.mode === 'is') && then.some((x) => ['or', 'nor', 'such'].includes(x.c.t))) return [{ mode: 'is', c: { t: 'and', list: true, xs: then.map((x) => x.c) } }];
   const wide = then.filter((x) => x.mode === 'must' && ['and', 'or', 'nor', 'such'].includes(x.c.t));
   if (then.length < 2 || !wide.length) return then;
   return [...then.filter((x) => !wide.includes(x)), { mode: 'must', c: { t: 'and', list: true, xs: wide.map((x) => x.c) } }];

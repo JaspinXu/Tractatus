@@ -81,6 +81,8 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   'list-not': { en: 'neither of them, or not both?', zh: '两个都不，还是不全？' },
   'list-both': { en: 'must both hold for each one, or is either enough?', zh: '两样都要，还是有一样就行？' },
   any: { en: 'every one of them, or some one?', zh: '每一个，还是随便哪一个？' },
+  apiece: { en: 'that many each, or that many between them?', zh: '每人这么多，还是一共这么多？' },
+  'not-count': { en: 'does the “not” reach the number after it?', zh: '“不”管不管得到后面的数目？' },
   'each-own': { en: 'each one’s own, or only what they all share?', zh: '各算各的，还是只算每个都有份的？' },
   'each-or-sum': { en: 'each one’s own, or all of them added up?', zh: '各自的，还是加在一起的？' },
   'over-by': { en: 'that share of it, or that much beyond it?', zh: '是它的这么多，还是比它多（少）这么多？' },
@@ -321,8 +323,8 @@ const TEXTS: Record<string, Text> = {
   },
   'or-claim': {
     ref: '4.023',
-    en: () => 'This says that one of several things is so, without saying which. Say which, or, if it is a requirement, write “must”.',
-    zh: () => '这话说几样里有一样成立，却没说是哪一样。说清是哪一样；如果是要求，就写“必须”。',
+    en: () => 'This says that one of several things is so (or that one of them is not), without saying which. Say which, or, if it is a requirement, write “must”.',
+    zh: () => '这话说几样里有一样成立（或者有一样不成立），却没说是哪一样。说清是哪一样；如果是要求，就写“必须”。',
   },
   'bound-claim': {
     ref: '4.023',
@@ -389,6 +391,11 @@ const TEXTS: Record<string, Text> = {
     en: () => 'Does this follow from the same condition? Then write “, and …”. If it stands on its own, start a new sentence.',
     zh: () => '逗号后面的，也是这个条件下要成立的吗？是就写“，且……”；不是就另起一句。',
   },
+  'not-asked': {
+    ref: '6.5',
+    en: () => 'To a question with “not” in it, “yes” means opposite things to different readers. Leave the “not” out, or ask “Is it so that … not …?”.',
+    zh: () => '问句里带着否定，答“是”是说确实不，还是说其实是？中文和英文的习惯正好相反。去掉“不”“没有”再问，或者写“是否满足：……？”。',
+  },
   'each-asks': {
     ref: '6.5',
     en: () => 'Each of them has an answer of its own. Ask about one at a time; for what all of them share, ask “Which orders A are such that every customer places A?”.',
@@ -409,6 +416,15 @@ const TEXTS: Record<string, Text> = {
     en: (a) => `“${a.word}” cannot stand alone here. Write “${a.full}”, as it was defined.`,
     zh: (a) => `“${a.word}”在这里单独说不成话，要照定义写成“${a.full}”。`,
   },
+  'the-one': {
+    ref: '3.3',
+    en: (a, s) => (a.pl
+      ? `“${a.word}”: all of them? Then write “every ${s.noun(a.noun)}”.`
+      : `“${a.word} …”: is there only one? If you mean each of them, write “every ${s.noun(a.noun)} …”; if you mean one in particular, give it a name.`),
+    zh: (a, s) => (a.pl
+      ? `“${a.word}”说的是全部吗？是就写“every ${s.noun(a.noun)}”。`
+      : `“${a.word} …”：只有一个吗？说的是每一个，就写“every ${s.noun(a.noun)} …”；说的是特定的一个，就给它起个名字。`),
+  },
   'the-which': {
     ref: '3.3',
     en: (a, s) => `“${a.word}” describes it a second time. Point back with the noun alone, “the ${s.noun(a.noun)}”, or say it as a condition of its own.`,
@@ -417,7 +433,9 @@ const TEXTS: Record<string, Text> = {
   'bare-noun': {
     ref: '4.002',
     en: (a, s) => `“${a.word}” needs a word in front that says which: “${s.a(a.noun)}”, “the ${s.noun(a.noun)}”, “every ${s.noun(a.noun)}”, “no ${s.noun(a.noun)}”, “at least 1 ${s.noun(a.noun)}”.`,
-    zh: (a, s) => `“${a.word}”前面要写明是哪些：某${a.word}、该${s.noun(a.noun)}、每个${a.word}、任何${a.word}、至少 1 个${a.word}。`,
+    zh: (a, s) => a.own
+      ? `“${a.word}”要写明是哪些：${a.own}每个${s.noun(a.noun)}、${a.own}某${s.noun(a.noun)}、${a.own}至少 1 个${s.noun(a.noun)}；说的是全部，也可以写“${a.word}都……”。`
+      : `“${a.word}”前面要写明是哪些：某${a.word}、该${s.noun(a.noun)}、每个${a.word}、任何${a.word}、至少 1 个${a.word}。`,
   },
   'bare-attr': {
     ref: '4.002',

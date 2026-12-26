@@ -41,6 +41,8 @@ function heads(f: Form, yes: boolean): Part[] {
     }
     case 'cmp': {
       const [a, b] = f.a.t === 'attr' ? [f.a, f.b] : [f.b, f.a];
+      const counted = [f.a, f.b].find((x) => x.t === 'agg' && x.op === 'number');
+      if (a.t !== 'attr' && counted?.t === 'agg') throw new Fault('bound-count', { noun: { kind: counted.kind } });
       if (a.t !== 'attr' || (f.op !== '=' && f.op !== '!=')) throw new Fault('bound-claim');
       return one({ t: 'attr', f: a.f, x: a.x, val: b, neg: (f.op === '!=') === yes });
     }

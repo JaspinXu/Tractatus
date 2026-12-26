@@ -41,9 +41,9 @@ export type NP =
   /**
    * 引入一样东西：a customer / 某顾客 / 顾客甲。
    * some：there 是“有顾客提交……”，说的只能是有这么一个；bare 是定语里不带“某”的“顾客提交的订单”，
-   * 随便哪位都算，否定时就是一位都没有。
+   * 随便哪位都算，否定时就是一位都没有；certain 是“某”，不在条件里说时，说的是心里有数的那一个。
    */
-  | { t: 'new'; noun: Noun; letter?: string; rel?: Cond; some?: 'there' | 'bare' }
+  | { t: 'new'; noun: Noun; letter?: string; rel?: Cond; some?: 'there' | 'bare' | 'certain' }
   /** 指回已经引入的东西：the customer / 该顾客 / 甲。 */
   | { t: 'ref'; noun?: Noun; letter?: string }
   /** whole：“the orders that Ann places”，把那些当一批来说。说它们的总额，可能是各自的，也可能是加在一起的。all：后面有“都”。 */
@@ -59,7 +59,7 @@ export type NP =
   /** 前面说过某订单的买家，后面的“该买家”。 */
   | { t: 'role'; attr: Id }
   /** 几个名字并列：Ann and Bob / 草稿或已付款。读法展开之后就没有它了。 */
-  | { t: 'list'; op: 'and' | 'or'; xs: NP[] }
+  | { t: 'list'; op: 'and' | 'or'; xs: NP[]; /** both Ann and Bob；或者后面写了“都”。 */ all?: 'both' | '都' }
   | { t: 'attr'; attr: Id; of: NP }
   | { t: 'const'; id: Id }
   | { t: 'lit'; v: Lit }
@@ -73,7 +73,8 @@ export type NP =
 export type Cond = (
   /** order：各位置说出来的先后，和编号一致时不写。量词谁管谁由它决定。 */
   | { t: 'pred'; pred: Id; args: NP[]; neg?: boolean; done?: boolean; order?: number[] }
-  | { t: 'cmp'; op: Op; a: NP; b: NP }
+  /** flipped：由“不……”翻过来的比较。“不得超过至少 2 个订单的总额”，否定管不管得到后面的个数，有两说。 */
+  | { t: 'cmp'; op: Op; a: NP; b: NP; flipped?: true }
   /**
    * rel：“O1 是损坏的订单”“the buyer is a customer who refers Ann”。读法展开时拆成两句：是订单（soft），而且损坏。
    * soft：本来就是这一种，就等于没说；不当作废话来报。
@@ -116,7 +117,8 @@ export interface RuleAst {
   all?: NP[];
   after?: Cond[];
   if?: Cond;
-  then: { mode: Mode; c: Cond }[];
+  /** not：写的是“不得”“No … may”。 */
+  then: { mode: Mode; c: Cond; not?: true }[];
   unless?: Cond;
 }
 
@@ -129,6 +131,8 @@ export interface AskAst {
   np?: NP;
   /** 不倒装，整句放在“Is it so that …”后面。 */
   wide?: true;
+  /** 问句里带着否定：“小安不是会员吗？”答“是”是说她是，还是说她不是？ */
+  not?: true;
 }
 
 /** 问句后面紧跟的答案：写下来就是一条自动核对的例子。 */
