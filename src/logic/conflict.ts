@@ -441,7 +441,8 @@ function build(q: Search, s: State): { things: Thing[]; told: Told[] } | null {
 
 /** 规则里点了名的东西，也要放进情形里。 */
 function named(q: Search): Thing[] {
-  return [...q.lex.names.values()].filter((n) => q.lex.kinds.get(n.kind)?.values || JSON.stringify(q.laws).includes(`"id":"${n.id}"`)).map((n) => ({ v: n.id, kind: n.kind }));
+  const said = new Set([...JSON.stringify(q.laws).matchAll(/"id":("(?:[^"\\]|\\.)*")/g)].map((m) => JSON.parse(m[1]) as Id));
+  return [...q.lex.names.values()].filter((n) => q.lex.kinds.get(n.kind)?.values || said.has(n.id)).map((n) => ({ v: n.id, kind: n.kind }));
 }
 
 /** 找出这篇文字里规则之间的冲突。 */

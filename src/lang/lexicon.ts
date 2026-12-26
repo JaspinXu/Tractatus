@@ -180,20 +180,12 @@ export class Lexicon {
   // ── 查词：从 i 开始能读出哪些词，各种长度都返回 ──
 
   private find<T>(cat: string, build: () => [form: string, v: T][], toks: Tok[], i: number, exact = false): Hit<T>[] {
-    let idx = this.index.get(cat);
-    if (!idx) {
-      this.index.set(cat, (idx = new Map()));
-      for (const [form, v] of build()) {
-        const ts = lex(form);
-        const seq = ts.map((t) => t.s);
-        const row = idx.get(seq[0]);
-        const item = { seq, raw: ts.map((t) => t.raw), v };
-        if (row) row.push(item);
-        else idx.set(seq[0], [item]);
-      }
+    if (!this.index.has(cat)) {
+      this.index.set(cat, new Map());
+      for (const [form, v] of build()) this.enter(cat, form, v);
     }
     const hits: Hit<T>[] = [];
-    for (const e of idx.get(toks[i]?.s ?? '') ?? []) {
+    for (const e of this.index.get(cat)!.get(toks[i]?.s ?? '') ?? []) {
       const j = match(toks, i, e.seq);
       if (j < 0) continue;
       // 专名区分大小写；句首的大写不算
@@ -201,6 +193,16 @@ export class Lexicon {
       hits.push({ v: e.v as T, i: j });
     }
     return hits;
+  }
+
+  private enter(cat: string, form: string, v: unknown): void {
+    const idx = this.index.get(cat);
+    if (!idx) return;
+    const ts = lex(form);
+    const item = { seq: ts.map((t) => t.s), raw: ts.map((t) => t.raw), v };
+    const row = idx.get(item.seq[0]);
+    if (row) row.push(item);
+    else idx.set(item.seq[0], [item]);
   }
 
   /** 名词：种类，或者能当名词用的性质。 */
@@ -250,7 +252,8 @@ export class Lexicon {
   /** 收录一条定义，返回它的 AST。 */
   define(d: Draft, lang: Lang, at: number): DefAst {
     const ast = this.add(d, lang, at);
-    this.index.clear();
+    // 名字往往成千上万，各自补进索引（见 name）；别的定义不多，索引重建就是
+    if (ast.d !== 'name') this.index.clear();
     return ast;
   }
 
@@ -332,7 +335,7 @@ export class Lexicon {
     this.free(lang, form);
     const id = `n:${slug(form)}`;
     this.names.set(id, { id, at, kind, forms: { [lang]: form } });
-    this.index.clear();
+    this.enter('w', form, id);
     return id;
   }
 
@@ -347,7 +350,7 @@ export class Lexicon {
    */
   link(ast: DefAst, d: Draft, lang: Lang): void {
     this.pair(ast, d, lang);
-    this.index.clear();
+    if (ast.d !== 'name') this.index.clear();
   }
 
   private pair(ast: DefAst, d: Draft, lang: Lang): void {
@@ -357,7 +360,10 @@ export class Lexicon {
       ast.ids.forEach((id, i) => {
         const n = this.names.get(id)!;
         if (n.kind !== d.kind) throw bad();
-        if (n.forms[lang] !== d.names[i] && !Object.values(n.forms).includes(d.names[i])) this.free(lang, d.names[i]);
+        if (!Object.values(n.forms).includes(d.names[i])) {
+          this.free(lang, d.names[i]);
+          this.enter('w', d.names[i], id);
+        }
         n.forms[lang] = d.names[i];
       });
       return;
