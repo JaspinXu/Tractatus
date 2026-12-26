@@ -32,9 +32,10 @@ interface V<T> {
  *   intro  条件里：“某订单”可以引入一样东西，整句话都能指回它；
  *   rel    条件里的定语，也能引入；
  *   concl  结论里；
- *   fixed  在否定、量词、计数的管辖之下：“某订单”只能是“有这么一个”。
+ *   fixed  在否定、量词的管辖之下：“某订单”只能是“有这么一个”；
+ *   sum    计数、合计的定语里：“某顾客”可能是随便哪位，也可能是一位一位地算。
  */
-type Pos = 'intro' | 'rel' | 'concl' | 'fixed';
+type Pos = 'intro' | 'rel' | 'concl' | 'fixed' | 'sum';
 
 type Many = Extract<Cond, { t: 'and' }> | Extract<Cond, { t: 'or' }>;
 type Concl = { mode: Mode; c: Cond };
@@ -161,7 +162,7 @@ class Expand {
     if (x.t === 'agg' && x.such) return each(this.cond(x.such, 'fixed'), (such) => ({ ...x, such }));
     if (!('rel' in x) || !x.rel) return [{ v: x }];
     const free = x.t === 'new' ? pos !== 'fixed' : x.t === 'which' || x.t === 'howmany' || ((x.t === 'each' || x.t === 'none') && pos === 'concl');
-    return each(this.cond(x.rel, free ? 'rel' : 'fixed'), (rel) => ({ ...x, rel }));
+    return each(this.cond(x.rel, free ? 'rel' : x.t === 'agg' || pos === 'sum' ? 'sum' : 'fixed'), (rel) => ({ ...x, rel }));
   }
 
   cond(c: Cond, pos: Pos): V<Cond>[] {
@@ -195,7 +196,7 @@ class Expand {
   private apply(c: Extract<Cond, { t: 'apply' }>, pos: Pos): V<Cond>[] {
     const r = root(c.subj);
     const put = (y: NP): Cond => ({ ...c, subj: reroot(c.subj, y) });
-    if (r.t === 'any') return this.apply(put(this.asking || pos === 'fixed' ? one(r) : pos === 'concl' ? { ...r, t: 'each' } : { ...r, t: 'new' }) as typeof c, pos);
+    if (r.t === 'any') return this.apply(put(this.asking || pos === 'fixed' || pos === 'sum' ? one(r) : pos === 'concl' ? { ...r, t: 'each' } : { ...r, t: 'new' }) as typeof c, pos);
     const subj: V<NP>[] = pos === 'concl' && r.t === 'new' ? [{ v: reroot(c.subj, { t: 'each', ...plain(r) }), code: 'bare-a' }] : this.np(c.subj, pos);
     return each(product<NP | Cond>([subj, this.cond(c.body, pos === 'concl' ? 'fixed' : pos)]), ([s, body]) => ({ ...c, subj: s as NP, body: body as Cond }));
   }
@@ -251,13 +252,13 @@ class Expand {
       const r = root(xs[k]);
       if (r.t !== 'new') continue;
       if (pos === 'concl' && k === 0) return again('bare-a', put(0, { t: 'each', ...plain(r) }), this.such(r, c, 0));
-      const under = pos === 'fixed' || q.slice(0, k).some(Boolean) || (neg && (k > 0 || pos === 'rel'));
+      const under = pos === 'fixed' || pos === 'sum' || q.slice(0, k).some(Boolean) || (neg && (k > 0 || pos === 'rel'));
       if (pos !== 'concl' && !under) continue;
       const narrow = neg ? zero(k) : put(k, one(r));
       if (!under) return this.cond(narrow, pos);
       const code = q.slice(0, k).includes('each') ? 'scope-each' : 'scope-a';
       if (pos === 'concl') return again(code, narrow, this.such(r, c, k));
-      return [...again(code, narrow), ...(pos === 'fixed' && neg ? again(code, this.such(r, c, k)) : []), ...this.first(r, c, k, pos, code)];
+      return [...again(code, narrow), ...((pos === 'fixed' || pos === 'sum') && neg ? again(code, this.such(r, c, k)) : []), ...this.first(r, c, k, pos, code)];
     }
     return each(product(xs.map((x) => this.np(x, pos))), (ys) => refill(c, ys));
   }
@@ -285,9 +286,11 @@ class Expand {
   private any(c: Cond, pos: Pos, a: number, { again, put, zero, q }: { again: (code: string, ...cs: Cond[]) => V<Cond>[]; put: (k: number, y: NP) => Cond; zero: (k: number) => Cond; q: (string | undefined)[] }): V<Cond>[] {
     const r = root(fields(c)[a]) as Full;
     const before = q.slice(0, a);
-    const some = (): Cond => put(a, this.asking || pos === 'fixed' || pos === 'concl' ? one(r) : { t: 'new', ...plain(r) });
+    const some = (): Cond => put(a, this.asking || pos === 'fixed' || pos === 'sum' || pos === 'concl' ? one(r) : { t: 'new', ...plain(r) });
     // No customer places any order
     if (before.includes('none') || before.includes('notall')) return this.cond(put(a, one(r)), pos);
+    // 每位顾客各算各的，还是合在一起算？
+    if (pos === 'sum' && !denies(c)) return [...again('any', put(a, one(r))), ...this.first(r, c, a, pos, 'any')];
     if (a === 0) return this.cond(pos !== 'concl' ? some() : denies(c) ? zero(0) : put(0, { t: 'each', ...plain(r) }), pos);
     // Ann does not place any order；前面还有别的量词时，否定管着整个谓语
     if (denies(c)) return this.cond(before.slice(1).some(Boolean) ? put(a, one(r)) : zero(a), pos);
@@ -329,6 +332,12 @@ class Expand {
     const there = r.t === 'new' ? all({ t: 'there', np: { t: 'new', noun: r.noun, letter }, made: true }, about(r.rel, who)) : undefined;
     return groupings(xs, ops).map((v) => (there ? { t: 'and', xs: [there, v] } : v));
   }
+}
+
+/** 主语最里面的那个词。 */
+function subjectOf(c: Cond): NP | undefined {
+  const s = c.t === 'apply' ? c.subj : c.t === 'pred' ? c.args[0] : fields(c)[0];
+  return s && root(s);
 }
 
 /** apply 只有一个谓语时，把主语放回去。 */
@@ -399,7 +408,11 @@ export function readings(raw: Ast): Reading[] {
   if (ast.t === 'ask') return ast.c ? e.cond(ast.c, 'intro').map((x) => ({ ast: { ...ast, c: x.v }, code: x.code })) : [{ ast }];
   const items: V<Item>[][] = [
     ...(ast.if ? [each(e.cond(ast.if, 'intro'), (c): Item => ({ k: 'if', c }))] : []),
-    ...ast.then.map((x) => each(x.mode === 'do' ? e.commands(x.c) : each(e.cond(x.c, 'concl'), (c): Concl => ({ mode: x.mode, c })), (y): Item => ({ k: 'then', ...y }))),
+    ...ast.then.map((x) => {
+      const who = x.mode === 'must' ? subjectOf(x.c) : undefined;
+      if (who?.t === 'notall') throw new Fault('not-must', { noun: who.noun });
+      return x;
+    }).map((x) => each(x.mode === 'do' ? e.commands(x.c) : each(e.cond(x.c, 'concl'), (c): Concl => ({ mode: x.mode, c })), (y): Item => ({ k: 'then', ...y }))),
     ...(ast.unless ? [each(e.cond(ast.unless, 'intro'), (c): Item => ({ k: 'unless', c }))] : []),
   ];
   return product(items).map(({ v, code, ahead, after }) => {

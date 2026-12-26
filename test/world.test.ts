@@ -156,6 +156,14 @@ test('3.332 靠自己不成立才成立的话，不是话', () => {
   assert.equal(r.ok, false);
 });
 
+test('没有做到的要求，里面还套着“有一个”，也说得出来', () => {
+  const r = run(`A customer is a kind of thing. An order is a kind of thing. A customer can place an order.
+Ann and Bob are customers. O1 is an order. Ann places O1. Bob places O1.
+It must hold that there is an order A such that there is a customer B such that B does not place A.`);
+  assert.equal(r.broken.length, 1);
+  assert.match(r.broken[0].text, /order/);
+});
+
 test('答案写在问题后面，就是一条自动核对的例子', () => {
   const good = run(`${SHOP} Does Ann place O1? Yes. Which orders does Ann place? O2 and O1. How many orders does Bob place? 1. What is O1's total? 120 SGD. Which orders are damaged? None. Is O1 damaged? No.`);
   assert.deepEqual(good.failed, []);

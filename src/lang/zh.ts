@@ -141,10 +141,11 @@ const part: P<NP> = alt<NP>(
   seq([np1, kw('的一半')], (of) => ({ t: 'part', n: '1/2', of })),
   seq([np1, kw('的'), number, kw('倍')], (of, _, n) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: exact(n) } }, of] })),
 );
+const SIGNS = { '+': words('+', '加'), '-': words('-', '减'), '*': words('*', '乘以'), '/': words('/', '除以') };
 const calc: P<NP> = rule('zh.CALC', () => (c, i) => {
   const operand: P<NP> = alt<NP>(np1, seq([kw('('), alt(calc, part), kw(')')], (_, x) => x));
   return (['+', '-', '*', '/'] as const).flatMap((op) =>
-    only(many(operand, words(op, { '+': '加', '-': '减', '*': '乘以', '/': '除以' }[op])), (xs) => xs.length > 1 && (op === '+' || op === '*' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
+    only(many(operand, SIGNS[op]), (xs) => xs.length > 1 && (op !== '/' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
 });
 const np: P<NP> = rule('zh.NP', () => alt<NP>(np1, calc, part));
 /** 小安、小博和小林 / 草稿或已付款 */
@@ -311,6 +312,8 @@ const must: P<Concl> = alt<Concl>(
   bind(only(np2, subject), (s) => alt<Concl>(
     seq([opt(kw('都')), kw('必须'), vp], (_, __, c): Concl => ({ mode: 'must', c: attach(s, c, true) })),
     seq([opt(kw('都')), words('不得', '不可'), only(vp1, (c) => negate(c) !== null)], (_, __, c): Concl => ({ mode: 'must', c: attach(s, negate(c)!, true) })),
+    // 不得（推荐小安且推荐小博）：不许两样都做
+    ...(['any', 'each'].includes(root(s).t) ? [seq([opt(kw('都')), words('不得', '不可'), kw('('), only(chain(vp1, conj), (c) => c.t === 'and' || c.t === 'or'), kw(')')], (_, __, ___, c): Concl => ({ mode: 'must', c: fill(c, reroot(s, { ...root(s), t: 'none' } as NP)) }))] : []),
   )),
   seq([kw('必须有'), only(np0, (s) => s.t === 'count')], (_, x) => ({ mode: 'must', c: { t: 'there', np: x } })),
   seq([kw('必须满足'), kw(':'), S_], (_, __, c) => ({ mode: 'must', c })),
@@ -729,7 +732,7 @@ export class SayZh {
 
   concl({ mode, c }: Concl): string {
     if (c.t === 'such' && c.all && c.body.t !== 'such') return `对于每个${c.when ? `使得（${this.inline(c.when)}）的` : ''}${this.noun(c.noun)}${this.letter(c.letter)}，${this.concl({ mode, c: c.body })}`;
-    if (mode === 'is') return this.clause(c);
+    if (mode === 'is') return c.t === 'or' ? this.cond(c) : this.clause(c);
     if (mode === 'do') {
       if (c.t !== 'pred') throw new Unsayable();
       const v = this.lex.verb(this.lex.preds.get(c.pred)!, 'zh');
@@ -743,7 +746,7 @@ export class SayZh {
     const body = c.t === 'apply' ? c.body : c;
     const q = root(s).t;
     const all = q === 'each' || q === 'none' ? '都' : '';
-    if (q === 'none') return `${this.np(s)}都不得${this.vp(under(body))}`;
+    if (q === 'none') return `${this.np(s)}都不得${body.t === 'and' || body.t === 'or' ? `（${this.vp(body)}）` : this.vp(under(body))}`;
     const neg = 'neg' in body && body.neg;
     return glue(this.np(s), `${all}${neg ? '不得' : '必须'}${this.vp(neg ? negate(body)! : body)}`);
   }

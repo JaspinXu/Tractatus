@@ -29,7 +29,7 @@ $ tractatus check examples/likes-draft.tract
      This sentence has 2 readings: the same one for all, or one each? Say the one you mean:
        1  Every customer likes at least 1 product.
        2  There is a product that every customer likes.
-       To state “there is” or “at least 1” as a fact, name it; to require it, write “must”.
+       This says that there is some product, without saying which. Name it; or, if it is a requirement, write “must”.
 …
 ```
 

@@ -78,7 +78,7 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
     const at = src.at(x.a);
     const it = p.items[x.item];
     const said = it?.link && x.a >= it.link.a ? it.link.text : it?.text ?? '';
-    out.push(`${red('✗')} ${bold(it?.no ?? '')}  ${dim(`${at.file}:${at.line}:${at.col}`)}  ${dim(x.ref)}\n     ${indent(said, '     ')}\n     ${red(x.text)}${(x.readings ?? []).map((y, i) => `\n       ${bold(String(i + 1))}  ${indent(y.text, '          ')}`).join('')}${x.readings?.some((y) => y.open) ? `\n       ${dim(say(p.ui ?? it?.lang ?? lang, 'To state “there is” or “at least 1” as a fact, name it; to require it, write “must”.', '“有一个”“至少 1 个”当事实说，要叫出名字；当要求说，要写“必须”。'))}` : ''}`);
+    out.push(`${red('✗')} ${bold(it?.no ?? '')}  ${dim(`${at.file}:${at.line}:${at.col}`)}  ${dim(x.ref)}\n     ${indent(said, '     ')}\n     ${red(x.text)}${(x.readings ?? []).map((y, i) => `\n       ${bold(String(i + 1))}  ${indent(y.text, '          ')}`).join('')}${[...new Set((x.readings ?? []).flatMap((y) => (y.open ? [y.open] : [])))].map((s) => `\n       ${dim(s)}`).join('')}`);
   }
   for (const c of cs) {
     if (c.kind === 'never') {

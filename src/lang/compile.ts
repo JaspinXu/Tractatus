@@ -54,8 +54,8 @@ export interface Problem {
   col: number;
   /** 第几个句子（items 的下标）。 */
   item: number;
-  /** 几种读法，写成没有歧义的句子；text 用原句的语言。open：说的是“有那么一个”，要当事实说还得叫出名字。 */
-  readings?: { id: string; text: string; en: string; zh: string; open?: true }[];
+  /** 几种读法，写成没有歧义的句子；text 用原句的语言。open：意思清楚，但还不能当事实断言，这里说缺什么。 */
+  readings?: { id: string; text: string; en: string; zh: string; open?: string }[];
 }
 
 export interface Heading {
@@ -261,6 +261,7 @@ export class Program {
       }
       return best;
     };
+    const sign = (i: number) => SIGNS.some((w) => starts(i, w) > 0);
     const known = (i: number): number => {
       const hits = [
         ...this.lex.nouns(lang, 'sg', toks, i), ...this.lex.nouns(lang, 'pl', toks, i), ...this.lex.attrNouns(lang, 'sg', toks, i), ...this.lex.attrNouns(lang, 'pl', toks, i),
@@ -270,7 +271,15 @@ export class Program {
       return Math.max(0, ...hits);
     };
     const far = Math.max(0, Math.min(c.far, toks.length - 1));
+    if (sign(far) && toks.slice(0, far).some((t, i) => sign(i) || t.s === '%' || (lang === 'zh' && t.s === '倍'))) return new Fault('mixed-sum', {}, far);
     if (lang === 'en') {
+      // 5 SGD for every week：满一周才算，还是按比例？
+      const each = toks.findIndex((t, i) => t.k === 'num' && this.lex.unitWords('en', toks, i + 1).some((h) => toks[h.i]?.s === 'for' && ['every', 'each'].includes(toks[h.i + 1]?.s)));
+      if (each >= 0) {
+        const to = this.lex.unitWords('en', toks, each + 1)[0].i + 2;
+        const unit = this.lex.unitWords('en', toks, to)[0];
+        return new Fault('for-every', { word: text(each, unit?.i ?? to) }, each);
+      }
       const verbs = new Set([...this.lex.preds.values()].flatMap((p) => inflections(this.lex.verb(p, 'en'))));
       for (let i = 0; i < toks.length; i++) {
         const t = toks[i];
@@ -282,6 +291,11 @@ export class Program {
           const pred = this.passive(t.s);
           return pred ? new Fault('passive', { word: t.raw, pred }, i) : new Fault('undefined', { word: t.raw, near: this.near(t.raw) }, i);
         }
+      }
+      const again = toks.findIndex((t, i) => t.s === 'the' && !this.lex.nouns('en', 'sg', toks, i + 1).length && this.lex.nouns('en', 'sg', toks, i + 2).length > 0 && i + 1 <= far && i + 3 > far);
+      if (again >= 0) {
+        const h = this.lex.nouns('en', 'sg', toks, again + 2)[0];
+        return new Fault('the-which', { word: text(again, h.i), noun: h.v }, again);
       }
       const bare = this.missing(c, 'en');
       if (bare) return bare;
@@ -300,7 +314,7 @@ export class Program {
       while (j < toks.length && (toks[j].k === 'han' || toks[j].k === 'word') && !known(j) && (j === far || !phrase(j))) j++;
       if (j > far) return new Fault('undefined', { word: text(far, j), near: this.near(text(far, j)) }, far);
     }
-    if (['+', '-', '*', '/'].includes(toks[far].s) && toks.slice(0, far).some((t) => t.k === 'punct' && ['+', '-', '*', '/', '%'].includes(t.s))) return new Fault('mixed-sum', {}, far);
+
     const want = [...c.want].filter(Boolean).slice(0, 8);
     return new Fault('cannot-read', { rest: c.far >= toks.length ? '' : text(far, Math.min(toks.length, far + (lang === 'zh' ? 6 : 3))), want }, far);
   }
@@ -507,7 +521,7 @@ export class Program {
     const ways = [
       ...(made ? [] : [() => ast]),
       ...(made && some ? [() => soften(plain(false, 'there'))] : []),
-      () => plain(false, 'in'), () => plain(true, 'in'), () => plain(true, 'there'), () => plain(true, 'such'),
+      () => plain(false, 'in'), () => plain(false, 'such'), () => plain(true, 'in'), () => plain(true, 'there'), () => plain(true, 'such'),
       ...(made ? [() => ast] : []),
     ];
     for (const make of ways) {
@@ -532,13 +546,13 @@ export class Program {
 
   private reading(f: Read, lang: Lang) {
     const [en, zh] = [this.plainly(f, 'en'), this.plainly(f, 'zh')];
-    let open = false;
+    let open: string | undefined;
     try {
       if (f.sense.t === 'rule') toRules(f.sense);
     } catch (e) {
-      open = e instanceof Fault && e.code === 'needs-name';
+      if (e instanceof Fault) open = explain(e, this.lex, this.ui ?? lang).text;
     }
-    return { id: f.id, text: lang === 'en' ? en : zh, en, zh, ...(open && { open: true as const }) };
+    return { id: f.id, text: lang === 'en' ? en : zh, en, zh, ...(open && { open }) };
   }
 
   private plainly(f: Read, lang: Lang): string {
@@ -559,6 +573,7 @@ function soften<T extends Ast>(ast: T): T {
   }) as T;
 }
 
+const SIGNS = ['+', '-', '*', '/', 'plus', 'minus', 'times', 'divided by', '加', '减', '乘以', '除以'];
 const DETERMINERS = ['某', '该', '每', '任何', '没有', '不是每个', '哪些', '哪个', '多少', '一个', '至少', '至多', '恰好', '超过', '少于', '对于'];
 const keywordSet = new Set(keywords());
 const unique = (xs: string[], cap: boolean) => [...new Set(cap ? xs.map((x) => x[0].toUpperCase() + x.slice(1)) : xs)];

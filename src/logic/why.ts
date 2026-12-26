@@ -225,9 +225,15 @@ export class Teller {
     if (f.t === 'all') return { text: `${this.phrase(f, env)}${names}`, kids: [] };
     return { text: `${this.phraseCount(f, env, xs.length)}${names}`, kids: [] };
   }
+  /** 里面还套着一层量词时，那一层的变量没有着落，这种说法就不行。 */
+  private known(v: string, env: Env): NP {
+    const x = env.get(v);
+    if (x === undefined) throw new Unsayable();
+    return this.np(x);
+  }
   private phraseCount(f: Extract<Form, { t: 'num' }>, env: Env, n: number): string {
     const exact: Form = n === 0 ? { ...f, op: '<=', n: '0' } : { ...f, op: '=', n: String(n) };
-    const c = toCondSafe(exact, (v) => this.np(env.get(v)!), (v) => this.np(v));
+    const c = toCondSafe(exact, (v) => this.known(v, env), (v) => this.np(v));
     if (!c) return this.phrase(exact, env);
     return this.clause(n === 0 ? c : JSON.parse(JSON.stringify(c), (_, x) => (x?.t === 'count' && x.op === '=' && x.n === String(n) ? { ...x, bare: true } : x)));
   }
@@ -265,7 +271,7 @@ export class Teller {
     }
   }
   private valued(a: Term, v: V, env: Env): Cond {
-    const c = toCondSafe({ t: 'cmp', op: '=', a, b: { t: 'raw', v } }, (x) => this.np(env.get(x)!), (x) => this.np(x, a));
+    const c = toCondSafe({ t: 'cmp', op: '=', a, b: { t: 'raw', v } }, (x) => this.known(x, env), (x) => this.np(x, a));
     return c ?? { t: 'cmp', op: '=', a: this.np(v, a), b: this.np(v, a) };
   }
   absent(f: Id, x?: V): string {

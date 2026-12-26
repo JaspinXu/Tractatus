@@ -59,9 +59,11 @@ function animate(lex: Lexicon, kind: Id): boolean {
   return false;
 }
 
-/** sg places/is；pl place/are；base (must) place/be；do (does …) place；be (is …) refundable，系词已经说过了。 */
-type VForm = 'sg' | 'pl' | 'base' | 'do' | 'be';
-const BE: Record<VForm, string | null> = { sg: 'is', pl: 'are', base: 'be', do: null, be: '' };
+/** sg places/is；pl place/are；base (must) place/be；do (does …) place；be (is …) a member、bes (are …) members，系词已经说过了。 */
+type VForm = 'sg' | 'pl' | 'base' | 'do' | 'be' | 'bes';
+const BE: Record<VForm, string | null> = { sg: 'is', pl: 'are', base: 'be', do: null, be: '', bes: '' };
+/** 系词说过之后，后面用哪种形式。 */
+const AFTER_BE = { sg: 'be', pl: 'bes', base: 'be' } as const;
 const NOT: Record<'sg' | 'pl', { be: string; do: string }> = { sg: { be: 'is not', do: 'does not' }, pl: { be: 'are not', do: 'do not' } };
 
 /** 一个动词在句子里会出现的各种样子。 */
@@ -72,16 +74,16 @@ const isBe = (f: VerbForm) => 'lit' in f.parts[0] && /^be\b/.test(f.parts[0].lit
 /** 谓词在某种词形下的句式；这种词形说不出来就返回 null。 */
 function inflect(f: VerbForm, form: VForm): Part[] | null {
   const [first, ...rest] = f.parts;
-  if (!('lit' in first)) return form === 'be' ? null : f.parts;
+  if (!('lit' in first)) return form === 'be' || form === 'bes' ? null : f.parts;
   const [head, ...tail] = first.lit.split(' ');
   if (head === 'be') {
     const be = BE[form];
     if (be === null) return null;
     let t = tail.join(' ');
-    if (form === 'pl' && /^an? /.test(t)) t = plural(t.replace(/^an? /, ''));
+    if ((form === 'pl' || form === 'bes') && /^an? /.test(t)) t = plural(t.replace(/^an? /, ''));
     return [{ lit: `${be} ${t}`.trim() }, ...rest];
   }
-  if (form === 'be') return null;
+  if (form === 'be' || form === 'bes') return null;
   return [{ lit: [form === 'sg' ? third(head) : head, ...tail].join(' ') }, ...rest];
 }
 
@@ -216,15 +218,14 @@ const part: P<NP> = alt<NP>(
   seq([number, kw('%'), kw('of'), np1], (n, _, __, of) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of: of.np })),
   seq([kw('half of'), np1], (_, of) => ({ t: 'part', n: '1/2', of: of.np })),
   seq([kw('twice'), np1], (_, of) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: '2' } }, of.np] })),
-  // 0.2 SGD for every day of the book's delay
-  seq([number, unit, words('for every', 'for each'), unit, kw('of'), np1], (n, u, _, per, __, of) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: exact(n), unit: u, per } }, of.np] })),
 );
 
+const SIGNS = { '+': words('+', 'plus'), '-': words('-', 'minus'), '*': words('*', 'times'), '/': words('/', 'divided by') };
 /** 算式只能一种运算连着写；要混用就加括号，不靠“先乘除后加减”。 */
 const calc: P<NP> = rule('en.CALC', () => (c, i) => {
   const operand: P<NP> = alt(map(np1, (s) => s.np), seq([kw('('), alt(calc, part), kw(')')], (_, x) => x));
   return (['+', '-', '*', '/'] as const).flatMap((op) =>
-    only(many(operand, words(op, { '+': 'plus', '-': 'minus', '*': 'times', '/': 'divided by' }[op])), (xs) => xs.length > 1 && (op === '+' || op === '*' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
+    only(many(operand, SIGNS[op]), (xs) => xs.length > 1 && (op !== '/' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
 });
 
 const np: P<Sub> = rule('en.NP', () => alt(np1, map(calc, sg), map(part, sg)));
@@ -274,7 +275,7 @@ const verb = (form: VForm, skip?: 'one'): P<Cond> => eachPred((p, v) => {
     const order = mention(v.parts);
     if (yes) out.push(map(pattern(yes, k), (args) => ({ t: 'pred', pred: p.id, args, ...order })));
     if (form === 'sg' || form === 'pl') {
-      const no = inflect(v, isBe(v) ? 'be' : 'do');
+      const no = inflect(v, isBe(v) ? AFTER_BE[form] : 'do');
       if (no) out.push(seq([kw(NOT[form][isBe(v) ? 'be' : 'do']), pattern(no, k)], (_, args) => ({ t: 'pred', pred: p.id, args, ...order, neg: true, loose: true })));
     }
     return out;
@@ -293,7 +294,9 @@ const copula = (form: VForm): P<Cond> => {
   const body: P<Cond> = alt<Cond>(
     ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b: b.np }))),
     map(only(np2, (s) => definite(s.np)), (b): Cond => ({ t: 'cmp', op: '=', a: { t: 'gap' }, b: b.np })),
-    seq([A, only(noun('sg'), (n) => !n.prop)], (_, n): Cond => ({ t: 'isa', a: { t: 'gap' }, kind: n.kind })),
+    form === 'pl' || form === 'bes'
+      ? map(only(noun('pl'), (n) => !n.prop), (n): Cond => ({ t: 'isa', a: { t: 'gap' }, kind: n.kind }))
+      : seq([A, only(noun('sg'), (n) => !n.prop)], (_, n): Cond => ({ t: 'isa', a: { t: 'gap' }, kind: n.kind })),
   );
   if (!be) return body;
   const yes = seq([kw(be), body], (_, c) => c);
@@ -301,7 +304,7 @@ const copula = (form: VForm): P<Cond> => {
 };
 
 const having = (form: VForm): P<Cond> => {
-  if (form === 'be') return () => [];
+  if (form === 'be' || form === 'bes') return () => [];
   const have = form === 'sg' ? 'has' : 'have';
   const has = (attr: Id, neg?: boolean): Cond => (neg ? { t: 'has', attr, of: { t: 'gap' }, neg } : { t: 'has', attr, of: { t: 'gap' } });
   return alt(
@@ -313,9 +316,16 @@ const having = (form: VForm): P<Cond> => {
 
 const vp1 = (form: VForm): P<Cond> => rule(`en.VP1.${form}`, () => alt(verb(form), copula(form), having(form)));
 /** does not place O1 or refer Bob / is not damaged or late：后面的动词没有自己的 not，前面那个管不管得到，有两说。 */
+const parallel = (form: VForm): P<Cond> => only(chain(vp1(form), conj), (c) => c.t === 'and' || c.t === 'or');
 const under = (form: 'sg' | 'pl', aux: 'be' | 'do'): P<Cond> =>
-  seq([kw(NOT[form][aux]), only(chain(vp1(aux), conj), (c) => c.t === 'and' || c.t === 'or')], (_, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : negate(x)!)), spread: true }) as Cond);
-const vp = (form: VForm): P<Cond> => rule(`en.VP.${form}`, () => (form === 'sg' || form === 'pl' ? alt(chain(vp1(form), conj), under(form, 'be'), under(form, 'do')) : chain(vp1(form), conj)));
+  seq([kw(NOT[form][aux]), parallel(aux === 'be' ? AFTER_BE[form] : 'do')], (_, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : negate(x)!)), spread: true }) as Cond);
+/** is late and refundable：系词说一次就够。 */
+const together = (form: 'sg' | 'pl' | 'base'): P<Cond> => seq([kw(BE[form]!), parallel(AFTER_BE[form])], (_, c) => c);
+const vp = (form: VForm): P<Cond> => rule(`en.VP.${form}`, () => alt(
+  chain(vp1(form), conj),
+  ...(form === 'sg' || form === 'pl' || form === 'base' ? [together(form)] : []),
+  ...(form === 'sg' || form === 'pl' ? [under(form, 'be'), under(form, 'do')] : []),
+));
 
 /** 宾语被挖空的从句：Ann places __。 */
 const gapped = (form: VForm): P<Cond> => rule(`en.GAP.${form}`, () => verb(form, 'one'));
@@ -379,7 +389,7 @@ const must: P<Concl> = alt(
     seq([kw('must'), vp('base')], (_, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
     seq([kw('must not'), vp1('base')], (_, c): Concl => ({ mode: 'must', c: fill(negate(c)!, s.np) })),
   )),
-  seq([only(np1, (s) => root(s.np).t === 'none'), kw('may'), vp1('base')], (s, _, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
+  seq([only(np1, (s) => root(s.np).t === 'none'), kw('may'), vp('base')], (s, _, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
   seq([kw('there must be'), only(np0, some)], (_, s): Concl => ({ mode: 'must', c: { t: 'there', np: s.np } })),
   seq([kw('it must hold that'), S_], (_, c): Concl => ({ mode: 'must', c })),
 );
@@ -432,11 +442,12 @@ const statement: P<RuleAst> = alt<RuleAst>(
 const inverted: P<Cond> = rule('en.INV', () => {
   const ask = (aux: string, plural: boolean | null, form: VForm) =>
     seq([kw(aux), only(np2, (s) => (plural === null || s.pl === plural) && !(s.np.t === 'list' && s.np.op === 'or')), opt(kw('not')), vp(form)], (_, s, not, c) => {
+      // Is every order not damaged? 和陈述句一样，有两说
       const body = not ? negate(c) : c;
-      return body && fill(body, s.np);
+      return body && fill(not ? { ...body, loose: true } : body, s.np);
     });
   const one = only(alt<Cond | null>(
-    ask('is', false, 'be'), ask('are', true, 'be'), ask('does', false, 'do'), ask('do', true, 'do'),
+    ask('is', false, 'be'), ask('are', true, 'bes'), ask('does', false, 'do'), ask('do', true, 'do'),
     seq([kw('is there'), only(np0, (s) => some(s) && !s.pl)], (_, s): Cond => ({ t: 'there', np: s.np })),
     seq([kw('are there'), only(np0, (s) => some(s) && s.pl)], (_, s): Cond => ({ t: 'there', np: s.np })),
   ), (c) => c !== null) as P<Cond>;
@@ -786,9 +797,9 @@ export class Say {
         }
         if (isBe(v)) {
           if (be === null) throw new Unsayable();
-          return `${form === 'base' ? 'not be' : not('be')} ${this.pattern(inflect(v, 'be')!, args)}`;
+          return `${form === 'base' ? 'not be' : not('be')} ${this.pattern(inflect(v, form === 'pl' ? 'bes' : 'be')!, args)}`;
         }
-        if (form === 'be') throw new Unsayable();
+        if (form === 'be' || form === 'bes') throw new Unsayable();
         return `${not('do')} ${this.pattern(inflect(v, 'do')!, args)}`;
       }
       case 'cmp': {
@@ -798,11 +809,12 @@ export class Say {
       }
       case 'isa': {
         if (be === null) throw new Unsayable();
-        const n = this.noun({ kind: c.kind });
-        return [be, c.neg ? 'not' : '', article(n), n].filter(Boolean).join(' ');
+        const many = form === 'pl' || form === 'bes';
+        const n = this.noun({ kind: c.kind }, many ? 'pl' : 'sg');
+        return [be, c.neg ? 'not' : '', many ? '' : article(n), n].filter(Boolean).join(' ');
       }
       case 'has': {
-        if (form === 'be') throw new Unsayable();
+        if (form === 'be' || form === 'bes') throw new Unsayable();
         const n = this.attr(c.attr);
         return `${form === 'sg' ? 'has' : 'have'} ${c.neg ? 'no' : article(n)} ${n}`;
       }
@@ -867,7 +879,7 @@ export class Say {
 
   concl({ mode, c }: Concl): string {
     if (c.t === 'such' && c.all && c.body.t !== 'such') return `for every ${this.noun(c.noun)} ${c.letter}${c.when ? ` such that (${this.inline(c.when)})` : ''}, ${this.concl({ mode, c: c.body })}`;
-    if (mode === 'is') return this.clause(c);
+    if (mode === 'is') return c.t === 'or' ? this.cond(c) : this.clause(c);
     if (mode === 'do') {
       if (c.t !== 'pred') throw new Unsayable();
       // 一个都不要退：Do not refund any order
@@ -906,7 +918,7 @@ export class Say {
     const body = c.t === 'apply' ? c.body : c;
     const plural = this.plural(s);
     const be = (x: Cond): boolean => (x.t === 'and' || x.t === 'or' ? x.xs.every(be) : x.t === 'cmp' || x.t === 'isa' || (x.t === 'pred' && isBe(this.lex.verb(this.lex.preds.get(x.pred)!, 'en'))));
-    if (be(body)) return `${plural ? 'are' : 'is'} ${this.np(s)} ${this.vp(body, 'be')}`;
+    if (be(body)) return `${plural ? 'are' : 'is'} ${this.np(s)} ${this.vp(body, plural ? 'bes' : 'be')}`;
     return `${plural ? 'do' : 'does'} ${this.np(s)} ${this.vp(body, 'do')}`;
   }
 

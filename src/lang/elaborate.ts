@@ -5,7 +5,7 @@
  * 按说出来的先后排量词的辖域；把“不同的记号，不同的东西”（5.53）写成显式的不等。
  * 每一步遇到说不清的地方都抛 Fault，绝不猜。
  */
-import { NEGATED, root } from './build.ts';
+import { NEGATED } from './build.ts';
 import { Fault } from './fault.ts';
 import { DAY, sameType, YOU, type Lexicon } from './lexicon.ts';
 import type { AskAst, Ast, Claim, Cond, Form, Id, Mode, Noun, NP, Op, RuleAst, Sense, Term, Type, Var } from './types.ts';
@@ -424,8 +424,6 @@ class Elab {
     // “则 A，且 B，除非 C”：C 管两个，还是只管后一个？
     if (r.unless && r.then.length > 1) throw new Fault('unless-two');
     const concls = r.then.flatMap(({ mode, c }): Claim[] => {
-      const who = mode === 'must' ? subjectOf(c) : undefined;
-      if (who?.t === 'notall') throw new Fault('not-must', { noun: who.noun });
       const loose = mode === 'do' && c.t === 'pred' ? c.args.find((x) => x.t === 'new') : undefined;
       if (loose?.t === 'new' && !(loose.letter && this.refs.some((x) => x.letter === loose.letter))) throw new Fault('which-one', { noun: loose.noun });
       const from = vars.length;
@@ -548,12 +546,6 @@ function claim(mode: Mode, x: Form, apart: Set<Form>): Claim {
   mine.forEach((y) => apart.delete(y));
   const when = [...inner.filter(isAuto), ...mine];
   return { mode, f, ...(when.length && { when: and(...when) }) };
-}
-
-/** 主语最里面的那个词。 */
-function subjectOf(c: Cond): NP | undefined {
-  const s = c.t === 'pred' ? c.args[0] : c.t === 'cmp' || c.t === 'isa' ? c.a : c.t === 'has' ? c.of : c.t === 'apply' ? c.subj : undefined;
-  return s && root(s);
 }
 
 function findNoun(c: Cond, kind: Id): Noun | undefined {

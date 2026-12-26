@@ -179,9 +179,10 @@ export function plainAst(s: Sense, overlap: (a: Id, b: Id) => boolean, list = fa
     // 先说可以引入东西的条件；引不出来的，在句首用“对于每个……”引
     const seen = new Set<string>();
     const intro = (v: string): NP => {
+      const n = names.get(v);
+      if (!n) throw new Unsayable();
       if (seen.has(v)) return ref.of(v);
       seen.add(v);
-      const n = names.get(v)!;
       return { t: 'new', noun: n.noun, ...(n.letter && { letter: n.letter }) };
     };
     const inline = !done.length && body.every(simple) && !late.length && s.vars.every((x) => {

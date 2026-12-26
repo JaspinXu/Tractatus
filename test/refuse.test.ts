@@ -30,7 +30,10 @@ const READINGS: [text: string, readings: string[]][] = [
   // 定语里的“某”：没有顾客提交的，还是有哪位顾客没提交的
   ['If a customer does not place an order whose buyer is the customer, then the customer is a member.', ['If a customer places no order whose buyer is the customer, then the customer is a member.', "For every order and every customer, if the customer does not place the order and the order's buyer is the customer, then the customer is a member."]],
   ['Every order that a customer does not place is late.', ['Every order that no customer places is late.', 'For every customer and every order, if the customer does not place the order, then the order is late.']],
+  // 数目里的“any”：合在一起数，还是一位一位地数
+  ['If the number of orders that any customer places is more than 3, then Ann is a member.', ['If the number of orders that at least 1 customer places is more than 3, then Ann is a member.', 'For every customer, if the number of orders that the customer places is more than 3, then Ann is a member.']],
   // 问句也一样
+  ['Is every order not damaged?', ['Is no order damaged?', 'Is not every order damaged?']],
   ['Does Ann not place an order that Bob places?', ['Does Ann place no order that Bob places?', 'Is it so that there is an order that Bob places and that Ann does not place?']],
   ['Which customers do not place an order?', ['Which customers place no order?', 'Which customers A are such that there is at least 1 order that A does not place?']],
   // “任何”在比较里
@@ -146,6 +149,15 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['If customer A refers customer B, then the customer is a member.', 'two-referents'],
   ['If a customer is a member, then the customer refers Ann, unless an order is late or the shop sends O1 to Home.', 'no-referent'],
   ['If customer A refers customer B, then C is a member.', 'no-referent'],
+  // 每满一周，还是按比例？
+  ["If an order is late, then the order's total is 5 SGD for every week of the order's age.", 'for-every', '5 SGD for every week'],
+  ["If an order is late, then the order's total is 1 SGD for each day of the order's age.", 'for-every', '1 SGD for each day'],
+  ["If an order is late, then the order's total is 1 SGD for every late order.", 'for-every', '1 SGD for every'],
+  ["If an order is late, then the order's total is O1's total plus 1 SGD minus 2 SGD.", 'mixed-sum'],
+  ["If an order is late, then the order's total is 10% of O1's total plus 2 SGD.", 'mixed-sum'],
+  ['如果某订单延误，则该订单的总额是 O1 的总额加 1 新元减 2 新元。', 'mixed-sum'],
+  ['Not every customer must place an order.', 'not-must'],
+  ['If an order is late and the damaged order is refundable, then refund the order.', 'the-which', 'the damaged order'],
   // 名词前面要写明是哪些，属性前面要写明是谁的
   ['任何顾客都不得提交订单。', 'bare-noun', '订单'],
   ['每个顾客都没有提交订单。', 'bare-noun', '订单'],

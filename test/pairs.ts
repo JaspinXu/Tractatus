@@ -110,16 +110,23 @@ then the order is refundable.`,
   ['Every damaged or late order that Ann places is refundable.', '每个小安提交的损坏的或延误的订单都是可退款的。'],
   ['Every customer who is a member refers Ann.', '每个会员顾客都推荐小安。'],
   ['Which damaged orders are refundable?', '哪些损坏订单是可退款的？'],
+  // 几个性质并列，系词不用重复
+  ['If an order is damaged, then the order is late and refundable.', '如果某订单是损坏的，则该订单延误，且该订单是可退款的。'],
+  ['Every order that is damaged or late is refundable.', '每个损坏的或延误的订单都是可退款的。'],
+  ['No order may be damaged and late.', '任何订单都不得（是损坏的且延误）。'],
+  ['Ann and Bob are not members.', '小安和 Bob 不是会员。'],
+  ['Are Ann and Bob members?', '小安和 Bob 是会员吗？'],
+  ['At least 2 customers who are not members must place O1.', '至少 2 个不是会员的顾客必须提交 O1。'],
   // that 可以不说
   ['If the number of orders a customer places is more than 3, then the customer is a member.', '如果某顾客提交的订单的数量超过 3，则该顾客是会员。'],
   ['Every order Ann places is refundable.', '每个小安提交的订单都是可退款的。'],
   // 算式里的字和符号是一回事；倍
   ["If an order is late, then the order's total is O1's total minus 5 SGD.", '如果某订单延误，则该订单的总额是 O1 的总额减 5 新元。'],
+  ["If an order is late, then the order's total is O1's total minus 1 SGD minus 2 SGD.", '如果某订单延误，则该订单的总额是 O1 的总额减 1 新元减 2 新元。'],
   ["If an order's total is more than 3 times O1's total, then the order is late.", '如果某订单的总额超过 O1 的总额的 3 倍，则该订单延误。'],
   ["If an order's total is more than O1's total plus O2's total, then the order is late.", '如果某订单的总额超过 O1 的总额加 O2 的总额，则该订单延误。'],
   // 每天多少钱
   ["Every order's total is 2 SGD per day × the order's age.", '每个订单的总额都是每天 2 新元 × 该订单的账龄。'],
-  ["If an order is late, then the order's total is 0.5 SGD for every day of the order's age.", '如果某订单延误，则该订单的总额是每天 0.5 新元 × 该订单的账龄。'],
   // 前面说过某订单的买家，后面就可以说“该买家”
   ["If an order's buyer is a member and the buyer refers Ann, then the order is refundable.", '如果某订单的买家是会员，且该买家推荐小安，则该订单是可退款的。'],
   ["If an order's buyer is a member, then send the receipt of the order to the buyer.", '如果某订单的买家是会员，则把该订单的收据发给该买家。'],

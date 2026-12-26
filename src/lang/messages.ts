@@ -355,6 +355,16 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `Whose ${s.attr(a.attr)}? Write “the ${s.noun({ kind: a.of })}'s ${s.attr(a.attr)}”.`,
     zh: (a, s) => `“该${s.attr(a.attr)}”是谁的？写成“该${s.noun({ kind: a.of })}的${s.attr(a.attr)}”。`,
   },
+  'for-every': {
+    ref: '3.25',
+    en: (a) => `“${a.word}”: whole ones only, or in proportion? In proportion is written as a rate, “5 SGD per week × …”; for a number of things, write “1 SGD × the number of …”.`,
+    zh: (a) => `“${a.word}”：满一个才算，还是按比例算？按比例就写成“5 SGD per week × …”；按件数算，就写“1 SGD × the number of …”。`,
+  },
+  'the-which': {
+    ref: '3.3',
+    en: (a, s) => `“${a.word}” describes it a second time. Point back with the noun alone, “the ${s.noun(a.noun)}”, or say it as a condition of its own.`,
+    zh: (a, s) => `“${a.word}”把它又描述了一遍。指回去只用名词：“该${s.noun(a.noun)}”；要加条件，就单说一句。`,
+  },
   'bare-noun': {
     ref: '4.002',
     en: (a, s) => `“${a.word}” needs a word in front that says which: “${s.a(a.noun)}”, “the ${s.noun(a.noun)}”, “every ${s.noun(a.noun)}”, “no ${s.noun(a.noun)}”, “at least 1 ${s.noun(a.noun)}”.`,
