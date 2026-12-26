@@ -32,6 +32,10 @@ const READINGS: [text: string, readings: string[]][] = [
   ['Every order that a customer does not place is late.', ['Every order that no customer places is late.', 'For every customer and every order, if the customer does not place the order, then the order is late.']],
   // 数目里的“any”：合在一起数，还是一位一位地数
   ['If the number of orders that any customer places is more than 3, then Ann is a member.', ['If the number of orders that at least 1 customer places is more than 3, then Ann is a member.', 'For every customer, if the number of orders that the customer places is more than 3, then Ann is a member.']],
+  // 一个主语几个谓语，也一样
+  ['An order is damaged and late.', ['Every order is damaged and is late.', 'There is an order that is damaged and that is late.']],
+  ['Every customer is a member and places an order.', ['Every customer is a member and places at least 1 order.', 'There is an order A such that for every customer B, B is a member and B places A.']],
+  ['If every customer is a member and places an order, then O1 is late.', ['If every customer is a member and places at least 1 order, then O1 is late.', 'For every order, if there is no customer who is not a member or who does not place the order, then O1 is late.']],
   // 问句也一样
   ['Is every order not damaged?', ['Is no order damaged?', 'Is not every order damaged?']],
   ['Does Ann not place an order that Bob places?', ['Does Ann place no order that Bob places?', 'Is it so that there is an order that Bob places and that Ann does not place?']],

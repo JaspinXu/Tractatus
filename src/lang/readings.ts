@@ -161,7 +161,7 @@ class Expand {
     if (x.t === 'calc') return each(product(x.xs.map((y) => this.np(y, pos))), (xs) => ({ ...x, xs }));
     if (x.t === 'agg' && x.such) return each(this.cond(x.such, 'fixed'), (such) => ({ ...x, such }));
     if (!('rel' in x) || !x.rel) return [{ v: x }];
-    const free = x.t === 'new' ? pos !== 'fixed' : x.t === 'which' || x.t === 'howmany' || ((x.t === 'each' || x.t === 'none') && pos === 'concl');
+    const free = x.t === 'new' ? pos !== 'fixed' && pos !== 'sum' : x.t === 'which' || x.t === 'howmany' || ((x.t === 'each' || x.t === 'none') && pos === 'concl');
     return each(this.cond(x.rel, free ? 'rel' : x.t === 'agg' || pos === 'sum' ? 'sum' : 'fixed'), (rel) => ({ ...x, rel }));
   }
 
@@ -197,8 +197,17 @@ class Expand {
     const r = root(c.subj);
     const put = (y: NP): Cond => ({ ...c, subj: reroot(c.subj, y) });
     if (r.t === 'any') return this.apply(put(this.asking || pos === 'fixed' || pos === 'sum' ? one(r) : pos === 'concl' ? { ...r, t: 'each' } : { ...r, t: 'new' }) as typeof c, pos);
-    const subj: V<NP>[] = pos === 'concl' && r.t === 'new' ? [{ v: reroot(c.subj, { t: 'each', ...plain(r) }), code: 'bare-a' }] : this.np(c.subj, pos);
-    return each(product<NP | Cond>([subj, this.cond(c.body, pos === 'concl' ? 'fixed' : pos)]), ([s, body]) => ({ ...c, subj: s as NP, body: body as Cond }));
+    if (pos === 'concl' && r.t === 'new') {
+      const letter = this.letter();
+      const one: Cond = { t: 'such', op: '>=', n: '1', noun: r.noun, letter, body: all(about(r.rel, { t: 'ref', letter }), put({ t: 'ref', letter })), made: true };
+      return [...this.apply(put({ t: 'each', ...plain(r) }) as typeof c, pos), ...this.cond(one, pos)].map((x) => ({ ...x, code: 'bare-a' }));
+    }
+    // 主语是“每个顾客”时，谓语里的“某订单”已经在它的管辖之下
+    const under = !!kindOf(c.subj);
+    const body = this.cond(c.body, pos === 'concl' || (under && pos !== 'sum') ? 'fixed' : pos).map((x) => (x.code === 'scope-a' && r.t === 'each' ? { ...x, code: 'scope-each' } : x));
+    const out = each(product<NP | Cond>([this.np(c.subj, pos), body]), ([s, b]): Cond => ({ ...c, subj: s as NP, body: b as Cond }));
+    // 结论里托出来的是“有这么一个，使得……”，不是“对于每一个”
+    return pos !== 'concl' ? out : out.map((x) => (x.ahead?.length ? { v: exists(x.ahead, x.v, x.after), code: x.code } : x));
   }
 
   private clause(c: Cond, pos: Pos): V<Cond>[] {
@@ -332,6 +341,14 @@ class Expand {
     const there = r.t === 'new' ? all({ t: 'there', np: { t: 'new', noun: r.noun, letter }, made: true }, about(r.rel, who)) : undefined;
     return groupings(xs, ops).map((v) => (there ? { t: 'and', xs: [there, v] } : v));
   }
+}
+
+/** ahead 里先引入了几样东西，说成“有这么一个 …… 使得”。 */
+function exists(ahead: Cond[], v: Cond, after: Cond[] = []): Cond {
+  const [first, ...rest] = ahead;
+  if (!first) return all(v, ...after);
+  if (first.t !== 'there' || first.np.t !== 'new') return all(first, exists(rest, v, after));
+  return { t: 'such', op: '>=', n: '1', noun: first.np.noun, letter: first.np.letter!, body: exists(rest, v, after), made: true };
 }
 
 /** 主语最里面的那个词。 */

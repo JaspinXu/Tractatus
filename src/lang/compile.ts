@@ -521,7 +521,7 @@ export class Program {
     const ways = [
       ...(made ? [] : [() => ast]),
       ...(made && some ? [() => soften(plain(false, 'there'))] : []),
-      () => plain(false, 'in'), () => plain(false, 'such'), () => plain(true, 'in'), () => plain(true, 'there'), () => plain(true, 'such'),
+      ...(['in', 'there', 'such'] as const).flatMap((style) => [() => plain(false, style), () => plain(true, style)]),
       ...(made ? [() => ast] : []),
     ];
     for (const make of ways) {

@@ -324,7 +324,7 @@ const forEvery: P<Concl> = seq(
   [kw('对于每个'), alt(suchThat, seq([noun, letter], (noun, letter) => ({ noun, letter, such: undefined as Cond | undefined }))), kw(','), (c: Ctx, i: number) => concl(c, i)],
   (_, { noun, letter, such }, __, x) => ({ mode: x.mode, c: { t: 'such', all: true, noun, letter, ...(such && { when: such }), body: x.c } }),
 );
-const concl: P<Concl> = rule('zh.CONCL', () => alt(forEvery, map(clause, (c): Concl => ({ mode: 'is', c })), map(there, (c): Concl => ({ mode: 'is', c })), must, order));
+const concl: P<Concl> = rule('zh.CONCL', () => alt(forEvery, map(alt(clause, there, only(such, (c) => c.t === 'such' && !c.all)), (c): Concl => ({ mode: 'is', c })), must, order));
 const andSep = (() => {
   const and = words('且', '并且', '并', '同时');
   return alt(and, seq([kw(','), and], () => ''));

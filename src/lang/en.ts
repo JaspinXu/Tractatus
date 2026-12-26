@@ -398,7 +398,7 @@ const must: P<Concl> = alt(
 
 /** then for every customer B, … */
 const forEvery: P<Concl> = seq([kw('for every'), noun('sg'), letter, opt(suchThat), kw(','), (c: Ctx, i: number) => concl(c, i)], (_, noun, letter, when, __, x) => ({ mode: x.mode, c: { t: 'such', all: true, noun, letter, ...(when && { when }), body: x.c } }));
-const concl: P<Concl> = rule('en.CONCL', () => alt(forEvery, map(clause, (c): Concl => ({ mode: 'is', c })), map(there, (c): Concl => ({ mode: 'is', c })), must, order));
+const concl: P<Concl> = rule('en.CONCL', () => alt(forEvery, map(alt(clause, there, only(such, (c) => c.t === 'such' && !c.all)), (c): Concl => ({ mode: 'is', c })), must, order));
 /** “A or B”不能断言，但要读得懂，才说得出为什么不能。 */
 const orClaim: P<Concl[]> = map(only(S, (c) => c.t === 'or'), (c) => [{ mode: 'is', c }]);
 const andSep = alt(kw('and'), seq([kw(','), kw('and')], () => ''));
