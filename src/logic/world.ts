@@ -211,8 +211,7 @@ export class World {
   encode(v: Lit): V {
     if (v.t === 'text') return `=${v.s}`;
     if (v.t === 'date') return `@${dayOf(v.d)}`;
-    const u = v.unit ? this.lex.units.get(v.unit)! : undefined;
-    return `#${u ? Rat.of(v.n).mul(Rat.of(u.factor)) : v.n}`;
+    return `#${this.lex.base(v)}`;
   }
 
   term(t: Term, env: Env): V | undefined {

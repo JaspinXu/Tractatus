@@ -47,6 +47,10 @@ const letter = tok('‹甲乙丙›', (t) => {
 const number = tok('‹数字›', (t) => (t.k === 'num' ? t.s : undefined));
 const exact = (s: string) => Rat.of(s).toString();
 
+const unit: P<Id> = (c, i) => {
+  const hits = c.lex.unitWords('zh', c.toks, i);
+  return hits.length ? hits : c.miss(i, '‹单位›');
+};
 export const literal: P<Lit> = alt<Lit>(
   bind(number, (n) => alt<Lit>(
     (_c, i) => [{ v: { t: 'num', n: exact(n) }, i }],
@@ -56,6 +60,8 @@ export const literal: P<Lit> = alt<Lit>(
       return hits.length ? hits.map((h) => ({ v: { t: 'num', n: exact(n), unit: h.v }, i: h.i })) : c.miss(i, '‹单位›');
     },
   )),
+  // 每天 2 新元
+  seq([kw('每'), unit, number, unit], (_, per, n, u) => ({ t: 'num', n: exact(n), unit: u, per })),
   tok('“……”', (t) => (t.k === 'text' ? { t: 'text', s: t.s } : undefined)),
   tok('‹日期›', (t) => (t.k === 'date' ? { t: 'date', d: t.s } : undefined)),
 );
@@ -76,10 +82,11 @@ const quantity: P<{ op: Op; n: string }> = seq(
 );
 
 /** 名词，前面可以叠几个定语：“小安提交的损坏的订单”。 */
-const N: P<NounPhrase> = rule('zh.N', () => alt(
-  map(noun, (n): NounPhrase => ({ noun: n })),
-  seq([many(rel, alt(kw('、'), (_c, i) => [{ v: '', i }])), noun], (rs, n): NounPhrase => ({ noun: n, rel: rs.length > 1 ? { t: 'and', xs: rs.flatMap((r) => (r.t === 'and' ? r.xs : [r])) } : rs[0] })),
-));
+const N: P<NounPhrase> = rule('zh.N', () => {
+  const next: P<string> = (_c, i) => [{ v: '', i }];
+  const all = (rs: Cond[]): Cond => (rs.length > 1 ? { t: 'and', xs: rs.flatMap((r) => (r.t === 'and' && !r.spread ? r.xs : [r])) } : rs[0]);
+  return seq([opt(many(rel, alt(kw('、'), next))), opt(many(compound, next)), noun], (rs, cs, n): NounPhrase => (rs || cs ? { noun: n, rel: all([...(rs ?? []), ...(cs ?? [])]) } : { noun: n }));
+});
 
 /** 使得（……）的订单甲 */
 const suchThat: P<{ such: Cond | undefined; noun: Noun; letter: string }> = seq([kw('使得'), kw('('), S_, kw(')'), kw('的'), noun, letter], (_, __, such, ___, ____, n, l) => ({ such, noun: n, letter: l }));
@@ -103,6 +110,7 @@ const np0: P<NP> = rule('zh.NP0', () => alt<NP>(
   map(letter, (l) => ({ t: 'ref', letter: l })),
   map(kw('你'), () => ({ t: 'you' })),
   seq([kw('该'), noun], (_, n) => ({ t: 'ref', noun: n })),
+  seq([kw('该'), attrNoun], (_, attr) => ({ t: 'role', attr })),
   seq([kw('某'), opt(CL), N], (_, __, n) => ({ t: 'new', ...n })),
   seq([kw('一个'), N], (_, n) => ({ t: 'new', ...n })),
   seq([N, letter], (n, l) => ({ t: 'new', letter: l, ...n })),
@@ -128,11 +136,15 @@ const np1: P<NP> = rule('zh.NP1', () => (c, i) => {
   }
   return out;
 });
-const part: P<NP> = seq([np1, kw('的'), number, kw('%')], (of, _, n) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of }));
+const part: P<NP> = alt<NP>(
+  seq([np1, kw('的'), number, kw('%')], (of, _, n) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of })),
+  seq([np1, kw('的一半')], (of) => ({ t: 'part', n: '1/2', of })),
+  seq([np1, kw('的'), number, kw('倍')], (of, _, n) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: exact(n) } }, of] })),
+);
 const calc: P<NP> = rule('zh.CALC', () => (c, i) => {
   const operand: P<NP> = alt<NP>(np1, seq([kw('('), alt(calc, part), kw(')')], (_, x) => x));
   return (['+', '-', '*', '/'] as const).flatMap((op) =>
-    only(many(operand, kw(op)), (xs) => xs.length > 1 && (op === '+' || op === '*' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
+    only(many(operand, words(op, { '+': '加', '-': '减', '*': '乘以', '/': '除以' }[op])), (xs) => xs.length > 1 && (op === '+' || op === '*' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
 });
 const np: P<NP> = rule('zh.NP', () => alt<NP>(np1, calc, part));
 /** 小安、小博和小林 / 草稿或已付款 */
@@ -217,6 +229,16 @@ const adjective: P<Cond> = (c, i) =>
     if (v.parts.length !== 1 || !('lit' in first) || !/^是.+的$/.test(first.lit)) return [];
     const j = match(c.toks, i, pieces(first.lit.slice(1)));
     return j < 0 ? c.miss(i, first.lit.slice(1)) : [{ v: { t: 'pred', pred: p.id, args: [gap] } as Cond, i: j }];
+  });
+
+/** “损坏订单”“会员顾客”“延误订单”：两个词直接连起来，不说“的”。 */
+const compound: P<Cond> = (c, i) =>
+  [...c.lex.preds.values()].flatMap((p) => {
+    const v = c.lex.verb(p, 'zh');
+    const first = v.parts[0];
+    if (v.parts.length !== 1 || !('lit' in first)) return [];
+    const j = match(c.toks, i, pieces(first.lit.replace(/^是(.+?)的?$/, '$1')));
+    return j < 0 ? [] : [{ v: { t: 'pred', pred: p.id, args: [gap] } as Cond, i: j }];
   });
 
 /** 定语：以“的”收尾。“是损坏的”自带的“的”就当收尾，不再重复。 */
@@ -537,7 +559,8 @@ export class SayZh {
     if (v.t === 'date') return v.d;
     const n = Rat.of(v.n);
     if (v.pct) return `${n.mul(Rat.of(100)).show()}%`;
-    return v.unit ? `${n.show()} ${this.lex.noun(this.lex.units.get(v.unit)!, 'zh').sg}` : n.show();
+    const per = v.per ? `每${this.lex.noun(this.lex.units.get(v.per)!, 'zh').sg} ` : '';
+    return v.unit ? `${per}${n.show()} ${this.lex.noun(this.lex.units.get(v.unit)!, 'zh').sg}` : n.show();
   }
 
   /** 名词带定语。 */
@@ -551,6 +574,7 @@ export class SayZh {
       case 'lit': return this.lit(x.v);
       case 'new': return x.letter ? `${this.full(x)}${this.letter(x.letter)}` : `${x.rel ? '某个' : '某'}${this.full(x)}`;
       case 'ref': return x.letter ? this.letter(x.letter) : `该${this.noun(x.noun!)}`;
+      case 'role': return `该${this.attr(x.attr)}`;
       case 'each': return `每个${this.full(x)}`;
       case 'none':
       case 'any': return `任何${this.full(x)}`;

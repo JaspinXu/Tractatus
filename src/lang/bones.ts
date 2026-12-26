@@ -21,7 +21,7 @@ export function bones(s: Sense, lex: Lexicon): string {
   const lit = (v: Lit): string => {
     if (v.t === 'text') return `“${v.s}”`;
     if (v.t === 'date') return v.d;
-    return v.pct ? `${Rat.of(v.n).mul(Rat.of(100)).show()}%` : `${Rat.of(v.n).show()}${v.unit ? ` ${word(v.unit)}` : ''}`;
+    return v.pct ? `${Rat.of(v.n).mul(Rat.of(100)).show()}%` : `${Rat.of(v.n).show()}${v.unit ? ` ${word(v.unit)}${v.per ? `/${word(v.per)}` : ''}` : ''}`;
   };
   const term = (t: Term): string => {
     switch (t.t) {

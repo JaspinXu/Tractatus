@@ -198,6 +198,7 @@ export function definite(np: NP): boolean {
     case 'const':
     case 'lit':
     case 'agg':
+    case 'role':
     case 'list': return true;
     case 'new': return np.letter !== undefined;
     case 'attr': return np.of.t === 'new' || definite(np.of);

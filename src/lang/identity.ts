@@ -6,7 +6,6 @@
  */
 import { and, not } from './elaborate.ts';
 import type { Lexicon } from './lexicon.ts';
-import { Rat } from './rational.ts';
 import type { DefAst, Form, Id, Lit, Sense, Term, Type, Var } from './types.ts';
 
 type Label = (v: string) => string;
@@ -18,8 +17,9 @@ class Key {
   lit(v: Lit): string {
     if (v.t === 'text') return JSON.stringify(v.s);
     if (v.t === 'date') return v.d;
-    const u = v.unit ? this.lex.units.get(v.unit)! : undefined;
-    return u ? `${Rat.of(v.n).mul(Rat.of(u.factor))}[${this.lex.key(u.dim)}]` : v.n;
+    if (!v.unit) return v.n;
+    const t = this.lex.litType(v) as Extract<Type, { k: 'num' }>;
+    return `${this.lex.base(v)}[${this.lex.key(t.dim!)}${t.per ? `/${this.lex.key(t.per)}` : ''}]`;
   }
 
   term(t: Term, at: Label, depth: number): string {
@@ -105,7 +105,7 @@ class Key {
     return best;
   }
 
-  type(t: Type): string { return t.k === 'obj' ? (this.lex.kinds.has(t.kind) ? this.lex.key(t.kind) : 'you') : t.k === 'num' ? `number[${t.dim ? this.lex.key(t.dim) : ''}]` : t.k; }
+  type(t: Type): string { return t.k === 'obj' ? (this.lex.kinds.has(t.kind) ? this.lex.key(t.kind) : 'you') : t.k === 'num' ? `number[${t.dim ? this.lex.key(t.dim) : ''}${t.per ? `/${this.lex.key(t.per)}` : ''}]` : t.k; }
 
   def(d: DefAst): string {
     const L = this.lex;

@@ -380,7 +380,7 @@ function build(q: Search, s: State): { things: Thing[]; told: Told[] } | null {
   const unitOf = (f: Id) => Rat.of(lex.attrs.get(f)!.unit ? lex.units.get(lex.attrs.get(f)!.unit!)!.factor : 1);
   const lin = (t: Term): Lin | null => {
     switch (t.t) {
-      case 'val': return t.v.t === 'num' ? constant(Rat.of(t.v.n).mul(Rat.of(t.v.unit ? lex.units.get(t.v.unit)!.factor : 1))) : t.v.t === 'date' ? constant(Rat.of(Math.round(Date.parse(t.v.d) / 864e5))) : null;
+      case 'val': return t.v.t === 'num' ? constant(lex.base(t.v)) : t.v.t === 'date' ? constant(Rat.of(Math.round(Date.parse(t.v.d) / 864e5))) : null;
       case 'const': return lin({ t: 'val', v: lex.consts.get(t.id)!.v });
       case 'attr': {
         const x = t.x.t === 'attr' ? valOf(q.valueOf(t.x, s)) : valOf(t.x);

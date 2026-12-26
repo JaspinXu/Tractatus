@@ -105,6 +105,8 @@ interface Cx {
 class Elab {
   readonly lex: Lexicon;
   private refs: Ref[] = [];
+  /** 说过的“……的买家”。 */
+  private roles: Extract<Term, { t: 'attr' }>[] = [];
   private n = 0;
   /** 疑问词问的那个东西。 */
   free?: Var;
@@ -116,6 +118,7 @@ class Elab {
   }
 
   private fresh() { return `x${++this.n}`; }
+  private gapVar(cx: Cx) { return cx.gap?.x.t === 'var' ? cx.gap.x.v : undefined; }
   private isObj(t: Type): t is { k: 'obj'; kind: Id } { return t.k === 'obj'; }
 
   introduce(noun: Noun, letter: string | undefined, rel: Cond | undefined, cx: Cx, bind: Var[]): Out {
@@ -192,7 +195,16 @@ class Elab {
         const of = this.np(np.of, cx);
         const a = this.lex.attrs.get(np.attr)!;
         if (!this.isObj(of.type) || !this.lex.isa(of.type.kind, a.of)) throw new Fault('no-attribute', { attr: np.attr, type: of.type });
-        return { ...of, x: { t: 'attr', f: np.attr, x: of.x }, type: a.type };
+        const x: Term = { t: 'attr', f: np.attr, x: of.x };
+        this.roles.push(x);
+        return { ...of, x, type: a.type };
+      }
+      case 'role': {
+        // “该买家”：前面说过的那个买家。主人已经指不到的不算
+        const ok = (t: Term): boolean => (t.t === 'attr' ? ok(t.x) : t.t !== 'var' || t.v === this.gapVar(cx) || this.refs.some((r) => r.v === t.v && r.live));
+        const said = new Map(this.roles.filter((r) => r.f === np.attr && ok(r)).map((r) => [JSON.stringify(r), r]));
+        if (said.size !== 1) throw new Fault('whose', { attr: np.attr, of: this.lex.attrs.get(np.attr)!.of });
+        return { x: [...said.values()][0], type: this.lex.attrs.get(np.attr)!.type, pre: [] };
       }
       case 'const': return { x: { t: 'const', id: np.id }, type: this.lex.consts.get(np.id)!.type, pre: [] };
       case 'lit': return { x: { t: 'val', v: np.v }, type: this.lex.litType(np.v), pre: [] };
@@ -241,15 +253,20 @@ class Elab {
     if (b.k === 'date' && sameType(a, days) && op === '+') return b;
     if (a.k !== 'num' || b.k !== 'num') throw new Fault('not-a-number', { type: a.k === 'num' ? b : a });
     if (op === '+' || op === '-') {
-      if (a.dim !== b.dim) throw new Fault('units-differ', { a, b });
+      if (!sameType(a, b)) throw new Fault('units-differ', { a, b });
       return a;
     }
     if (op === '*') {
-      if (a.dim && b.dim) throw new Fault('units-differ', { a, b });
+      // 每天 2 新元 × 3 天
+      if (a.per && !b.per && b.dim === a.per) return { k: 'num', dim: a.dim };
+      if (b.per && !a.per && a.dim === b.per) return { k: 'num', dim: b.dim };
+      if (a.dim && b.dim) throw new Fault('needs-rate', { a: a.dim === DAY ? b : a, b: a.dim === DAY ? a : b });
       return a.dim ? a : b;
     }
-    if (b.dim && a.dim !== b.dim) throw new Fault('units-differ', { a, b });
-    return b.dim ? { k: 'num', dim: null } : a;
+    if (!b.dim) return a;
+    if (sameType(a, b)) return { k: 'num', dim: null };
+    if (!a.dim || a.per || b.per) throw new Fault('units-differ', { a, b });
+    return { k: 'num', dim: a.dim, per: b.dim };
   }
 
   /** 量词管到哪里：先说的管得宽。 */
@@ -386,7 +403,7 @@ class Elab {
 
   private comparable(op: Op, a: Type, b: Type): void {
     if (a.k === 'num' && b.k === 'num') {
-      if (a.dim !== b.dim) throw new Fault(a.dim && b.dim ? 'units-differ' : 'unit-missing', { a, b });
+      if (!sameType(a, b)) throw new Fault(a.dim && b.dim ? 'units-differ' : 'unit-missing', { a, b });
       return;
     }
     if (a.k !== b.k) throw new Fault('not-comparable', { a, b });

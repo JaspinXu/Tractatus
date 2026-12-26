@@ -145,7 +145,7 @@ class Expand {
     const who: NP = { t: 'ref', letter };
     const rel = about(n.rel, who);
     // 定语里指着别的东西，就等这半句话把它引出来再说
-    const later = rel && JSON.stringify(rel).replaceAll(`{"t":"ref","letter":"${letter}"}`, '').includes('"t":"ref"');
+    const later = rel && JSON.stringify(rel).replaceAll(`{"t":"ref","letter":"${letter}"}`, '').match(/"t":"(ref|role)"/);
     const rest = refill(c, fields(c).map((x, i) => (i === k ? reroot(x, who) : x)));
     return this.expand(rest, pos).map((y) => ({
       v: y.v, code,

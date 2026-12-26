@@ -340,8 +340,13 @@ export class Lexicon {
   }
 
   litType(v: Lit): Type {
-    if (v.t === 'num') return { k: 'num', dim: v.unit ? this.units.get(v.unit)!.dim : null };
-    return { k: v.t };
+    if (v.t !== 'num') return { k: v.t };
+    return { k: 'num', dim: v.unit ? this.units.get(v.unit)!.dim : null, ...(v.per && { per: this.units.get(v.per)!.dim }) };
+  }
+  /** 一个数换算到基本单位：2 小时是 1/12 天；每小时 1 新元是每天 24 新元。 */
+  base(v: Extract<Lit, { t: 'num' }>): Rat {
+    const of = (u: Id | undefined) => Rat.of(u ? this.units.get(u)!.factor : 1);
+    return Rat.of(v.n).mul(of(v.unit)).div(of(v.per));
   }
 
   /**

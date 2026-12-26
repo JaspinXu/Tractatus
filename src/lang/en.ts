@@ -119,6 +119,10 @@ const letter = tok('‹letter›', (t) => (t.k === 'word' && /^[A-Z]$/.test(t.ra
 const number = tok('‹number›', (t) => (t.k === 'num' ? t.s : undefined));
 const exact = (s: string) => Rat.of(s).toString();
 
+const unit: P<Id> = (c, i) => {
+  const hits = c.lex.unitWords('en', c.toks, i);
+  return hits.length ? hits : c.miss(i, '‹unit›');
+};
 export const literal: P<Lit> = alt<Lit>(
   bind(number, (n) => alt<Lit>(
     (_c, i) => [{ v: { t: 'num', n: exact(n) }, i }],
@@ -127,6 +131,8 @@ export const literal: P<Lit> = alt<Lit>(
       const hits = c.lex.unitWords('en', c.toks, i);
       return hits.length ? hits.map((h) => ({ v: { t: 'num', n: exact(n), unit: h.v }, i: h.i })) : c.miss(i, '‹unit›');
     },
+    // 2 SGD per day
+    seq([unit, kw('per'), unit], (u, _, per) => ({ t: 'num', n: exact(n), unit: u, per })),
   )),
   tok('“…”', (t) => (t.k === 'text' ? { t: 'text', s: t.s } : undefined)),
   tok('‹date›', (t) => (t.k === 'date' ? { t: 'date', d: t.s } : undefined)),
@@ -146,7 +152,20 @@ const quantity: P<{ op: Op; n: string }> = seq(
   (op, n) => ({ op, n: exact(n) }),
 );
 
-const N = (n: 'sg' | 'pl'): P<NounPhrase> => rule(`en.N.${n}`, () => seq([noun(n), opt(rel(n))], (noun, rel) => (rel ? { noun, rel } : { noun })));
+const eachPred = <T>(f: (p: Pred, v: VerbForm) => P<T>[]): P<T> => (c, i) =>
+  [...c.lex.preds.values()].flatMap((p) => f(p, c.lex.verb(p, 'en')).flatMap((q) => q(c, i)));
+
+/** damaged、over-limit：说一个词的性质，可以直接放在名词前面。 */
+const adjective: P<Cond> = eachPred((_, v) => {
+  const word = v.parts.length === 1 && 'lit' in v.parts[0] ? /^be ([\w-]+)$/.exec(v.parts[0].lit)?.[1] : undefined;
+  return word ? [(c, i) => (match(c.toks, i, pieces(word)) > i ? [{ v: { t: 'pred', pred: _.id, args: [{ t: 'gap' }] }, i: match(c.toks, i, pieces(word)) }] : [])] : [];
+});
+const adjectives: P<Cond> = alt(
+  map(many(adjective, alt((_c, i) => [{ v: '', i }], kw(','))), (xs): Cond => (xs.length > 1 ? { t: 'and', xs } : xs[0])),
+  only(chain(adjective, conj), (c) => c.t === 'and' || c.t === 'or'),
+);
+const both = (a?: Cond, b?: Cond): { rel?: Cond } => (a && b ? { rel: { t: 'and', xs: [a, b] } } : a || b ? { rel: a ?? b } : {});
+const N = (n: 'sg' | 'pl'): P<NounPhrase> => rule(`en.N.${n}`, () => seq([opt(adjectives), noun(n), opt(rel(n))], (adj, noun, rel) => ({ noun, ...both(adj, rel) })));
 
 const suchThat: P<Cond> = seq([kw('such that'), kw('('), S_, kw(')')], (_, __, c) => c);
 const agg: P<NP> = rule('en.AGG', () => alt<NP>(
@@ -168,7 +187,8 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   map(kw('you'), () => ({ np: { t: 'you' }, pl: true })),
   seq([THE, noun('sg')], (_, noun) => sg({ t: 'ref', noun })),
   seq([A, N('sg')], (_, n) => sg({ t: 'new', ...n })),
-  seq([opt(A), noun('sg'), letter, opt(rel('sg'))], (_, noun, letter, rel) => sg(rel ? { t: 'new', noun, letter, rel } : { t: 'new', noun, letter })),
+  seq([opt(A), opt(adjectives), noun('sg'), letter, opt(rel('sg'))], (_, adj, noun, letter, rel) => sg({ t: 'new', noun, letter, ...both(adj, rel) })),
+  seq([THE, attrNoun('sg')], (_, attr) => sg({ t: 'role', attr })),
   seq([kw('every'), N('sg')], (_, n) => sg({ t: 'each', ...n })),
   seq([kw('not every'), N('sg')], (_, n) => sg({ t: 'notall', ...n })),
   seq([kw('no'), N('sg')], (_, n) => sg({ t: 'none', ...n })),
@@ -192,13 +212,19 @@ const np1: P<Sub> = rule('en.NP1', () => (c, i) => {
   return out;
 });
 
-const part: P<NP> = seq([number, kw('%'), kw('of'), np1], (n, _, __, of) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of: of.np }));
+const part: P<NP> = alt<NP>(
+  seq([number, kw('%'), kw('of'), np1], (n, _, __, of) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of: of.np })),
+  seq([kw('half of'), np1], (_, of) => ({ t: 'part', n: '1/2', of: of.np })),
+  seq([kw('twice'), np1], (_, of) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: '2' } }, of.np] })),
+  // 0.2 SGD for every day of the book's delay
+  seq([number, unit, words('for every', 'for each'), unit, kw('of'), np1], (n, u, _, per, __, of) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: exact(n), unit: u, per } }, of.np] })),
+);
 
 /** 算式只能一种运算连着写；要混用就加括号，不靠“先乘除后加减”。 */
 const calc: P<NP> = rule('en.CALC', () => (c, i) => {
   const operand: P<NP> = alt(map(np1, (s) => s.np), seq([kw('('), alt(calc, part), kw(')')], (_, x) => x));
   return (['+', '-', '*', '/'] as const).flatMap((op) =>
-    only(many(operand, kw(op)), (xs) => xs.length > 1 && (op === '+' || op === '*' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
+    only(many(operand, words(op, { '+': 'plus', '-': 'minus', '*': 'times', '/': 'divided by' }[op])), (xs) => xs.length > 1 && (op === '+' || op === '*' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
 });
 
 const np: P<Sub> = rule('en.NP', () => alt(np1, map(calc, sg), map(part, sg)));
@@ -238,9 +264,6 @@ function pattern(parts: Part[], skip?: number): P<NP[]> {
     return open.map((s) => ({ v: s.args, i: s.i }));
   };
 }
-
-const eachPred = <T>(f: (p: Pred, v: VerbForm) => P<T>[]): P<T> => (c, i) =>
-  [...c.lex.preds.values()].flatMap((p) => f(p, c.lex.verb(p, 'en')).flatMap((q) => q(c, i)));
 
 /** 用户定义的动词和性质。 */
 const verb = (form: VForm, skip?: 'one'): P<Cond> => eachPred((p, v) => {
@@ -307,7 +330,9 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       seq([who, bind(np1, (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)))], (_, c) => c),
       seq([kw('whose'), chainOf, vp1('sg')], (_, of, c) => fill(c, of({ t: 'gap' }))),
     );
-    return chain(one, conj);
+    // “every order Ann places”：that 可以不说，但只能说一项，不然接到哪里就看不清了
+    const bare = bind(np1, (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)));
+    return alt(chain(one, conj), bare);
   });
 }
 
@@ -670,7 +695,7 @@ export class Say {
     if (v.pct) return `${n.mul(Rat.of(100)).show()}%`;
     if (!v.unit) return n.show();
     const f = this.lex.noun(this.lex.units.get(v.unit)!, 'en');
-    return `${n.show()} ${n.toString() === '1' ? f.sg : f.pl ?? f.sg}`;
+    return `${n.show()} ${n.toString() === '1' ? f.sg : f.pl ?? f.sg}${v.per ? ` per ${this.lex.noun(this.lex.units.get(v.per)!, 'en').sg}` : ''}`;
   }
 
   plural(np: NP): boolean {
@@ -691,6 +716,7 @@ export class Say {
         return x.letter ? `${n} ${x.letter}${tail}` : `${article(n)} ${n}${tail}`;
       }
       case 'ref': return x.letter ?? `the ${this.noun(x.noun!)}`;
+      case 'role': return `the ${this.attr(x.attr)}`;
       case 'each': return `every ${more(x, 'sg')}`;
       case 'none': return `no ${more(x, 'sg')}`;
       case 'any': return `any ${more(x, 'sg')}`;

@@ -32,7 +32,8 @@ class Show {
     if (t.k === 'num') {
       if (!t.dim) return this.lang === 'en' ? 'a plain number' : '不带单位的数';
       const u = this.lex.noun(this.lex.units.get(t.dim)!, this.lang);
-      return this.lang === 'en' ? `a number of ${u.pl ?? u.sg}` : `以${u.sg}计的数`;
+      const per = t.per ? this.lex.noun(this.lex.units.get(t.per)!, this.lang).sg : '';
+      return this.lang === 'en' ? `a number of ${u.pl ?? u.sg}${per && ` per ${per}`}` : `以${per && `每${per}多少`}${u.sg}计的数`;
     }
     return this.lang === 'en' ? { text: 'a text', date: 'a date' }[t.k] : { text: '文本', date: '日期' }[t.k];
   }
@@ -40,6 +41,7 @@ class Show {
     const u = this.lex.noun(this.lex.units.get(id)!, this.lang);
     return this.lang === 'en' ? u.pl ?? u.sg : u.sg;
   }
+  unit1(id: Id): string { return this.lex.noun(this.lex.units.get(id)!, this.lang).sg; }
   /** 这个动词造的一个半句话：a customer places an order。只用在英文句子的诊断里。 */
   example(id: Id): string {
     const args = this.lex.preds.get(id)!.places.map((t): NP => (t.k === 'obj' && t.kind !== 'k:#you' ? { t: 'new', noun: { kind: t.kind } } : { t: 'you' }));
@@ -214,6 +216,11 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `${cap(s.type(a.a))} and ${s.type(a.b)} do not go together.`,
     zh: (a, s) => `${s.type(a.a)}和${s.type(a.b)}放不到一起。`,
   },
+  'needs-rate': {
+    ref: '2.0141',
+    en: (a, s) => `${cap(s.type(a.a))} times ${s.type(a.b)} is neither. For so many ${s.unit(a.a.dim)} a ${s.unit1(a.b.dim)}, write “2 ${s.unit(a.a.dim)} per ${s.unit1(a.b.dim)} × …”.`,
+    zh: (a, s) => `${s.type(a.a)}乘${s.type(a.b)}，得出来的什么也不是。每${s.unit1(a.b.dim)}多少${s.unit(a.a.dim)}，写成“每${s.unit1(a.b.dim)} 2 ${s.unit(a.a.dim)} × ……”。`,
+  },
   'unit-missing': {
     ref: '2.0141',
     en: (a, s) => `A number of what? The other side is measured in ${s.unit((a.a.dim ?? a.b.dim) as Id)}; write the unit.`,
@@ -342,6 +349,11 @@ const TEXTS: Record<string, Text> = {
     ref: '3.25',
     en: () => 'Several names, and an “a”, “every” or number beside them: this can be read in more than one way. Write one clause for each name.',
     zh: () => '并列着几个名字，旁边又有“某”“每个”或者个数，读法就不止一种了。请每个名字写一句。',
+  },
+  whose: {
+    ref: '3.3',
+    en: (a, s) => `Whose ${s.attr(a.attr)}? Write “the ${s.noun({ kind: a.of })}'s ${s.attr(a.attr)}”.`,
+    zh: (a, s) => `“该${s.attr(a.attr)}”是谁的？写成“该${s.noun({ kind: a.of })}的${s.attr(a.attr)}”。`,
   },
   'bare-noun': {
     ref: '4.002',

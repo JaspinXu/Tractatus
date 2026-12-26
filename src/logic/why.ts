@@ -5,6 +5,7 @@ import type { Program } from '../lang/compile.ts';
 import { SURFACES } from '../lang/compile.ts';
 import { isAuto } from '../lang/elaborate.ts';
 import { Unsayable } from '../lang/en.ts';
+import { DAY } from '../lang/lexicon.ts';
 import { Rat } from '../lang/rational.ts';
 import { pangu } from '../lang/zh.ts';
 import type { Cond, Form, Id, Lang, Lit, NP, Term, Var } from '../lang/types.ts';
@@ -39,24 +40,31 @@ export class Teller {
   // ── 值 ──
 
   /** 值写成话要用什么单位：跟着它的来处。 */
-  private measure(t: Term | undefined): { unit?: Id; pct?: true } {
+  private measure(t: Term | undefined): { unit?: Id; per?: Id; pct?: true } {
+    const of = (v: Lit) => (v.t === 'num' ? { ...(v.unit && { unit: v.unit }), ...(v.per && { per: v.per }), ...(v.pct && { pct: true as const }) } : {});
     switch (t?.t) {
       case 'attr': {
         const a = this.p.lex.attrs.get(t.f)!;
         return { ...(a.unit && { unit: a.unit }), ...(a.pct && { pct: true }) };
       }
-      case 'const': {
-        const v = this.p.lex.consts.get(t.id)!.v;
-        return v.t === 'num' ? { ...(v.unit && { unit: v.unit }), ...(v.pct && { pct: true }) } : {};
-      }
-      case 'val': return t.v.t === 'num' ? { ...(t.v.unit && { unit: t.v.unit }), ...(t.v.pct && { pct: true }) } : {};
+      case 'const': return of(this.p.lex.consts.get(t.id)!.v);
+      case 'val': return of(t.v);
       case 'agg': return this.measure(t.of);
       case 'calc': {
-        const a = this.measure(t.a);
-        return a.unit ? a : this.measure(t.b).unit ? this.measure(t.b) : {};
+        if (t.op === '-' && this.dated(t.a) && this.dated(t.b)) return { unit: DAY };
+        const [a, b] = [this.measure(t.a), this.measure(t.b)];
+        const dim = (u: Id) => this.p.lex.units.get(u)!.dim;
+        // 每天 2 新元 × 3 天是新元；新元 ÷ 天是每天多少新元；新元 ÷ 新元只是一个数
+        if (t.op === '*' && ((a.per && b.unit) || (b.per && a.unit))) return { unit: a.per ? a.unit : b.unit };
+        if (t.op === '/' && a.unit && b.unit) return dim(a.unit) === dim(b.unit) ? {} : { unit: a.unit, per: b.unit };
+        return a.unit ? a : b.unit ? b : {};
       }
       default: return {};
     }
+  }
+  private dated(t: Term): boolean {
+    const { lex } = this.p;
+    return t.t === 'attr' ? lex.attrs.get(t.f)!.type.k === 'date' : t.t === 'const' ? lex.consts.get(t.id)!.type.k === 'date' : t.t === 'val' ? t.v.t === 'date' : t.t === 'agg' ? !!t.of && this.dated(t.of) : t.t === 'calc' && t.op !== '-' && (this.dated(t.a) || this.dated(t.b));
   }
   np(v: V, from?: Term): NP {
     const other = this.alias?.(v);
@@ -66,7 +74,7 @@ export class Teller {
     if (v[0] === '#') {
       const m = this.measure(from);
       const n = Rat.of(v.slice(1));
-      lit = { t: 'num', n: (m.unit ? n.div(Rat.of(this.p.lex.units.get(m.unit)!.factor)) : n).toString(), ...m };
+      lit = { t: 'num', n: n.div(this.p.lex.base({ t: 'num', n: '1', ...m })).toString(), ...m };
     } else if (v[0] === '=') lit = { t: 'text', s: v.slice(1) };
     else if (v[0] === '@') lit = { t: 'date', d: isoOf(Number(v.slice(1))) };
     else return { t: 'name', id: v };

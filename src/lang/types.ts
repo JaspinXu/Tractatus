@@ -13,7 +13,8 @@ export type Id = string;
 export type Op = '=' | '!=' | '<' | '<=' | '>' | '>=';
 
 /** 一个位置上能放什么：某种事物，或者数（可带单位）、文本、日期。 */
-export type Type = { k: 'obj'; kind: Id } | { k: 'num'; dim: Id | null } | { k: 'text' } | { k: 'date' };
+/** per：每天多少新元，乘上天数就是新元。 */
+export type Type = { k: 'obj'; kind: Id } | { k: 'num'; dim: Id | null; per?: Id } | { k: 'text' } | { k: 'date' };
 
 // ── AST ────────────────────────────────────────────────────────────────
 
@@ -25,7 +26,7 @@ export interface Noun {
 
 /** 字面值。数一律写成分数字符串（"30"、"1/3"），保证精确。 */
 export type Lit =
-  | { t: 'num'; n: string; unit?: Id; pct?: boolean }
+  | { t: 'num'; n: string; unit?: Id; per?: Id; pct?: boolean }
   | { t: 'text'; s: string }
   | { t: 'date'; d: string };
 
@@ -50,6 +51,8 @@ export type NP =
   | { t: 'howmany'; noun: Noun; rel?: Cond }
   /** bare：说实际的个数（“2 个订单”），只用在解释里。 */
   | { t: 'count'; op: Op; n: string; noun: Noun; rel?: Cond; bare?: true }
+  /** 前面说过某订单的买家，后面的“该买家”。 */
+  | { t: 'role'; attr: Id }
   /** 几个名字并列：Ann and Bob / 草稿或已付款。读法展开之后就没有它了。 */
   | { t: 'list'; op: 'and' | 'or'; xs: NP[] }
   | { t: 'attr'; attr: Id; of: NP }
