@@ -166,6 +166,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['任何顾客都不得提交损坏的订单。', 'bare-noun', '损坏的订单'],
   ['如果某订单是损坏的且账龄超过 7 天，则该订单是可退款的。', 'bare-attr', '账龄'],
   ['Customers must place at least 1 order.', 'bare-noun', 'Customers'],
+  ['Customers must be members.', 'bare-noun', 'Customers'],
   ['If a customer places orders, then the customer is a member.', 'bare-noun', 'orders'],
   ['If order is late, then refund the order.', 'bare-noun', 'order'],
   ['If an order is damaged and age is more than 7 days, then the order is refundable.', 'bare-attr', 'age'],

@@ -115,6 +115,7 @@ then the order is refundable.`,
   ['Every order that is damaged or late is refundable.', '每个损坏的或延误的订单都是可退款的。'],
   ['No order may be damaged and late.', '任何订单都不得（是损坏的且延误）。'],
   ['Ann and Bob are not members.', '小安和 Bob 不是会员。'],
+  ['Ann and Bob must be members.', '小安和 Bob 必须是会员。'],
   ['Are Ann and Bob members?', '小安和 Bob 是会员吗？'],
   ['At least 2 customers who are not members must place O1.', '至少 2 个不是会员的顾客必须提交 O1。'],
   // that 可以不说

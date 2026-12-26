@@ -291,6 +291,8 @@ function paint(): void {
     // 另一边
     for (const l of LANGS) {
       const t = field(row, l);
+      // 写完了却读不懂：另一边还留着上一句的译文就误导人了。没写完时先留着，免得闪
+      if (row.kind === 'text' && l !== row.src && !row.both && problem && problem.code !== 'unfinished') row.text[l] = '';
       if (row.kind === 'text' && x?.id && l !== row.src && !row.both && x.ast) {
         let text = '';
         if (x.ast.t === 'def') t.placeholder = l === 'en' ? 'Say it in English' : '用中文怎么说';
