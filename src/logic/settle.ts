@@ -3,12 +3,13 @@
  * 定了之后怎么改是机械的：让步的那条加上“除非（赢的那条的条件）”。每个办法都重新核对过，矛盾确实消失才给出来。
  */
 import { toCond } from '../lang/canon.ts';
-import { compile, type Item, type Program } from '../lang/compile.ts';
+import type { Item, Program } from '../lang/compile.ts';
 import { and, elaborate } from '../lang/elaborate.ts';
 import { Unsayable } from '../lang/en.ts';
 import { Fault } from '../lang/fault.ts';
 import type { Cond, Form, Lang, NP, RuleAst, Sense, Term, Var } from '../lang/types.ts';
 import { conflicts, type Conflict } from './conflict.ts';
+import { toRules } from './rules.ts';
 
 export interface Way {
   /** 哪一句赢。 */
@@ -74,13 +75,13 @@ export function settle(p: Program, c: Conflict): Way[] {
     const ast = yields(p.items[loser], p.items[winner]);
     if (!ast) continue;
     try {
-      const sense = elaborate(ast, p.lex);
+      const sense = elaborate(ast, p.lex) as RuleSense;
       const text = { en: p.say({ ast, sense }, 'en'), zh: p.say({ ast, sense }, 'zh') };
-      const x = p.items[loser];
-      const q = compile(p.src.slice(0, x.a) + text[x.lang] + p.src.slice(x.link?.b ?? x.b));
-      const left = conflicts(q);
+      // 只换掉这一条，别的都不动，再找一遍
+      const items = p.items.map((x, i) => (i === loser ? { ...x, ast, sense, rules: toRules(sense) } : x));
+      const left = conflicts(Object.assign(Object.create(Object.getPrototypeOf(p)) as Program, p, { items }));
       const gone = !left.some((d) => d.sides?.[0] === yes && d.sides[1] === no);
-      if (!q.problems.length && gone && left.length < before) out.push({ wins: winner, item: loser, text });
+      if (gone && left.length < before) out.push({ wins: winner, item: loser, text });
     } catch (e) {
       if (!(e instanceof Fault)) throw e;
     }
