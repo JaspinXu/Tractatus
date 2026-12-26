@@ -199,6 +199,8 @@ then the order is refundable.`,
   ['If a customer is a gold customer who refers Ann, then the customer is a member.', '如果某顾客是推荐小安的黄金顾客，则该顾客是会员。'],
   ['Every order is a damaged order.', '每个订单都是损坏的订单。'],
   ['Is O1 a damaged order?', 'O1 是损坏的订单吗？'],
+  ["If an order's buyer is a member, then refund the order.", '如果某订单的买家是某会员，则为该订单退款。'],
+  ["If an order's buyer is not a member, then refund the order.", '如果某订单的买家不是某个会员，则为该订单退款。'],
 
   // 被动句，只要说了是谁做的
   ['Every order placed by Ann is refundable.', '小安提交的每个订单都是可退款的。'],

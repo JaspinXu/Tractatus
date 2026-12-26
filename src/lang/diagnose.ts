@@ -83,12 +83,14 @@ export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault {
     for (let i = 0; i < toks.length; i++) {
       const t = toks[i];
       if (t.k !== 'word' && t.k !== 'punct') continue;
-      const isKnown = t.k === 'punct' || EN_WORDS.has(t.s) || verbs.has(t.s) || L.knows('en', t.s) || (/^[A-Z]$/.test(t.raw) && t.raw !== 'I');
+      const isKnown = t.k === 'punct' || EN_WORDS.has(t.s) || (t.s.startsWith('non-') && L.knows('en', t.s.slice(4))) || verbs.has(t.s) || L.knows('en', t.s) || (/^[A-Z]$/.test(t.raw) && t.raw !== 'I');
       // every order that Ann places 里的 that 连着前面的名词；refund that order 才是在指
       const trap = t.s === 'that' && (!L.nouns('en', 'sg', toks, i + 1).length || ends(L, 'en', toks, i)) ? undefined : trapAt(i);
       if (trap && (!isKnown || (i >= far - 1 && i <= far + 1 && !known(i)))) return new Fault('trap', { word: text(i, i + trap.n), trap: trap.trap }, i);
       if (!isKnown) {
         const pred = verbOf(t.s, L);
+        // placed by Ann：说了是谁，这个词没有毛病
+        if (pred && toks.slice(i + 1, i + 9).some((x) => x.s === 'by')) continue;
         if (pred && tensed(toks, i, L)) {
           const have = ['has', 'have', 'had'].includes(toks[i - 1]?.s) ? 1 : 0;
           return new Fault('tense', { word: text(i - have, i + 1), pred }, i - have);

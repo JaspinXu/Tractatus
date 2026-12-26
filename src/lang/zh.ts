@@ -341,7 +341,7 @@ const passive: P<Cond> = rule('zh.PASSIVE', () => {
   );
 });
 /** 是损坏的订单 / 是推荐小安的顾客 */
-const kindOf: P<Cond> = rule('zh.WHAT', () => seq([opt(kw('一个')), only(N, (n) => !!n.rel)], (_, n): Cond => ({ t: 'isa', a: gap, kind: n.noun.kind, rel: stack([...(n.noun.prop ? [{ t: 'pred', pred: n.noun.prop, args: [gap] } as Cond] : []), n.rel!]) })));
+const kindOf: P<Cond> = rule('zh.WHAT', () => only(seq([opt(words('一个', '某个', '某')), only(N, (n) => !!(n.rel || n.noun.prop))], (one, n): Cond | null => (n.rel || one ? { t: 'isa', a: gap, kind: n.noun.kind, rel: stack([...(n.noun.prop ? [{ t: 'pred', pred: n.noun.prop, args: [gap] } as Cond] : []), ...(n.rel ? [n.rel] : [])]) } : null)), (c) => c !== null) as P<Cond>);
 const described: P<Cond> = alt(seq([kw('是'), kindOf], (_, c) => c), seq([kw('不是'), kindOf], (_, c) => negate(c)!));
 
 const vp1: P<Cond> = rule('zh.VP1', () => alt(verb(), copula, passive, described));
