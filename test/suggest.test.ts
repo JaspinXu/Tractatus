@@ -36,6 +36,15 @@ test('中文：下一个词', () => {
   has('小安提', 'zh', '提交');
 });
 
+test('先提示说得通的：订单不会是会员', () => {
+  const got = suggest(p, 'Every order that ', 'en');
+  assert.ok(got.includes('is damaged') && !got.includes('is a member'), got.join(' | '));
+  assert.ok(!got.includes('refunds'), '要由“你”来做的事，不能安在订单头上');
+  assert.ok(suggest(p, 'If a customer ', 'en').includes('is a member'));
+  assert.ok(suggest(p, 'If an order is refundable, then ', 'en').includes('refund'));
+  assert.ok(!suggest(p, '每个订单都', 'zh').includes('是会员'));
+});
+
 test('接上去：重叠的部分不重复', () => {
   assert.equal(complete('Every order that is da', 'is damaged', 'en'), 'Every order that is damaged');
   assert.equal(complete('Every cus', 'customer', 'en'), 'Every customer');

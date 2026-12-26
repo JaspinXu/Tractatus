@@ -97,6 +97,7 @@ function newRow(init: Partial<Row> = {}): Row {
     t.addEventListener('input', () => typed(row, l));
     t.addEventListener('keydown', (e) => keys(e, row, l));
     t.addEventListener('focus', () => ((active = { row, lang: l }), tiles()));
+    t.addEventListener('blur', () => program?.problems.some((x) => x.code === 'unfinished') && setTimeout(paint));
     t.addEventListener('paste', (e) => pasted(e, row));
     t.closest('.cell')!.addEventListener('pointerdown', (e) => {
       if (e.target !== t) (e.preventDefault(), t.focus());
@@ -162,8 +163,13 @@ function typed(row: Row, l: Lang): void {
   // 定义和标题两边各写各的；别的句子，动了哪边哪边就是原文
   if (def && l !== row.src && row.text[row.src].trim()) row.both = !!v.trim();
   else if (!(def && l === row.src)) (row.src = l), (row.both = false);
-  update();
+  // 文字长了，一次重算要久一点：等手停下来再算
+  clearTimeout(later);
+  if (cost < 45) update();
+  else later = setTimeout(update, 110);
 }
+let later: ReturnType<typeof setTimeout> | undefined;
+let cost = 0;
 const itemOf = new Map<Row, number>();
 const isDef = (row: Row) => program?.items[itemOf.get(row) ?? -1]?.ast?.t === 'def';
 
@@ -241,6 +247,7 @@ let clashes: Record<Lang, Conflict[]>;
 let last = { text: '', at: [] as { row: Row; a: number }[] };
 
 function update(): void {
+  const from = performance.now();
   if (rows.at(-1)?.text.en || rows.at(-1)?.text.zh || rows.at(-1)?.kind !== 'text') {
     const extra = newRow({ src: rows.at(-1)?.src ?? 'en' });
     rows.push(extra);
@@ -256,6 +263,7 @@ function update(): void {
   reports = { en: judge(program, { lang: 'en', told, no }), zh: judge(program, { lang: 'zh', told, no }) };
   clashes = { en: conflicts(program, 'en'), zh: conflicts(program, 'zh') };
   paint();
+  cost = performance.now() - from;
   try {
     localStorage.setItem('tractatus', last.text);
   } catch {
@@ -271,6 +279,8 @@ function paint(): void {
     const i = itemOf.get(row);
     const x = i === undefined ? undefined : program.items[i];
     const problem = i === undefined ? undefined : program.problems.find((p) => p.item === i);
+    // 正在写的句子还没写完，不急着说它不对
+    const writing = problem?.code === 'unfinished' && active?.row === row && !!row.el.contains(document.activeElement);
     const paradox = i === undefined ? undefined : reports.en.problems.find((p) => p.item === i && p.code === 'paradox');
     const blank = !row.text.en.trim() && !row.text.zh.trim();
     const mine = clashes.en.flatMap((c, k) => (i !== undefined && c.items.includes(i) ? [k] : []));
@@ -290,6 +300,7 @@ function paint(): void {
         }
         row.text[l] = text;
       } else if (blank) t.placeholder = rows.length === 1 || row === rows.at(-1) ? (l === 'en' ? 'Write a sentence, or ask a question' : '写一句话，或者问一个问题') : '';
+      if (!blank && !(row.kind === 'text' && x?.ast?.t === 'def')) t.placeholder = '';
       if (t.value !== row.text[l]) t.value = row.text[l];
       t.closest('.cell')!.classList.toggle('src', l === row.src || row.both);
       if (!CSS.supports('field-sizing', 'content')) (t.style.height = 'auto'), (t.style.height = `${t.scrollHeight}px`);
@@ -298,7 +309,7 @@ function paint(): void {
 
     row.el.classList.toggle('head', row.kind === 'head');
     row.el.classList.toggle('note', row.kind === 'note');
-    row.el.classList.toggle('broken', !!(problem || paradox));
+    row.el.classList.toggle('broken', !!(problem || paradox) && !writing);
     row.el.classList.toggle('stale', !!problem);
     row.el.classList.toggle('clash', mine.length > 0 && !problem);
     if (row.kind === 'head' && !blank) section++;
@@ -316,7 +327,7 @@ function paint(): void {
       const f = x.logic || (x.key ?? '');
       lines.push(pair('line bones', { en: `${esc(f)}`, zh: `两种语言共用的指纹：${x.id}` }));
     }
-    if (problem || paradox) {
+    if ((problem || paradox) && !writing) {
       const p = (problem ?? paradox)!;
       lines.push(pair('line trouble', { en: esc(program.tell(p, 'en')), zh: esc(program.tell(p, 'zh')) }));
       for (const [k, r] of (p.readings ?? []).entries()) lines.push(pair(`reading" type="button" data-row="${row.id}" data-read="${k}`, { en: esc(r.en), zh: esc(r.zh) }, glyph(r.id), 'button'));
@@ -356,7 +367,8 @@ function scene(k: number): string {
 function status(): void {
   const r = reports.en;
   const said = program.items.filter((x) => x.id).length;
-  const bad = { read: program.problems.length + r.problems.filter((x) => x.code === 'paradox').length, clash: clashes.en.length + r.clashes.length, rest: r.broken.length + r.failed.length };
+  const writing = active?.row.el.contains(document.activeElement) ? itemOf.get(active.row) : undefined;
+  const bad = { read: program.problems.filter((x) => !(x.code === 'unfinished' && x.item === writing)).length + r.problems.filter((x) => x.code === 'paradox').length, clash: clashes.en.length + r.clashes.length, rest: r.broken.length + r.failed.length };
   const en: string[] = [];
   const zh: string[] = [];
   if (bad.read) en.push(`${bad.read} not clear yet`), zh.push(`${bad.read} 句还没说清楚`);

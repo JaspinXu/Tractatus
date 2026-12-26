@@ -307,7 +307,7 @@ export class Program {
           const kind = /^‹(.+)›$/.exec(w)?.[1];
           if (kind) (fill[kinds[kind] ?? kind]?.() ?? []).forEach((x) => words.add(x));
           else if (common.includes(w)) glue.add(w);
-          else if (w && !keywordSet.has(w)) words.add(w);
+          else if (w && !keywordSet.has(w) && !/[…“”]/.test(w) && this.apt(w, toks.slice(0, n), lang)) words.add(w);
         }
       }
       // 定义句不归文法管，单独提示
@@ -327,6 +327,28 @@ export class Program {
       if (hits.length) return unique(open ? [...next, ...hits] : hits, lang === 'en' && k === toks.length && !open);
     }
     return unique(next, lang === 'en' && !toks.length);
+  }
+
+  /** 这个谓语接在这里说得通吗：看离得最近的名词是不是它的主语该有的那一种。 */
+  private apt(word: string, before: Tok[], lang: Lang): boolean {
+    const L = this.lex;
+    const mine = [...L.preds.values()].filter((p) => {
+      const first = L.verb(p, lang).parts[0];
+      return 'lit' in first && (lang === 'en' ? inflections(L.verb(p, 'en')).includes(pieces(word)[0]) && pieces(first.lit).slice(1).every((x) => pieces(word).includes(x)) : first.lit === word || first.lit === `是${word}`);
+    });
+    if (!mine.length) return true;
+    let last: string | undefined;
+    for (let i = 0; i < before.length; i++) {
+      if (before[i].s === 'you' || before[i].s === '你' || before[i].s === 'then' || before[i].s === '则' || before[i].s === 'not') last = 'k:#you';
+      const hit = [...L.nouns(lang, 'sg', before, i), ...L.nouns(lang, 'pl', before, i)][0]?.v.kind ?? L.nameWords(before, i).map((h) => L.names.get(h.v)!.kind)[0];
+      if (hit) last = hit;
+    }
+    const you = 'k:#you';
+    return mine.some((p) => {
+      const s = p.places[0];
+      if (s.k !== 'obj') return true;
+      return s.kind === you ? !last || last === you : !!last && last !== you && L.overlap(s.kind, last);
+    });
   }
 
   /** 拼写最接近的已知词。 */
