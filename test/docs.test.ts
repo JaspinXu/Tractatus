@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { compile, judge } from '../src/index.ts';
 
-const DOCS = ['docs/language.md', 'README.md', 'README.en.md', 'skills/tractatus/SKILL.md', 'docs/guide.md'].filter((f) => existsSync(f));
+const DOCS = ['docs/language.md', 'README.md', 'README.en.md', 'skills/tractatus/SKILL.md'].filter((f) => existsSync(f));
 
 for (const file of DOCS) {
   const blocks = [...readFileSync(file, 'utf8').matchAll(/^```tractatus([^\n]*)\n([\s\S]*?)^```$/gm)].map((m) => ({ tag: m[1].trim(), text: m[2] }));

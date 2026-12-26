@@ -1,10 +1,10 @@
 # 语言 · The language
 
-编号对应《逻辑哲学论》的七个命题。左边说中文，右边说英文，说的是同一件事。
+编号对应《逻辑哲学论》的七个命题。每条先中文、后英文，说的是同一件事。
 The numbers follow the seven propositions of the *Tractatus*. Chinese first, English second, one meaning.
 
-本页的每个例子都由 `test/docs.test.ts` 逐句核对：绿色的必须读得懂，标着“拒绝”的必须被拒绝。
-Every example on this page is checked by `test/docs.test.ts`: the plain ones must be understood, the ones marked *refused* must be refused.
+本页的每个例子都由 `test/docs.test.ts` 逐句核对：平常的必须读得懂，标着 ✗ 的必须句句被拒绝。
+Every example on this page is checked by `test/docs.test.ts`: the plain ones must be understood, and every sentence marked ✗ must be refused.
 
 ---
 
@@ -144,6 +144,8 @@ No customer who places at least 3 orders refers Bob. = 任何提交至少 3 个�
 **3.25** 有两种读法的句子不收，两种读法都列出来，由作者挑。下面这些都是人人都写、又人人各有理解的句子。
 A sentence with two readings is not accepted; both are listed and the author picks. These are sentences everyone writes and everyone reads their own way.
 
+✗ 不收 · Refused
+
 ```tractatus refused
 Every order is not refundable.
 Every customer places an order.
@@ -158,6 +160,7 @@ Conditions are joined by `and` or `or` (which includes both). To mix them, use b
 
 ```tractatus
 If an order's status is paid and (the order is damaged or the order's total is less than 5 SGD), then the order is refundable.
+If an order is damaged or the order's total is less than 5 SGD, then the order is refundable.
 
 对于每个顾客，如果以下任一项成立：
 - 该顾客是会员
@@ -251,6 +254,8 @@ Do not refund an order that has a coupon.
 **4.5** 没说死的话不能断言：有那么一个、两样里有一样、不超过某数。作为条件和要求都可以。
 What leaves something open cannot be asserted: that there is some order, that one of two things is so, that a value is below a bound. As a condition or a requirement it is fine.
 
+✗ 不收 · Refused
+
 ```tractatus refused
 There is an order that is damaged.
 O1 is damaged or O1 is refundable.
@@ -295,6 +300,8 @@ There are finitely many things, each attribute has at most one value, and rules 
 
 **7.1** 没定义的词不猜；易歧义的词不收，并说明为什么、该怎么写。
 An undefined word is not guessed at; an ambiguous word is refused, with the reason and what to write instead.
+
+✗ 不收 · Refused
 
 ```tractatus refused
 Carol places O1.
