@@ -88,7 +88,7 @@ function refill(c: Cond, xs: NP[]): Cond {
   }
 }
 
-const plain = (n: Full) => ({ noun: n.noun, ...(n.rel && { rel: n.rel }) });
+const plain = (n: Full): { noun: Noun; rel?: Cond } => ({ noun: n.noun, ...(n.rel && { rel: n.rel }) });
 const none = (n: Full): NP => ({ t: 'none', ...plain(n) });
 /** 至少一个。 */
 const one = (n: Full): NP => ({ t: 'count', op: '>=', n: '1', ...plain(n) });
@@ -197,6 +197,7 @@ class Expand {
     const r = root(c.subj);
     const put = (y: NP): Cond => ({ ...c, subj: reroot(c.subj, y) });
     if (r.t === 'any') return this.apply(put(this.asking || pos === 'fixed' || pos === 'sum' ? one(r) : pos === 'concl' ? { ...r, t: 'each' } : { ...r, t: 'new' }) as typeof c, pos);
+    if (pos === 'concl' && r.t === 'new' && r.some) return this.apply(put(one(r)) as typeof c, pos);
     if (pos === 'concl' && r.t === 'new') {
       const letter = this.letter();
       const one: Cond = { t: 'such', op: '>=', n: '1', noun: r.noun, letter, body: all(about(r.rel, { t: 'ref', letter }), put({ t: 'ref', letter })), made: true };
@@ -260,6 +261,7 @@ class Expand {
     for (let k = 0; k < xs.length; k++) {
       const r = root(xs[k]);
       if (r.t !== 'new') continue;
+      if (pos === 'concl' && k === 0 && r.some) return this.cond(put(0, one(r)), pos);
       if (pos === 'concl' && k === 0) return again('bare-a', put(0, { t: 'each', ...plain(r) }), this.such(r, c, 0));
       const under = pos === 'fixed' || pos === 'sum' || q.slice(0, k).some(Boolean) || (neg && (k > 0 || pos === 'rel'));
       if (pos !== 'concl' && !under) continue;

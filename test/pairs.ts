@@ -91,6 +91,8 @@ then the order is refundable.`,
   ['If any order is late, then refund the order.', '如果任何订单延误，则为该订单退款。'],
   ['If a customer places any order that is late, then the customer is a member.', '如果某顾客提交任何延误的订单，则该顾客是会员。'],
   ['Does Ann place any order?', '小安提交任何订单吗？'],
+  ['If a customer places O1, then refund O1.', '如果有顾客提交 O1，则为 O1 退款。'],
+  ['If an order is late, then refund the order.', '如果有订单延误，则为该订单退款。'],
   // 在一句话的开头是“每一个”
   ['Any order that is late is refundable.', '任何延误的订单都是可退款的。'],
   ['Any order that is late is not refundable.', '任何延误的订单都不是可退款的。'],

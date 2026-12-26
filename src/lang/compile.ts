@@ -320,7 +320,7 @@ export class Program {
       }
       let j = far;
       while (j < toks.length && (toks[j].k === 'han' || toks[j].k === 'word') && !known(j) && (j === far || !phrase(j))) j++;
-      if (j > far) return new Fault('undefined', { word: text(far, j), near: this.near(text(far, j)) }, far);
+      if (j > far && !phrase(far)) return new Fault('undefined', { word: text(far, j), near: this.near(text(far, j)) }, far);
     }
 
     const want = [...c.want].filter(Boolean).slice(0, 8);

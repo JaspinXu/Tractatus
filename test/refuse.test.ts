@@ -195,6 +195,10 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['不是每个订单都必须是损坏的。', 'not-must'],
   ['If an order is damaged, then the order is refundable and refund the order, unless Ann is a member.', 'unless-two'],
   ['如果某订单是损坏的，则该订单是可退款的，且该订单延误，除非小安是会员。', 'unless-two'],
+  ['有顾客提交 O1。', 'needs-name'],
+  // 文法里的词不是“没定义的词”
+  ['每个小安或 Bob 提交的订单都延误。', 'cannot-read'],
+  ['如果某订单延误，则除非该订单是损坏的，该订单是可退款的。', 'cannot-read'],
   // 说了多少，没说哪几个
   ['No customer places more than 2 orders.', 'bound-count'],
   ['没有顾客提交超过 2 个订单。', 'bound-count'],

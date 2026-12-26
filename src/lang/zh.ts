@@ -269,7 +269,11 @@ function attach(subj: NP, body: Cond, all: boolean): Cond {
   }
   return fill(body, s);
 }
-const clauseOf = (ok: (s: NP) => boolean): P<Cond> => bind(only(np2, ok), (s) => seq([opt(kw('都')), vp], (all, b) => attach(s, b, !!all)));
+const clauseOf = (ok: (s: NP) => boolean): P<Cond> => alt(
+  bind(only(np2, ok), (s) => seq([opt(kw('都')), vp], (all, b) => attach(s, b, !!all))),
+  // 如果有订单延误，则为该订单退款
+  seq([kw('有'), N, vp], (_, n, b) => fill(b, { t: 'new', some: true, ...n })),
+);
 const clause: P<Cond> = rule('zh.CLAUSE', () => clauseOf(subject));
 
 function S_(c: Ctx, i: number) { return S(c, i); }

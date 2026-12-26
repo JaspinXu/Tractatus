@@ -39,7 +39,7 @@ export type NP =
   /** 解析时临时用：从句里除主语以外的空位。 */
   | { t: 'gap2' }
   /** 引入一样东西：a customer / 某顾客 / 顾客甲。 */
-  | { t: 'new'; noun: Noun; letter?: string; rel?: Cond }
+  | { t: 'new'; noun: Noun; letter?: string; rel?: Cond; /** “有顾客提交……”：当事实说时只有“有这么一个”这一种读法。 */ some?: true }
   /** 指回已经引入的东西：the customer / 该顾客 / 甲。 */
   | { t: 'ref'; noun?: Noun; letter?: string }
   | { t: 'each'; noun: Noun; rel?: Cond }
