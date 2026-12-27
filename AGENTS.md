@@ -29,6 +29,7 @@ npm run evidence                 # 把 bench/results/ 的数字写进文档
 FUZZ=60000 node --test test/roundtrip.test.ts      # 随机造句的互译，跑久一点
 WORLDS=20000 node --test test/exhaustive.test.ts   # 矛盾查找器对照穷举
 GARBAGE=20000 node --test test/garbage.test.ts     # 乱写的文字也不能崩
+BRACKETS=1 node --test test/brackets.test.ts       # 三十万句的每一种断法（平时抽着查）
 node src/cli/main.ts check examples/refund-draft.tract
 ```
 
@@ -70,6 +71,7 @@ bench/    模型实验：材料、跑法、结果、报告     scripts/  构建�
 - 加一种说法 → `en.ts` 和 `zh.ts` 同时改（文法和呈现都要），再往 `test/pairs.ts` 加一对，`docs/language.md` 加一句。
 - 加一种结构歧义 → `readings.ts` + `test/refuse.test.ts`。另一种读法用“有……使得……”搭（`such`），放在哪里都放得下。
 - 加一种句式，或者改了量词、否定、并列 → 先在 `test/grid.test.ts` / `compare.test.ts` / `span.test.ts` 的大表里加上它，再改实现。裁判是 `test/judge.ts` 里另写的小语义，和编译器互不相干；它比人找茬管用得多。
+- 改了“和、或、且”或者定语接在哪里 → 先在 `test/brackets.test.ts` 的小文法里加上这种接法，再改实现，最后用 `BRACKETS=1` 全查一遍。
 - 加一个易歧义的词 → `traps.ts`；改诊断文字 → `messages.ts`。
 
 ## 4. 约定

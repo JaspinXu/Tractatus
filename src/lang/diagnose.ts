@@ -190,11 +190,16 @@ const mixedSum: Check = (x) => {
 /** 一句话说一件事。 */
 const oneSentence: Check = (x) => (x.toks[x.far].s === ';' ? new Fault('one-sentence', { word: x.toks[x.far].raw }, x.far) : undefined);
 
-/** “则为该订单退款，感谢小安”：逗号后面是另一个结论，少了“且”。“高于 100 新元低于 200 新元”：两个条件之间也少了。 */
+/** “则为该订单退款，感谢小安”：逗号后面是另一个结论，少了“且”。 */
+const commaAnd: Check = (x) => {
+  for (let i = x.far; i > 0; i--) if (x.toks[i].s === ',' && x.reach(x.put(i + 1, x.pick('and', '且'))) === Infinity) return new Fault('comma-and', {}, i);
+  return undefined;
+};
+
+/** “高于 100 新元低于 200 新元”：两个条件之间少了“且”。 */
 const sayAnd: Check = (x) => {
   const { toks, far } = x;
   const and = x.pick('and', '且');
-  for (let i = far; i > 0; i--) if (toks[i].s === ',' && x.reach(x.put(i + 1, and)) === Infinity) return new Fault('comma-and', {}, i);
   for (let i = Math.min(far + 1, toks.length - 1); i > 0 && i >= far - 1; i--) {
     if (toks[i - 1].s !== ',' && x.reach(x.put(i, and)) === Infinity) return new Fault('say-and', { word: x.text(i, i + x.pick(3, 6)) }, i);
   }
@@ -419,7 +424,7 @@ const byWhom: Check = (x) => {
   const verb = (i: number) => Math.max(0, ...x.verbs().map((p) => (x.head(p) ? x.starts(i, x.head(p)!) : 0)));
   const un = toks.findIndex((t, i) => i <= far && ['未', '没', '已'].includes(t.s) && verb(i + 1) > 0 && toks[i + 1 + verb(i + 1)]?.s === '的');
   if (un >= 0) return new Fault('trap', { word: x.text(un, un + 1 + verb(un + 1)), trap: PASSIVE }, un);
-  for (let i = 0; i <= far + 1 && i < toks.length; i++) for (const w of ['必须', '不得', '都', '可']) for (const p of x.has(i, w) ? x.verbs() : []) {
+  for (let i = 0; i <= far + 1 && i < toks.length; i++) for (const w of ['必须', '不得', '都', '可', '被']) for (const p of x.has(i, w) ? x.verbs() : []) {
     const last = x.L.verb(p, 'zh').parts.findLast((y) => 'lit' in y && !!y.lit) as { lit: string } | undefined;
     const from = i + pieces(w).length;
     const n = p.places.length > 1 && last ? x.starts(from, last.lit) : 0;
@@ -468,7 +473,7 @@ const unknownZh: Check = (x) => {
 };
 
 /** 按这个次序去找，头一个找到的就是要说的。 */
-const BOTH: Check[] = [oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, idiom, listPlace, listHead, mixedSum, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, ofWhat];
+const BOTH: Check[] = [oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, commaAnd, idiom, listPlace, listHead, mixedSum, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, ofWhat];
 const CHECKS: Record<Lang, Check[]> = {
   en: [...BOTH, forEvery, wordsEn, theOne, missing],
   zh: [...BOTH, wordsZh, byWhom, oneWay, missing, sayIs, unknownZh],

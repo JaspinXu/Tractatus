@@ -13,7 +13,7 @@ import { about, fields, fill, mapNP, negate, NEGATED, overAll, ownIn, refill, re
 import { Fault } from './fault.ts';
 import type { Lexicon } from './lexicon.ts';
 import { Rat } from './rational.ts';
-import { recall, twice } from './refer.ts';
+import { kindBy, overheard, recall, subjectOf, twice } from './refer.ts';
 import type { AskAst, Ast, Cond, Id, Mode, Noun, NP, Op, RuleAst } from './types.ts';
 
 export interface Reading {
@@ -24,7 +24,7 @@ export interface Reading {
   hung?: number;
 }
 /** 展开读法时用得到的那一点词典。 */
-type Words = Pick<Lexicon, 'overlap' | 'isa' | 'attrs' | 'preds' | 'names' | 'verb'>;
+type Words = Pick<Lexicon, 'overlap' | 'isa' | 'animate' | 'attrs' | 'preds' | 'names' | 'verb'>;
 
 /** 一处改写的结果。 */
 interface V<T> {
@@ -608,7 +608,7 @@ class Expand {
         // 小安或小博没有提交 O1 和 O2：两处各有两说，但对两个人的说法是一样的
         if (neg) return again('list-not', ...(op === 'or' || said === 'both' ? (['and', 'or'] as const) : [op]).flatMap((a) => (both === '都' ? [cross(a, 'and')] : [cross(a, 'and'), cross(a, 'or')])));
         // If Ann and Bob place O1 or O2：各提交一张就行，还是得是同一张？
-        if (op === 'and' && !said && c.t === 'pred' && also === 'or') return again('scope', cross('and', 'or'), { t: 'or', xs: things.map((y) => ({ t: 'and', xs: names.map((x) => put(x, other, y)) })) });
+        if (op === 'and' && c.t === 'pred' && also === 'or' && !neg) return again('scope', cross('and', 'or'), { t: 'or', xs: things.map((y) => ({ t: 'and', xs: names.map((x) => put(x, other, y)) })) });
         // Ann or Bob must approve O1 and O2：一个人批两份，还是每份有一个人批就行？
         if (op === 'or' && also === 'and' && !both) return again('alone', cross('or', 'and'), { t: 'and', xs: things.map((y) => ({ t: 'or', xs: names.map((x) => put(x, other, y)) })), apart: true });
       }
@@ -807,12 +807,6 @@ function exists(ahead: Cond[], v: Cond, after: Cond[] = []): Cond {
   return { t: 'such', op: '>=', n: '1', noun: first.np.noun, letter: first.np.letter!, body: exists(rest, v, after), made: true };
 }
 
-/** 主语最里面的那个词。 */
-function subjectOf(c: Cond): NP | undefined {
-  const s = c.t === 'apply' ? c.subj : fields(c)[0];
-  return s && root(s);
-}
-
 /** apply 只有一个谓语时，把主语放回去。 */
 function simple(c: Cond): Cond {
   if (c.t !== 'apply') return c;
@@ -849,13 +843,24 @@ function listed(c: Cond): [Cond, Cond] | undefined {
 
 /** every customer who refers Ann and Bob：断成“这样的每一位，外加 Bob”。是同一类东西才说得通。 */
 function beside(ast: Ast, lex: Words): void {
+  // O1 和 O2 的买家是小安：都等于同一位，是不是共同的一位也就没有分别
+  const settled = new Set<unknown>();
+  const alike = (xs: NP[]) => { const ks = xs.map((y) => kindBy(y, lex)); return ks.every((k) => k && ks[0] && lex.overlap(k, ks[0])); };
   JSON.stringify(ast, (_, x) => {
+    // 学生或小安推荐的顾客：学生本人也算，还是学生推荐的？
+    if (x?.t === 'cmp' && (x.op === '=' || x.op === '!=')) { if (fixed(x.b)) settled.add(x.a); if (fixed(x.a)) settled.add(x.b); }
+    const kind = x?.rel && (x.noun?.kind ?? x.kind);
+    if (kind) for (const c of (x.rel.t === 'and' ? x.rel.xs : [x.rel]) as Cond[]) {
+      const who = c.t === 'pred' && c.args.length > 1 ? c.args[0] : undefined;
+      if (who?.t === 'list' && who.op === 'or' && who.xs.slice(0, -1).some((y) => y.t === 'new' && y.some === 'bare' && lex.overlap(y.noun.kind, kind))) throw new Fault('or-noun', { noun: (who.xs.find((y) => y.t === 'new') as Full).noun });
+    }
+    // the sponsor of Ann and Bob：同一位担保人，还是各有各的？
+    if (x?.t === 'attr' && x.one && !settled.has(x) && lex.attrs.get(x.attr)!.type.k === 'obj' && x.of.xs.every((y: NP) => { const k = kindBy(y, lex); return k && lex.isa(k, lex.attrs.get(x.attr)!.of); })) throw new Fault('one-of-both', { attr: x.attr });
     if (x?.t !== 'list' || !x.also) return x;
     const xs = (x as List).xs;
-    const kind = (y: NP) => (y.t === 'name' ? lex.names.get(y.id)!.kind : (y as Full).noun.kind);
     // 紧跟在定语后面的那个名字，才可能是定语里的
     const after = xs.find((y, i) => y.t === 'name' && i > 0 && 'rel' in xs[i - 1] && !!(xs[i - 1] as Full).rel);
-    throw new Fault(xs.every((y) => lex.overlap(kind(y), kind(xs[0]))) ? 'and-also' : 'and-unlike', { name: after?.t === 'name' ? after.id : undefined });
+    throw new Fault(alike(xs) ? 'and-also' : 'and-unlike', { name: after?.t === 'name' ? after.id : undefined });
   });
 }
 
@@ -884,6 +889,8 @@ function senses(raw: RuleAst | AskAst, lex: Words): Reading[] {
   if (raw.t === 'rule') raw.then.forEach((x, i) => { const y = raw.then[i + 1]; if (x.mode === 'do' && y?.mode === 'do' && denies(x.c) && !denies(y.c)) throw new Fault('not-and'); });
   if (raw.t === 'rule' && raw.split) throw new Fault('unless-and');
   beside(raw, lex);
+  // Eve must approve O1 and refund O1、则小安是会员，且感谢小博：后面这个动词前面没有主语，听着像是前面那一位去做
+  if (raw.t === 'rule') raw.then.forEach(({ bare }, i) => { if (bare && overheard(raw.then[i - 1], bare, lex)) throw new Fault('who-does'); });
   const ast = recall(raw);
   twice(ast, (a, b) => lex.overlap(a, b));
   const e = new Expand(ast, lex);

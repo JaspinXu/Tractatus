@@ -42,16 +42,17 @@ export function hung(ast: Ast, lex: Words): Ast[] {
     const { loose } = parts(from.rel);
     return [x, { ...x, xs: x.xs.map((y) => (y.t === 'new' && y !== from ? { ...y, rel: join([...(y.rel ? [y.rel] : []), ...loose]) } : y)) }];
   };
-  /** is a member or a student who refers Ann */
+  /** is a member or a student who refers Ann、是推荐小安的会员或是学生 */
   const over = (x: Extract<Cond, { t: 'or' }>): Cond[] => {
-    const last = x.xs.at(-1)!;
-    const { xs, loose } = parts(last.t === 'isa' ? last.rel : undefined);
+    // 英文的从句说在后面，挂在最后一个词上；中文的说在前面，挂在头一个词上
+    const hung = x.xs.find((y, i) => y.t === 'isa' && parts(y.rel).loose.some((z) => (z.hangs === 'after' ? i === x.xs.length - 1 : i === 0)));
     // is Ann or a student who …：名字不用定语来说清是哪一个
     const kindly = (y: Cond) => y.t === 'isa' || (y.t === 'pred' && !!lex.verb(lex.preds.get(y.pred)!, 'en').noun);
-    if (last.t !== 'isa' || loose[0]?.hangs !== 'after' || !x.xs.every(kindly)) return [x];
-    const { rel: _, ...bare } = last;
+    if (hung?.t !== 'isa' || !x.xs.every(kindly)) return [x];
+    const { xs, loose } = parts(hung.rel);
+    const { rel: _, ...bare } = hung;
     const rest = join(xs.filter((y) => !loose.includes(y)));
-    return [x, { t: 'and', apart: true, xs: [{ ...x, xs: [...x.xs.slice(0, -1), { ...bare, ...(rest && { rel: rest }) }] }, ...loose.map((y) => about(y, last.a)!)] }];
+    return [x, { t: 'and', apart: true, xs: [{ ...x, xs: x.xs.map((y) => (y === hung ? { ...bare, ...(rest && { rel: rest }) } : y)) }, ...loose.map((y) => about(y, hung.a)!)] }];
   };
   const go = (x: unknown): unknown[] => {
     if (Array.isArray(x)) return mix(x.map(go));

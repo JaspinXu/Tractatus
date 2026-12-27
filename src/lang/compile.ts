@@ -89,7 +89,7 @@ function unsaid(ast: Ast): Weak | undefined {
   return out;
 }
 /** 说得通、只是还没说清的：指着两样东西，或者一个词组归谁有两说。 */
-const DOUBT = new Set(['two-referents', 'unless-and', 'not-and', 'count-what', 'and-also']);
+const DOUBT = new Set(['two-referents', 'unless-and', 'not-and', 'count-what', 'and-also', 'who-does', 'or-noun', 'one-of-both']);
 const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind', 'not-itself', 'not-a-number', 'and-unlike']);
 const hasHan = (toks: Tok[]) => toks.some((t) => t.k === 'han');
 export class Program {
@@ -232,7 +232,7 @@ export class Program {
     // 词和词对不上的，多半是断句断错了；别的断法说得出更要紧的毛病，就报那一个
     let doubt: Fault | undefined;
     const blame = (e: Fault) => {
-      if (!fault || (MISFIT.has(fault.code) && !MISFIT.has(e.code))) fault = e;
+      if (!fault || (MISFIT.has(fault.code) && !MISFIT.has(e.code)) || (DOUBT.has(e.code) && !DOUBT.has(fault.code))) fault = e;
       if (DOUBT.has(e.code)) doubt ??= e;
     };
     const afterAsk = this.items.at(-2)?.ast?.t === 'ask';

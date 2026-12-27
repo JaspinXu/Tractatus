@@ -318,6 +318,12 @@ then the order is refundable.`,
   ['Refund O1.', '为 O1 退款。'],
   ['Refund every order that is damaged.', '为每个损坏的订单退款。'],
   ['If an order is refundable, then refund the order.', '如果某订单是可退款的，则为该订单退款。'],
+
+  // 几件事列在一起，其中有“每个……”“没有……”
+  ['All of these hold:\n- Ann refers every customer who places O1\n- Ann is a member.', '以下各项都成立：\n- 小安推荐每个提交 O1 的顾客\n- 小安是会员。'],
+  ['All of these hold:\n- no order that is late is damaged\n- Ann is a member.', '以下各项都成立：\n- 任何延误的订单都不是损坏的\n- 小安是会员。'],
+  ['All of these hold:\n- for every order A such that (A is late), A is damaged\n- Ann is a member.', '以下各项都成立：\n- 对于每个使得（甲延误）的订单甲，甲是损坏的\n- 小安是会员。'],
+  ['If for every order A such that (A is late), A is damaged, then refund O1.', '如果对于每个使得（甲延误）的订单甲，甲是损坏的，则为 O1 退款。'],
   ['If an order is late, then do not refund the order.', '如果某订单延误，则不要为该订单退款。'],
   [
     "After you refund an order, send the receipt of the order to the order's buyer.",

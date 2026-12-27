@@ -166,10 +166,15 @@ const READINGS: [text: string, readings: string[]][] = [
   ['If Ann and Bob place O1 or O2, then O1 is late.', ['If all of these hold:\n- Ann places O1 or Ann places O2\n- Bob places O1 or Bob places O2\nthen O1 is late.', 'If any of these holds:\n- Ann places O1 and Bob places O1\n- Ann places O2 and Bob places O2\nthen O1 is late.']],
   // 名单后面的“的担保人”，跟着每一个，还是只跟着最后一个？
   ['小安和 Bob 的担保人必须提交 O1。', ['小安的担保人必须提交 O1，且 Bob 的担保人必须提交 O1。', '小安必须提交 O1，且 Bob 的担保人必须提交 O1。']],
-  ['The sponsor of Ann and Bob must place O1.', ["Ann's sponsor must place O1 and Bob's sponsor must place O1.", "Ann's sponsor must place O1 and Bob must place O1."]],
   // “或”接着的两个定语，后面又叠一个
   ['每个损坏的或延误的总额超过 100 新元的订单都是可退款的。', ['对于每个订单，如果以下任一项成立：\n- 该订单是损坏的\n- 该订单延误，且该订单的总额超过 100 新元\n则该订单是可退款的。', '对于每个订单，如果以下各项都成立：\n- 该订单是损坏的，或该订单延误\n- 该订单的总额超过 100 新元\n则该订单是可退款的。']],
   ['为每个总额超过 100 新元的损坏的或延误的订单退款。', ['对于每个订单，如果以下任一项成立：\n- 该订单的总额超过 100 新元，且该订单是损坏的\n- 该订单延误\n则为该订单退款。', '对于每个订单，如果以下各项都成立：\n- 该订单的总额超过 100 新元\n- 该订单是损坏的，或该订单延误\n则为该订单退款。']],
+  // 每人批一张就行，还是得是同一张？
+  ['Both Ann and Bob must place O1 or O2.', ['It must hold that Ann places O1 or Ann places O2 and it must hold that Bob places O1 or Bob places O2.', 'It must hold that any of these holds:\n- Ann places O1 and Bob places O1\n- Ann places O2 and Bob places O2.']],
+  // 后半句说的是推荐人，还是被推荐的那位？
+  ['Every customer who refers a customer that Ann refers and is a member must place O1.', ['If Ann refers customer A and A is a member and customer B refers A, then B must place O1.', 'If Ann refers customer A and customer B refers A and B is a member, then B must place O1.']],
+  ['Every customer who refers a customer who places O1 who is a member must place O2.', ['If customer A places O1 and A is a member and customer B refers A, then B must place O2.', 'If customer A places O1 and customer B refers A and B is a member, then B must place O2.']],
+  ['如果 O1 的买家是推荐小安的会员或是黄金顾客，则 O1 延误。', ['如果以下任一项成立：\n- O1 的买家是会员，且 O1 的买家推荐小安\n- O1 的买家是黄金顾客\n则 O1 延误。', '如果以下各项都成立：\n- O1 的买家是会员，或 O1 的买家是黄金顾客\n- O1 的买家推荐小安\n则 O1 延误。']],
   // 逗号隔在名单里
   ['如果 O1 的状态是草稿，或已付款且 O1 延误，则为 O1 退款。', ['如果以下任一项成立：\n- O1 的状态是草稿\n- O1 的状态是已付款，且 O1 延误\n则为 O1 退款。', '如果以下各项都成立：\n- O1 的状态是草稿，或 O1 的状态是已付款\n- O1 延误\n则为 O1 退款。']],
   ['每个总额超过 100 新元且不超过 200 新元或延误的订单都是可退款的。', ['对于每个订单，如果以下任一项成立：\n- 该订单的总额超过 100 新元，且该订单的总额不超过 200 新元\n- 该订单延误\n则该订单是可退款的。', '对于每个订单，如果以下各项都成立：\n- 该订单的总额超过 100 新元\n- 该订单的总额不超过 200 新元，或该订单延误\n则该订单是可退款的。']],
@@ -370,6 +375,17 @@ const FINE: [text: string, same: string][] = [
   ['必须有顾客提交 O1。', 'At least 1 customer must place O1.'],
   ['不得有顾客提交 O1。', 'No customer may place O1.'],
   ['如果没有一个订单的状态不是草稿或已付款，则 O1 延误。', "If there is no order whose status is not draft and whose status is not paid, then O1 is late."],
+  // 都是同一位，就没有“共同的还是各有各的”
+  ['If the buyer of O1 and O2 is Ann, then O1 is late.', "If O1's buyer is Ann and O2's buyer is Ann, then O1 is late."],
+  // 三样里有一样就行
+  ['如果 O1 延误、O1 是损坏的或 O1 是可退款的，则 O2 延误。', 'If O1 is late or O1 is damaged or O1 is refundable, then O2 is late.'],
+  ['如果 O1 延误，O1 是损坏的，或 O1 是可退款的，则 O2 延误。', 'If O1 is late or O1 is damaged or O1 is refundable, then O2 is late.'],
+  // 两个结论都提到同一对人：“不是同一个人”两边都管
+  ['All of these hold:\n- Ann refers every customer\n- Ann refers no customer.', '以下各项都成立：\n- 小安推荐每个顾客\n- 小安没有推荐任何顾客。'],
+  // 会延误的只有订单
+  ['Every order that Ann places and is late is refundable.', 'If Ann places an order and the order is late, then the order is refundable.'],
+  ['Every order that Ann places that is late is refundable.', 'If Ann places an order and the order is late, then the order is refundable.'],
+  ['如果 O1 是延误的或由小安提交的，则 O2 延误。', 'If O1 is late or Ann places O1, then O2 is late.'],
   // 每一段都有自己的 whose、that，段里的 or 管不到段外
   ['Refund every order whose status is draft or paid and that is late.', "For every order, if all of these hold:\n- the order's status is draft or the order's status is paid\n- the order is late\nthen refund the order."],
   ['Refund every order whose age is at most 30 days and whose status is shipped or paid.', "For every order, if all of these hold:\n- the order's age is at most 30 days\n- the order's status is shipped or the order's status is paid\nthen refund the order."],
@@ -540,6 +556,20 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['Refund every order whose status is draft and paid.', 'one-thing'],
   ['为 O1 退款，除非 O1 的状态是草稿、已付款。', 'one-thing'],
   ["Ann and Bob are O1's buyer.", 'one-thing'],
+  // 谁去退款？
+  ['No customer may place O1 and refund O1.', 'who-does'],
+  ['Ann must place O1 and refund O1.', 'who-does'],
+  ['小安必须提交 O1，且为 O1 退款。', 'who-does'],
+  // 一位共同的担保人，还是各有各的？
+  ['The sponsor of Ann and Bob is a member.', 'one-of-both'],
+  ['The sponsor of Ann and Bob must place O1.', 'one-of-both'],
+  // 会员本人也算吗？
+  ['每个会员或小安推荐的顾客都必须提交 O1。', 'or-noun'],
+  ['如果 Bob 是会员或小安推荐的黄金顾客，则 O1 延误。', 'or-noun'],
+  ['Bob 必须推荐每个会员或不是会员的顾客。', 'and-also'],
+  ['如果小安推荐某会员或是黄金顾客，则 O1 延误。', 'and-also'],
+  // 逗号后面跟着“或”：头一项是另外一个条件，还是三样里有一样就行？
+  ['如果 O1 延误，O1 是损坏的或 O1 是可退款的，则 O2 延误。', 'comma-and'],
   // Bob 是外加的一位，还是定语里的？
   ['Every customer who refers Ann and Bob must place O1.', 'and-also'],
   ['If at least 2 customers who refer Ann and Bob place O1, then O1 is late.', 'and-also'],
@@ -688,7 +718,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['每个顾客提交的哪些订单延误？', 'each-asks'],
   ['O1 和 O2 的总额是多少？', 'one-value'],
   ['如果某订单延误，则该订单的总额是 O1 的总额加 10 新元的 3 倍。', 'mixed-sum'],
-  ['如果某订单被提交，则为该订单退款。', 'trap', '被'],
+  ['如果某订单被提交，则为该订单退款。', 'by-whom', '被'],
   // 没说死，不能断言
   ['There is an order that is late.', 'needs-name'],
   ['Ann places at least 1 order.', 'needs-name'],
@@ -793,14 +823,13 @@ const SAY: [text: string, code: string, hint: string][] = [
   ['If O1 is late, then refund O1, otherwise refund O2.', 'trap', 'a sentence of its own'],
   ['如果 O1 延误，则为 O1 退款，否则为 O2 退款。', 'phrase', '单写一句'],
   ['If Ann places O1 and Bob does not, then refund O1.', 'phrase', 'in full'],
-  ['Every order that is late that Ann places is damaged.', 'say-and', 'that Ann places'],
   ['为每个总额超过 100 新元低于 200 新元的订单退款。', 'say-and', '且'],
   ['O1 延误的话，为 O1 退款。', 'phrase', '如果……，则……'],
   ['为 O1 退款，如果 O1 延误。', 'phrase', '条件写在前面'],
   ['每个订单，如果该订单延误，则为该订单退款。', 'phrase', '对于每个订单'],
   ['如果以下任一项成立：\n1. O1 延误\n2. O1 是损坏的\n则为 O1 退款。', 'phrase', '- '],
   ['如果以下任一项成立：\n- O1 延误\n- O1 是损坏的。\n则为 O1 退款。', 'list-stop', '不加句号'],
-  ['每个会员和黄金顾客都提交 O1。', 'phrase', '分成两句'],
+  ['每个会员和黄金顾客都提交 O1。', 'and-also', '各说一遍'],
   ['每个会员和学生都提交 O1。', 'trap', '分成两句'],
   ['订单 O1 延误。', 'noun-name', 'O1'],
   ['如果没有至少 2 个顾客提交 O1，则 O1 延误。', 'phrase', '不到 2 个'],
@@ -810,6 +839,7 @@ const SAY: [text: string, code: string, hint: string][] = [
   ['无顾客提交 O1。', 'trap', '没有'],
   ['O1 必须经过审批。', 'undefined', '经过审批'],
   ['延误的订单必须退款。', 'by-whom', '你为某订单退款'],
+  ['任何订单都必须被退款。', 'by-whom', '你为某订单退款'],
   ['Every customer has an order.', 'phrase', 'places an order'],
   ['每个顾客都必须有至少 2 个订单。', 'phrase', '写出动词'],
   ['Every buyer of O1 is a member.', 'attr-kind', 'the buyer of every order'],

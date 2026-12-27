@@ -4,8 +4,8 @@
  * 不用关系从句、不省主语、混用“且/或”就逐条列出。它读起来啰嗦，但任何人读都只有一种意思。
  * 三个地方要用：列出一句话的几种读法、把证明写成话、描述会出矛盾的情形。
  */
-import { NEGATED } from './build.ts';
-import { isAuto, not } from './elaborate.ts';
+import { NEGATED, root } from './build.ts';
+import { and, isAuto, not } from './elaborate.ts';
 import { Unsayable } from './en.ts';
 import type { AskAst, Claim, Cond, Form, Id, Noun, NP, Op, RuleAst, Sense, Term, Var } from './types.ts';
 
@@ -127,7 +127,7 @@ export function toCond(f: Form, names: Names): Cond {
       return { t: 'nor', xs: g.t === 'or' ? g.fs.map((x) => toCond(x, names)) : [toCond(g, names)] };
     }
     case 'all': {
-      if (names.style === 'such' && f.when.t === 'true') return lettered(f, { all: true }, f.f, names);
+      if (names.style === 'such') return lettered(f, { all: true }, f.f, names, and(...parts(f.when).filter((x) => !isAuto(x))));
       // “没有一个没有顾客提交的订单”绕了两层；说“对于每个订单甲，有顾客提交甲”
       if (names.style === 'there' && f.when.t === 'true' && f.f.t === 'num' && f.f.op === '>=') return lettered(f, { all: true }, f.f, { ...names, style: 'in' });
       if (names.style && names.style !== 'in') return toCond({ t: 'num', v: f.v, kind: f.kind, when: f.when, f: not(f.f), op: '<=', n: '0' }, names);
@@ -139,7 +139,6 @@ export function toCond(f: Form, names: Names): Cond {
       const items = [...parts(f.when), ...parts(f.f)].filter((x, i, all) => !isAuto(x) && all.findIndex((y) => JSON.stringify(y) === JSON.stringify(x)) === i);
       if (names.style === 'such' && items.length) return lettered(f, { op: f.op, n: f.n }, items.length > 1 ? { t: 'and', fs: items } : items[0], names);
       const make = (r: { rel?: Cond }): NP => (f.op === '<=' && f.n === '0' ? { t: 'none', noun: { kind: f.kind }, ...r } : { t: 'count', op: f.op, n: f.n, noun: { kind: f.kind }, ...r });
-      const and = (fs: Form[]): Form => (fs.length === 1 ? fs[0] : { t: 'and', fs });
       // 主干用最后一个能让它落座的条件，其余的写成定语；都不行就说“有……”
       // “至少 2 个小叶没有批准的订单必须延误”听着像在要求它们延误；说“必须有至少 2 个延误且小叶没有批准的订单”
       const there = names.style === 'there' || (items.length > 1 && items.at(-1)!.t === 'not');
@@ -147,18 +146,19 @@ export function toCond(f: Form, names: Names): Cond {
         const x = items[i];
         if (!['pred', 'num', 'all'].includes(x.t) || seat(x, f.v) < 0) continue;
         const others = items.filter((_, k) => k !== i);
-        return seated(x, f.v, make(others.length ? rel(and(others), f.v, names) : {}), names);
+        return seated(x, f.v, make(others.length ? rel(and(...others), f.v, names) : {}), names);
       }
-      return { t: 'there', np: make(items.length ? rel(and(items), f.v, names) : {}) };
+      return { t: 'there', np: make(items.length ? rel(and(...items), f.v, names) : {}) };
     }
   }
 }
 
 /** 起个字母：对于每个商店甲，…… / 有至少 2 个商店甲使得……。 */
-function lettered(f: { v: string; kind: Id }, q: { all?: true; op?: Op; n?: string }, body: Form, names: Names): Cond {
+function lettered(f: { v: string; kind: Id }, q: { all?: true; op?: Op; n?: string }, body: Form, names: Names, when: Form = { t: 'true' }): Cond {
   const [letter, ...letters] = names.letters ?? [];
   if (!letter) throw new Unsayable();
-  return { t: 'such', ...q, noun: { kind: f.kind }, letter, body: toCond(body, { ...names, letters, of: (v) => (v === f.v ? { t: 'ref', letter } : names.of(v)) }) };
+  const inner: Names = { ...names, letters, of: (v) => (v === f.v ? { t: 'ref', letter } : names.of(v)) };
+  return { t: 'such', ...q, noun: { kind: f.kind }, letter, ...(when.t !== 'true' && { when: toCond(when, inner) }), body: toCond(body, inner) };
 }
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -182,17 +182,26 @@ const simple = (f: Form): boolean => f.t === 'pred' || f.t === 'has' || f.t === 
 const together = (cs: Claim[], late: boolean): { mode: Claim['mode']; fs: Form[] }[] =>
   late && cs.every((c) => c.mode === 'must') ? [{ mode: 'must', fs: cs.map((c) => c.f) }] : cs.map((c) => ({ mode: c.mode, fs: [c.f] }));
 
-/** “必须满足：……”后面的话都会被它包进去，所以合成一个，放在最后说。 */
+/** 说的是“每个……”“没有……”。rel：只看带着定语的。 */
+const sweeping = (c: Cond, rel = false): boolean =>
+  (c.t === 'pred' ? c.args : c.t === 'cmp' ? [c.a, c.b] : c.t === 'there' ? [c.np] : []).some((x) => { const r = root(x); return (r.t === 'each' || r.t === 'none') && (!rel || !!r.rel); });
+
+/**
+ * 几个结论怎么排。说得简单的先说；说不进一行的收在一张表里，放在后面：
+ * “小安推荐每个顾客，且小安是会员”听着是两条规则，“小安是会员或小安提交 O1，且小安提交 O2”看不出先算哪个。
+ * “必须满足：……”会把后面的话都包进去，所以合成一个，放在最后。
+ */
 function tail(all: RuleAst['then']): RuleAst['then'] {
   // “不要为 O1 退款，且感谢小安”听不出“不要”管到哪里；要做的先说
   const not = (x: RuleAst['then'][number]) => x.mode === 'do' && 'neg' in x.c && !!x.c.neg;
   const then = [...all.filter((x) => !not(x)), ...all.filter(not)];
-  // “小安是会员或小安提交 O1，且小安提交 O2”写在一行里，看不出先算哪个
-  if (then.length > 1 && then.every((x) => x.mode === 'is') && then.some((x) => ['or', 'nor', 'such'].includes(x.c.t))) return [{ mode: 'is', c: { t: 'and', list: true, xs: then.map((x) => x.c) } }];
-  const wide = then.filter((x) => x.mode === 'must' && ['and', 'or', 'nor', 'such'].includes(x.c.t));
-  if (then.length < 2 || !wide.length) return then;
-  const [one, ...more] = wide.map((x) => x.c);
-  return [...then.filter((x) => !wide.includes(x)), { mode: 'must', c: more.length ? { t: 'and', list: true, xs: [one, ...more] } : one.t === 'and' || one.t === 'or' ? { ...one, list: true } : one }];
+  if (then.length < 2) return then;
+  const hard = (c: Cond) => ['or', 'nor', 'such'].includes(c.t);
+  const facts = then.filter((x) => x.mode === 'is');
+  const listed = facts.some((x) => hard(x.c) || sweeping(x.c)) ? facts : [];
+  const wide = then.filter((x) => x.mode === 'must' && (x.c.t === 'and' || hard(x.c) || sweeping(x.c, true)));
+  const list = (mode: Claim['mode'], cs: Cond[]): RuleAst['then'] => (!cs.length ? [] : [{ mode, c: mode === 'must' && cs.length === 1 && !sweeping(cs[0]) ? (cs[0].t === 'and' || cs[0].t === 'or' ? { ...cs[0], list: true } : cs[0]) : { t: 'and', list: true, xs: cs } }]);
+  return [...then.filter((x) => !listed.includes(x) && !wide.includes(x)), ...list('is', listed.map((x) => x.c)), ...list('must', wide.map((x) => x.c))];
 }
 
 /**

@@ -131,6 +131,8 @@ export class Maker {
       const p = this.pick(ACTS);
       return { t: 'pred', pred: p.id, args: [{ t: 'you' }, ...p.places.slice(1).map((k) => this.np(k, { depth: 1 }))], ...(this.maybe(25) && { neg: true }) };
     }
+    // 以下各项都成立：……
+    if (mode === 'is' && this.maybe(10)) return { t: 'and', xs: [this.clause(false), this.clause(false)] };
     if (mode === 'must' && this.maybe(40)) {
       if (this.maybe(20)) return { t: 'there', np: this.quantified(this.pick(['k:shop', CUSTOMER]), 1, ['count']) };
       return this.compare(quant ? this.quantified(ORDER, 1, ['each']) : this.np(ORDER, { depth: 0 }), 0);

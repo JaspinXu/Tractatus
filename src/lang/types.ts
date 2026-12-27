@@ -65,7 +65,7 @@ export type NP =
   /** 几个名字并列：Ann and Bob / 草稿或已付款。读法展开之后就没有它了。 */
   | { t: 'list'; op: 'and' | 'or'; xs: NP[]; /** both Ann and Bob；或者后面写了“都”。 */ all?: 'both' | '都'; /** neither Ann nor Bob */ none?: true; /** 名单里隔着逗号：是草稿，或已付款。 */ wide?: true; /** “every order that is late and O1”：O1 是另外一样。这样断只用来说明说不清。 */ also?: true }
   /** split：“小叶和小丁的上级”也可以断成“小叶，和小丁的上级”。 */
-  | { t: 'attr'; attr: Id; of: NP; split?: NP }
+  | { t: 'attr'; attr: Id; of: NP; split?: NP; /** 单数的 the boss of Eve and Dan。 */ one?: true }
   | { t: 'const'; id: Id }
   | { t: 'lit'; v: Lit }
   | { t: 'calc'; op: '+' | '-' | '*' | '/'; xs: NP[] }
@@ -133,7 +133,8 @@ export interface RuleAst {
   after?: Cond[];
   if?: Cond;
   /** not：写的是“不得”“No … may”；may：写的是 may。idle：“没有员工必须……”，说的只是没有这个要求。 */
-  then: { mode: Mode; c: Cond; not?: true; may?: true; idle?: true }[];
+  /** bare：光是一个动词的吩咐（refund O1），写的是哪种语言。前面有别的主语时，听着像是那一位去做。 */
+  then: { mode: Mode; c: Cond; not?: true; may?: true; idle?: true; bare?: Lang }[];
   unless?: Cond;
   /** if 写在最后：Refund O1 and refund O2 if … */
   tail?: true;

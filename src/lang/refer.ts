@@ -1,10 +1,37 @@
 /**
- * 指代：同一个字母再说一遍，还是那一个；隔了一句又说“某订单”，说不清是不是同一个；
+ * 指代，还有后半句的主语是谁：同一个字母再说一遍，还是那一个；隔了一句又说“某订单”，说不清是不是同一个；
  * 在“或”的一支里引出来的东西，别处又指回它。
  */
 import { about, fields, mapNP, refill, root } from './build.ts';
 import { Fault } from './fault.ts';
-import type { AskAst, Cond, Id, Noun, NP, RuleAst } from './types.ts';
+import type { Lexicon } from './lexicon.ts';
+import type { AskAst, Cond, Id, Lang, Noun, NP, RuleAst } from './types.ts';
+
+/** 主语最里面的那个词。 */
+export function subjectOf(c: Cond): NP | undefined {
+  const s = c.t === 'apply' ? c.subj : fields(c)[0];
+  return s && root(s);
+}
+
+type Words = Pick<Lexicon, 'attrs' | 'names' | 'animate'>;
+/** 名字、名词、“……的买家”说的是哪一种东西。 */
+export function kindBy(x: NP, lex: Words): Id | undefined {
+  if (x.t === 'attr') {
+    const { type } = lex.attrs.get(x.attr)!;
+    return type.k === 'obj' ? type.kind : undefined;
+  }
+  return x.t === 'name' ? lex.names.get(x.id)!.kind : 'noun' in x && x.noun ? x.noun.kind : undefined;
+}
+/**
+ * 后面跟着一句光有动词的吩咐，会不会听成前面那一位去做？说了“必须”就会。
+ * 中文的动词不变形，前面说的是人也会；前面是订单就不会，没有人以为订单去退款。
+ */
+export function overheard(before: RuleAst['then'][number] | undefined, lang: Lang, lex: Words): boolean {
+  if (!before || before.mode === 'do') return false;
+  const s = before.c.t === 'apply' ? before.c.subj : fields(before.c)[0];
+  const kind = s && kindBy(s, lex);
+  return before.mode === 'must' || (lang === 'zh' && !!kind && lex.animate(kind));
+}
 
 /** “订单甲……订单甲……”：再说一遍，指的还是甲，不是另外一个。 */
 export function recall<T extends RuleAst | AskAst>(ast: T): T {

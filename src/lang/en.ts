@@ -5,6 +5,7 @@ import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, t
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
 import { article, past, plural, third } from './forms.ts';
 import { Rat } from './rational.ts';
+import { overheard } from './refer.ts';
 import { join, pieces, type Tok } from './text.ts';
 import type { AnswerAst, AskAst, Ast, Cond, DefAst, Id, Lit, Noun, NP, Op, RuleAst, Type } from './types.ts';
 
@@ -185,7 +186,7 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   map(literal, (v) => sg({ t: 'lit', v })),
   map(agg, sg),
   // the limit of O1's buyer：是买家的额度；“O1 的额度”的买家，词和词对不上
-  seq([THE, attrNoun('sg'), kw('of'), alt((c: Ctx, i: number) => np1(c, i), several)], (_, attr, __, of) => sg({ t: 'attr', attr, of: of.np })),
+  seq([THE, attrNoun('sg'), kw('of'), alt((c: Ctx, i: number) => np1(c, i), several)], (_, attr, __, { np }) => sg({ t: 'attr', attr, of: np, ...(np.t === 'list' && np.op === 'and' && { one: true }) } as NP)),
   // the boss of Eve and Dan are …：是 Eve 的上级，和 Dan
   seq([THE, attrNoun('sg'), kw('of'), only(several, (s) => s.np.t === 'list' && !s.np.all && !s.np.none)], (_, attr, __, { np, pl }) => {
     const { xs: [first, ...rest], ...list } = np as Extract<NP, { t: 'list' }>;
@@ -237,8 +238,9 @@ const several: P<Sub> = rule('en.SEVERAL', () => {
 /** every customer who refers Ann and Bob：Bob 也可能是外加的一位。两样东西不能共用一个动词，这样断只用来说明它说不清。 */
 const coord: P<Sub> = rule('en.COORD', () => {
   const some = map(only(np0, (s) => ['each', 'any', 'count', 'new'].includes(s.np.t) && !('letter' in s.np && s.np.letter)), (s) => s.np);
-  const name: P<NP> = (c, i) => c.lex.nameWords(c.toks, i).map((h) => ({ v: { t: 'name', id: h.v }, i: h.i }));
-  return map(only(names(alt(some, name), conj), (x) => x.t === 'list' && x.op === 'and' && x.xs.some((y) => y.t !== 'name')), (np) => ({ np: { ...np, also: true } as NP, pl: true }));
+  // Bob、the buyer of O1
+  const name = map(only(np1, (s) => root(s.np).t === 'name'), (s) => s.np);
+  return map(only(names(alt(some, name), conj), (x) => x.t === 'list' && x.op === 'and' && x.xs.some((y) => root(y).t !== 'name')), (np) => ({ np: { ...np, also: true } as NP, pl: true }));
 });
 const np2: P<Sub> = alt(np, several, coord);
 
@@ -366,7 +368,7 @@ const vp1 = (form: VForm): P<Cond> => rule(`en.VP1.${form}`, () => alt(verb(form
  */
 const apposed = (c: Cond): boolean => (c.t === 'and' || c.t === 'or') && c.xs.some((x, i) => {
   const before = c.xs[i - 1];
-  return i > 0 && x.t === 'cmp' && x.op === '=' && (x.b.t === 'name' || x.b.t === 'ref') && before.t !== 'cmp' && (c.t === 'and' || (before.t === 'pred' && before.args.length > 1));
+  return i > 0 && x.t === 'cmp' && x.op === '=' && before.t !== 'cmp' && (before.t === 'pred' && before.args.length > 1 ? ['name', 'ref', 'attr'].includes(x.b.t) : c.t === 'and' && (x.b.t === 'name' || x.b.t === 'ref'));
 });
 /** does not place O1 or refer Bob / is not damaged or late：后面的动词没有自己的 not，前面那个管不管得到，有两说。 */
 const parallel = (form: VForm): P<Cond> => only(chain(vp1(form), conj), (c) => (c.t === 'and' || c.t === 'or') && !apposed(c));
@@ -417,6 +419,11 @@ const vp = (form: VForm): P<Cond> => rule(`en.VP.${form}`, () => alt(
 const gapped = (form: VForm): P<Cond> => rule(`en.GAP.${form}`, () => verb(form, 'one'));
 const withSubject = (c: Cond, subj: NP): Cond => (c.t === 'pred' ? { ...c, args: openGap([subj, ...c.args.slice(1)]), ...(root(subj).t === 'each' && { own: true }) } : c);
 
+/**
+ * 两个从句叠着，中间什么也没有：that Ann places that is late。
+ * 前一个从句以名词收尾时，后一个就挂在那个名词上（a customer who refers a customer who …），没有人会挂到外面去。
+ */
+const next: P<string> = (c, i) => (c.toks.slice(Math.max(0, i - 3), i).some((_, k) => { const at = Math.max(0, i - 3) + k; return (['sg', 'pl'] as const).some((n) => c.lex.nouns('en', n, c.toks, at).some((h) => h.i === i)); }) ? [] : [{ v: '', i }]);
 function rel(n: 'sg' | 'pl'): P<Cond> {
   return rule(`en.REL.${n}`, () => {
     const who = words('who', 'that', 'which', 'whom');
@@ -447,11 +454,16 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       seq([kw('not'), passive], (_, c): Cond => ({ ...negate(c)!, loose: true })),
       // placed by a member that is late：that 说的可能是前面那个订单，不是会员
       seq([passive, who, vp(n)], (a, _, b): Cond => ({ t: 'and', xs: [a, b] })),
+      // that Ann places and is late、placed by Ann and is late：后半句没有另起 that，说的也可能是外面那一个
+      bind(alt(seq([who, clauseWithout], (_, c) => c), passive), (a) => seq([alt(map(kw('and'), () => 'and' as const), map(kw('or'), () => 'or' as const)), vp1(n)], (t, b): Cond => ({ t, xs: [a, b] }))),
       // that Ann places or Bob places
       seq([who, only(chain(clauseWithout, conj), (c) => c.t === 'and' || c.t === 'or')], (_, c) => both(c)),
     );
     // “every order Ann places”：that 可以不说，但只能说一项，不然接到哪里就看不清了
-    return map(alt(map(chain(one, conj), (c) => tangled(c, (x) => x.t !== 'cmp') ?? c), clauseWithout), both);
+    const linked = map(chain(one, conj), (c) => tangled(c, (x) => x.t !== 'cmp') ?? c);
+    // that Ann places that is late：两个从句叠着，都要成立
+    const stacked = map(only(many(linked, next), (xs) => xs.length > 1), (xs): Cond => tangled({ t: 'and', xs }, (x) => x.t !== 'cmp') ?? { t: 'and', xs, joint: true });
+    return map(alt(linked, stacked, clauseWithout), both);
   });
 }
 
@@ -467,7 +479,7 @@ const there: P<Cond> = alt(
 
 /** 别的句式放不下时：for every shop A, … / there are at least 2 shops A such that … */
 const such: P<Cond> = alt<Cond>(
-  seq([kw('for every'), noun('sg'), letter, kw(','), S_], (_, noun, letter, __, body) => ({ t: 'such', all: true, noun, letter, body })),
+  seq([kw('for every'), noun('sg'), letter, opt(suchThat), kw(','), S_], (_, noun, letter, when, __, body) => ({ t: 'such', all: true, noun, letter, ...(when && { when }), body })),
   seq([words('there is a', 'there is an'), noun('sg'), letter, kw('such that'), S_], (_, noun, letter, __, body) => ({ t: 'such', op: '>=', n: '1', noun, letter, body })),
   seq([kw('there is no'), noun('sg'), letter, kw('such that'), S_], (_, noun, letter, __, body) => ({ t: 'such', op: '<=', n: '0', noun, letter, body })),
   bind(seq([words('there are', 'there is'), quantity], (_, q) => q), (q) => seq([alt(noun('pl'), noun('sg')), letter, kw('such that'), S_], (noun, letter, _, body): Cond => ({ t: 'such', ...q, noun, letter, body }))),
@@ -486,8 +498,11 @@ type Concl = RuleAst['then'][number];
 const act = (form: 'base'): P<Cond> => only(verb(form), (c) => c.t === 'pred');
 const you: NP = { t: 'you' };
 const isAction = (c: Ctx, x: Cond) => x.t === 'pred' && c.lex.preds.get(x.pred)!.action;
-const todo: P<Cond> = alt(act('base'), seq([kw('do not'), act('base')], (_, x) => negate(x)!), seq([kw('you must'), act('base')], (_, x) => x), seq([kw('you must not'), act('base')], (_, x) => negate(x)!));
-const order: P<Concl> = (c, i) => todo(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { mode: 'do', c: fill(h.v, you) }, i: h.i }));
+const actions = (p: P<Cond>, bare?: 'en'): P<Concl> => (c, i) => p(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { mode: 'do', c: fill(h.v, you), ...(bare && { bare }) }, i: h.i }));
+const order: P<Concl> = alt(
+  actions(alt(act('base'), seq([kw('do not'), act('base')], (_, x) => negate(x)!)), 'en'),
+  actions(alt(seq([kw('you must'), act('base')], (_, x) => x), seq([kw('you must not'), act('base')], (_, x) => negate(x)!))),
+);
 
 /** must place O1 and must not refer Ann：一个主语，几条要求 */
 const duties = (f: VForm): P<Cond> => map(only(many(alt(seq([MUST, vp1(f)], (_, c) => c), map(only(seq([MUST_NOT, vp1(f)], (_, c) => ban(c)), Boolean), (c): Cond => c!)), kw('and')), (xs) => xs.length > 1), (xs): Cond => ({ t: 'and', xs }));
@@ -997,7 +1012,7 @@ export class Say {
     if (c.t === 'such') {
       const n = this.noun(c.noun);
       const body = this.cond(c.body, indent, list);
-      if (c.all) return `for every ${n} ${c.letter}, ${body}`;
+      if (c.all) return `for every ${n} ${c.letter}${this.given(c)}, ${body}`;
       const one = c.op === '>=' && c.n === '1';
       const none = c.op === '<=' && c.n === '0';
       if (one || none) return `there is ${none ? 'no' : article(n)} ${n} ${c.letter} such that ${body}`;
@@ -1024,8 +1039,11 @@ export class Say {
     return c.t === 'such' ? this.clause({ ...c, body: { t: 'and', xs: [c.body] } }).replace(/all of these hold:\n- /, '') : this.clause(c);
   }
 
-  concl({ mode, c }: Concl): string {
-    if (c.t === 'such' && c.all && c.body.t !== 'such') return `for every ${this.noun(c.noun)} ${c.letter}${c.when ? ` such that (${this.inline(c.when)})` : ''}, ${this.concl({ mode, c: c.body })}`;
+  private given(c: Cond & { t: 'such' }): string { return c.when ? ` such that (${this.inline(c.when)})` : ''; }
+
+  /** yours：前面有别的主语，要写明是“你”。 */
+  concl({ mode, c }: Concl, yours = false): string {
+    if (c.t === 'such' && c.all && c.body.t !== 'such') return `for every ${this.noun(c.noun)} ${c.letter}${this.given(c)}, ${this.concl({ mode, c: c.body })}`;
     if (mode === 'is') return c.t === 'or' || c.t === 'and' ? this.cond(c) : this.clause(c);
     if (mode === 'do') {
       if (c.t !== 'pred') throw new Unsayable();
@@ -1033,7 +1051,7 @@ export class Say {
       const none = c.args.findIndex((x) => x.t === 'none');
       if (none >= 0 && c.neg) throw new Unsayable();
       const x: Cond = none < 0 ? c : { ...c, neg: true, args: denied(c, false).map((y, i): NP => (i === none ? { ...y, t: 'any' } as NP : y)) };
-      return this.vp(x, 'base').replace(/^not /, 'do not ');
+      return yours ? `you must ${this.vp(x, 'base')}` : this.vp(x, 'base').replace(/^not /, 'do not ');
     }
     if (c.t === 'there') return `there must be ${this.np(c.np)}`;
     if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'such') return `it must hold that ${this.cond(c)}`;
@@ -1061,7 +1079,7 @@ export class Say {
       lead.push(`if ${c}${c.includes('\n') ? '\nthen' : ', then'}`);
     }
     // 列表之后接着说，要另起一行
-    const then = r.then.map((x) => this.concl(x)).reduce((a, b) => `${a}${a.includes('\n') ? '\n' : ' '}and ${b}`);
+    const then = r.then.map((x, i) => this.concl(x, overheard(r.then[i - 1], 'en', this.lex))).reduce((a, b) => `${a}${a.includes('\n') ? '\n' : ' '}and ${b}`);
     const u = r.unless ? `${then.includes('\n') ? '\n' : ', '}unless ${this.cond(r.unless)}` : '';
     return `${[...lead, then].join(' ')}${u}`;
   }

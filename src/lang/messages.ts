@@ -28,6 +28,7 @@ class Show {
     return this.en.np({ t: 'new', noun: n });
   }
   name(id: Id): string { return this.lang === 'en' ? this.en.np({ t: 'name', id }) : this.zh.np({ t: 'name', id }); }
+  attrs(id: Id): string { return this.lex.noun(this.lex.attrs.get(id)!, 'en').pl ?? this.attr(id); }
   attr(id: Id): string { return this.lang === 'en' ? this.en.attr(id) : this.zh.attr(id); }
   type(t: Type): string {
     if (t.k === 'obj') return t.kind === 'k:#you' ? (this.lang === 'en' ? 'you' : '你') : this.a({ kind: t.kind });
@@ -355,6 +356,21 @@ const TEXTS: Record<string, Text> = {
     ref: '2.0141',
     en: () => 'These are different kinds of things and cannot share one verb. Say each with its own.',
     zh: () => '这几样不是同一类东西，不能共用一个动词。各说一遍。',
+  },
+  'who-does': {
+    ref: '4.032',
+    en: () => 'Who does the last part? With a subject before it, the verb sounds like that one’s. If it is for you to do, make it a sentence of its own, or write “and you must …”.',
+    zh: () => '最后这件事谁去做？前面有主语，这个动词听着像是那一位做的。要你来做的，就另起一句，或者写“且你必须……”。',
+  },
+  'or-noun': {
+    ref: '3.25',
+    en: (a, s) => `Is ${s.a(a.noun)} meant as well, or only what ${s.a(a.noun)} brings in? Say the two apart, each in full.`,
+    zh: (a, s) => `${s.noun(a.noun)}本身也算，还是说的是由${s.noun(a.noun)}来做的？把两样分开，各说完整。`,
+  },
+  'one-of-both': {
+    ref: '3.25',
+    en: (a, s) => `One ${s.attr(a.attr)} they share, or each one’s own? For each one’s own, use the plural: “the ${s.attrs(a.attr)} of …”. If they share one, say so first: “… is …”.`,
+    zh: (a, s) => `是他们共同的一位${s.attr(a.attr)}，还是各有各的？一个一个地说。`,
   },
   'one-thing': {
     ref: '6.3751',

@@ -5,6 +5,7 @@ import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type Hit, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type Part, type Pred, type VerbForm } from './lexicon.ts';
 import { Rat } from './rational.ts';
+import { overheard } from './refer.ts';
 import { join, pieces, type Tok } from './text.ts';
 import type { AnswerAst, AskAst, Ast, Cond, DefAst, Id, Lit, Noun, NP, Op, RuleAst, Type } from './types.ts';
 
@@ -238,7 +239,10 @@ const several: P<NP> = rule('zh.SEVERAL', () => {
 /** 每个延误的订单和 O1：两样东西不能共用一个动词，这样断只用来说明该怎么写。 */
 const coord: P<NP> = rule('zh.COORD', () => {
   const name: P<NP> = (c, i) => c.lex.nameWords(c.toks, i).map((h) => ({ v: { t: 'name', id: h.v }, i: h.i }));
-  return map(only(names(alt(only(np0, (x) => ['each', 'any', 'count'].includes(x.t)), name), SEP, 'and'), (x) => x.t === 'list' && x.op === 'and' && x.xs.some((y) => y.t !== 'name')), (x) => ({ ...x, also: true }) as NP);
+  const apart = only(names(alt(only(np0, (x) => ['each', 'any', 'count'].includes(x.t)), name), SEP, 'and'), (x) => x.t === 'list' && x.op === 'and' && x.xs.some((y) => y.t !== 'name'));
+  // 每个主管或不忙的员工、某会员或是学生
+  const under = seq([which, N, only(SEP, (o) => o !== ','), N], (det, a, op, b): NP => ({ t: 'list', op: op as 'and', xs: [det(a), det(b)] }));
+  return map(alt(apart, under), (x) => ({ ...x, also: true }) as NP);
 });
 const np2: P<NP> = alt(np, several, coord);
 
@@ -369,7 +373,7 @@ const quality = oneWord((lit, v) => (isBe(v) ? lit.slice(1) : `${lit}的`));
 const likewise = oneWord((lit, v) => (isBe(v) ? undefined : `${lit}的`));
 /** 会员或学生 / 小安提交的或小博提交的 */
 const several1: P<Cond> = rule('zh.QUALITIES', () => {
-  const item = alt<Cond>(quality, seq([by, kw('的')], (c) => c), map(only(literal, (v) => v.t === 'num'), (v) => ({ t: 'cmp', op: '=', a: gap, b: { t: 'lit', v } })));
+  const item = alt<Cond>(quality, seq([opt(kw('由')), by, kw('的')], (_, c) => c), map(only(literal, (v) => v.t === 'num'), (v) => ({ t: 'cmp', op: '=', a: gap, b: { t: 'lit', v } })));
   return only(chain(item, conj), (c) => c.t === 'and' || c.t === 'or');
 });
 /** 不（甲或乙）：两样都不，还是不全？ */
@@ -457,6 +461,8 @@ const adjective = oneWord((lit) => /^是(.+的)$/.exec(lit)?.[1], false);
 
 /** “损坏订单”“会员顾客”“延误订单”：两个词直接连起来，不说“的”。 */
 const word = oneWord((lit) => lit.replace(/^是(.+?)的?$/, '$1'));
+/** 损坏、延误。会员是名词：“小安推荐的会员或学生的”里，“会员”先跟前面的连上了。 */
+const tight = oneWord((lit, v) => (isBe(v) ? /^是(.+)的$/.exec(lit)?.[1] : lit));
 const compound: P<Cond> = (() => {
   // 非会员顾客：“非”只管紧跟着的那个词
   return alt(word, seq([kw('非'), word], (_, x) => negate(x)!));
@@ -478,7 +484,7 @@ const rel: P<Cond> = rule('zh.REL', () => {
     })),
     seq([chainOf, vp1], (of, c) => fill(c, of(gap))),
     // 损坏或延误的：紧挨着的两个词自成一组
-    seq([only(chain(word, conj), (c) => c.t === 'and' || c.t === 'or'), kw('的')], (c) => ({ ...c, joint: true }) as Cond),
+    seq([only(chain(tight, conj), (c) => c.t === 'and' || c.t === 'or'), kw('的')], (c) => ({ ...c, joint: true }) as Cond),
     // 买家是会员或学生的
     seq([chainOf, alt(shared, pairs)], (of, c) => ({ ...c, ...('xs' in c && { xs: c.xs.map((x) => fill(x, of(gap))) }) }) as Cond),
     // 总额不低于 5 新元且不超过 10 新元的：后半句说的是总额，还是订单？
@@ -530,9 +536,11 @@ const there: P<Cond> = alt<Cond>(
   seq([words('有', '存在'), only(N, (n) => !!n.rel)], (_, n) => ({ t: 'there', np: { t: 'new', ...n } })),
   seq([words('没有任何', '没有一个', '没有', '不存在任何', '不存在'), N], (_, n) => ({ t: 'there', np: { t: 'none', ...n } })),
 );
+/** 商店甲、使得（……）的商店甲 */
+const eachOne = alt(suchThat, seq([noun, letter], (noun, letter) => ({ noun, letter, such: undefined as Cond | undefined })));
 /** 别的句式放不下时：对于每个商店甲，…… / 有至少 2 个商店甲使得…… */
 const such: P<Cond> = alt<Cond>(
-  seq([kw('对于每个'), noun, letter, kw(','), S_], (_, noun, letter, __, body) => ({ t: 'such', all: true, noun, letter, body })),
+  seq([kw('对于每个'), eachOne, kw(','), S_], (_, { noun, letter, such }, __, body) => ({ t: 'such', all: true, noun, letter, ...(such && { when: such }), body })),
   seq([kw('有一个'), noun, letter, kw('使得'), S_], (_, noun, letter, __, body) => ({ t: 'such', op: '>=', n: '1', noun, letter, body })),
   seq([kw('没有任何'), noun, letter, kw('使得'), S_], (_, noun, letter, __, body) => ({ t: 'such', op: '<=', n: '0', noun, letter, body })),
   seq([kw('有'), quantity, noun, letter, kw('使得'), S_], (_, q, noun, letter, __, body) => ({ t: 'such', ...q, noun, letter, body })),
@@ -540,7 +548,14 @@ const such: P<Cond> = alt<Cond>(
 /** 括号里自成一组：该订单延误，且（该订单是损坏的，或……）。 */
 const group: P<Cond> = seq([kw('('), only(S_, (c) => c.t === 'and' || c.t === 'or' || c.t === 'such'), kw(')')], (_, c) => c);
 const S1: P<Cond> = rule('zh.S1', () => alt(clause, there, such, group, block));
-const S: P<Cond> = rule('zh.S', () => chain(S1, conj));
+/**
+ * “甲、乙或丙”“甲，乙，或丙”是三样里有一样；“甲，乙或丙”呢？逗号隔开的甲，也可能是另外要成立的一条。
+ * “甲，乙且丙”怎么看都是三样都要。
+ */
+const comma = (raw: boolean) => tok('，', (t) => (t.s === ',' && (t.raw === '、') === raw ? (',' as const) : undefined));
+const tight1: typeof conj = alt((c, i) => conj(c, i).filter((h) => h.v !== ','), comma(true));
+const loose1: typeof conj = alt((c, i) => (c.toks[i]?.s === ',' ? conj(c, i).filter((h) => h.v !== ',') : []), comma(false));
+const S: P<Cond> = rule('zh.S', () => alt(chain(S1, tight1), only(chain(S1, loose1), (c) => 'xs' in c && c.xs.length > 2), only(chain(S1, conj), (c) => c.t === 'and' && c.xs.length > 2)));
 const block: P<Cond> = rule('zh.BLOCK', () => {
   const list = bullets(S, [',', ';']);
   const head = (t: 'and' | 'or' | 'nor', ...ws: string[]) => seq([words(...ws), kw(':'), list], (_, __, xs): Cond => ({ t, xs }));
@@ -556,8 +571,8 @@ const you: NP = { t: 'you' };
 const action: P<Cond> = (c, i) => verb()(c, i).filter((h) => h.v.t === 'pred' && !h.v.neg && c.lex.preds.get(h.v.pred)!.action);
 const DONT = words('不要', '不得', '不可', '禁止', '别');
 const order: P<Concl> = alt(
-  seq([opt(kw('请')), action], (_, x): Concl => ({ mode: 'do', c: fill(x, you) })),
-  seq([DONT, action], (_, x): Concl => ({ mode: 'do', c: fill(negate(x)!, you) })),
+  seq([opt(kw('请')), action], (_, x): Concl => ({ mode: 'do', c: fill(x, you), bare: 'zh' })),
+  seq([DONT, action], (_, x): Concl => ({ mode: 'do', c: fill(negate(x)!, you), bare: 'zh' })),
   seq([kw('你必须'), action], (_, x): Concl => ({ mode: 'do', c: fill(x, you) })),
   seq([words('你不得', '你不可'), action], (_, x): Concl => ({ mode: 'do', c: fill(negate(x)!, you) })),
 );
@@ -591,7 +606,7 @@ const must: P<Concl> = alt<Concl>(
 
 /** 则对于每个顾客乙，…… */
 const forEvery: P<Concl> = seq(
-  [kw('对于每个'), alt(suchThat, seq([noun, letter], (noun, letter) => ({ noun, letter, such: undefined as Cond | undefined }))), kw(','), (c: Ctx, i: number) => concl(c, i)],
+  [kw('对于每个'), eachOne, kw(','), (c: Ctx, i: number) => concl(c, i)],
   (_, { noun, letter, such }, __, x) => ({ mode: x.mode, c: { t: 'such', all: true, noun, letter, ...(such && { when: such }), body: x.c } }),
 );
 const concl: P<Concl> = rule('zh.CONCL', () => alt(forEvery, map(alt(clause, there, only(such, (c) => c.t === 'such' && !c.all)), (c): Concl => ({ mode: 'is', c })), map(block, (c): Concl => ({ mode: 'is', c })), must, order));
@@ -1035,7 +1050,7 @@ export class SayZh {
     if (c.t === 'such') {
       const who = `${this.noun(c.noun)}${this.letter(c.letter)}`;
       const body = this.cond(c.body, indent, list);
-      if (c.all) return `对于每个${who}，${body}`;
+      if (c.all) return `对于每个${this.given(c)}${who}，${body}`;
       const one = c.op === '>=' && c.n === '1';
       const none = c.op === '<=' && c.n === '0';
       return `${none ? '没有任何' : one ? '有一个' : `有${COUNT[c.op!]} ${c.n} 个`}${who}使得${body}`;
@@ -1072,15 +1087,19 @@ export class SayZh {
     return this.clause(c);
   }
 
-  concl({ mode, c }: Concl): string {
-    if (c.t === 'such' && c.all && c.body.t !== 'such') return `对于每个${c.when ? `使得（${this.inline(c.when)}）的` : ''}${this.noun(c.noun)}${this.letter(c.letter)}，${this.concl({ mode, c: c.body })}`;
+  private given(c: Cond & { t: 'such' }): string { return c.when ? `使得（${this.inline(c.when)}）的` : ''; }
+
+  /** yours：前面有别的主语，要写明是“你”。 */
+  concl({ mode, c }: Concl, yours = false): string {
+    if (c.t === 'such' && c.all && c.body.t !== 'such') return `对于每个${this.given(c)}${this.noun(c.noun)}${this.letter(c.letter)}，${this.concl({ mode, c: c.body })}`;
     if (mode === 'is') return c.t === 'or' || c.t === 'and' ? this.cond(c) : this.clause(c);
     if (mode === 'do') {
       if (c.t !== 'pred') throw new Unsayable();
       const v = this.lex.verb(this.lex.preds.get(c.pred)!, 'zh');
       const none = c.args.some((a) => a.t === 'none');
       if (c.neg && none) throw new Unsayable();
-      return `${c.neg || none ? '不要' : ''}${this.pattern(v.parts, denied(c, 1))}`;
+      const no = c.neg || none;
+      return `${yours ? (no ? '你不得' : '你必须') : no ? '不要' : ''}${this.pattern(v.parts, denied(c, 1))}`;
     }
     if (c.t === 'there') return c.np.t === 'none' ? `不得有任何${this.full(c.np)}` : c.np.t === 'count' ? `必须有${this.some(c.np)}` : c.np.t === 'new' && !c.np.letter ? `必须有至少 1 个${this.full(c.np)}` : `必须满足：${this.clause(c)}`;
     if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'such') return `必须满足：${this.cond(c)}`;
@@ -1107,7 +1126,7 @@ export class SayZh {
       lead.push(`如果${c}${c.includes('\n') ? '\n则' : '，则'}`);
     }
     // 列表之后接着说，要另起一行
-    const then = r.then.map((x) => this.concl(x)).reduce((a, b) => `${a}${a.includes('\n') ? '\n' : '，'}且${b}`);
+    const then = r.then.map((x, i) => this.concl(x, overheard(r.then[i - 1], 'zh', this.lex))).reduce((a, b) => `${a}${a.includes('\n') ? '\n' : '，'}且${b}`);
     // “除非甲，且乙”里的乙，听着也可以是另一个结论；去掉逗号就跟着“除非”了
     const u = r.unless && this.cond(r.unless);
     const but = r.unless?.t === 'and' && !u!.includes('\n') ? r.unless.xs.map((x) => this.clause(x)).reduce(glueAnd) : u;

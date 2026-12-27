@@ -44,7 +44,10 @@ export function not(f: Form): Form {
       // 不是恰好 n 个：少于，或者多于
       if (f.op === '=') return or(count({ ...f, op: '<' }), count({ ...f, op: '>' }));
       return count({ ...f, op: NEGATED[f.op] });
-    case 'all': return { t: 'num', v: f.v, kind: f.kind, when: f.when, f: not(f.f), op: '>=', n: '1' };
+    case 'all': {
+      const g = every(f);
+      return g.t === 'and' ? not(g) : { t: 'num', v: f.v, kind: f.kind, when: (g as typeof f).when, f: not((g as typeof f).f), op: '>=', n: '1' };
+    }
     case 'cmp': return f.auto ? { t: 'not', f } : { ...f, op: NEGATED[f.op] };
     case 'or': return and(...f.fs.map(not));
     // “不同的东西”是谈论这几样东西的前提，不跟着一起否定
@@ -52,6 +55,39 @@ export function not(f: Form): Form {
     default: return { t: 'not', f };
   }
 }
+/**
+ * 每个顾客都是会员且推荐小安：小安推荐不了自己，可是她照样得是会员。
+ * 所以“不是小安”只跟着“推荐小安”这半句，不管另外半句；不拆开，这句话就永远不成立。
+ */
+function every(all: Extract<Form, { t: 'all' }>): Form {
+  const { v, kind, when, f } = all;
+  const parts = f.t === 'and' ? f.fs : [f];
+  const autos = parts.filter((x) => isAuto(x) && JSON.stringify(x).includes(`{"t":"var","v":"${v}"}`));
+  if (!autos.length) return all;
+  // 两样东西在同一个关系里碰面的那半句
+  const meets = (x: Form, [a, b]: string[]): boolean =>
+    x.t === 'pred' ? [a, b].every((s) => x.xs.some((y) => JSON.stringify(y) === s)) : x.t === 'not' ? meets(x.f, [a, b]) : x.t === 'and' || x.t === 'or' ? x.fs.some((y) => meets(y, [a, b])) : x.t === 'all' || x.t === 'num' ? meets(x.when, [a, b]) || meets(x.f, [a, b]) : false;
+  const groups = new Map<string, { own: Form[]; fs: Form[] }>();
+  for (const x of parts.filter((y) => !autos.includes(y))) {
+    const own = autos.filter((a) => a.t === 'cmp' && meets(x, [JSON.stringify(a.a), JSON.stringify(a.b)]));
+    const key = JSON.stringify(own);
+    groups.set(key, { own, fs: [...(groups.get(key)?.fs ?? []), x] });
+  }
+  return and(...[...groups.values()].map(({ own, fs }): Form => ({ t: 'all', v, kind, when: and(when, ...own), f: and(...fs) })));
+}
+
+/** 列在一起的几条结论里，“没有延误的订单损坏”和“每个延误的订单都不损坏”是一回事，写成同一个样子。 */
+const swept = (f: Form): Form =>
+  f.t === 'num' && f.op === '<=' && f.n === '0' && f.f.t !== 'true' ? swept({ t: 'all', v: f.v, kind: f.kind, when: f.when, f: not(f.f) }) : f.t === 'all' ? { ...f, f: swept(f.f) } : f;
+
+/** 里里外外的“每个”都这样拆开。结论最外层的“每个”是对整句话说的，提到句首时另有办法（claim），不在这里。 */
+const settled = <T>(x: T): T => {
+  if (!x || typeof x !== 'object') return x;
+  if (Array.isArray(x)) return x.map(settled) as T;
+  const y = Object.fromEntries(Object.entries(x).map(([k, v]) => [k, settled(v)])) as T;
+  return (y as Form).t === 'all' ? (every(y as Extract<Form, { t: 'all' }>) as T) : y;
+};
+
 /** 个数是整数：“超过 2 个”就是“至少 3 个”，写成同一个样子。 */
 export function count(f: Extract<Form, { t: 'num' }>): Form {
   const n = BigInt(f.n);
@@ -504,13 +540,14 @@ class Elab {
       // “每个顾客都是会员，且每个订单都延误”是两条规则，不能共用一个前提
       if (r.then.length > 1 && vars.length > from) throw new Fault('two-in-one');
       const parts = f.t === 'and' ? f.fs : [f];
-      const apart = new Set(parts.filter(isAuto));
-      const out = parts.filter((x) => !isAuto(x)).map((x) => claim(mode, x, apart));
-      body.push(...apart);
+      const apart = parts.filter(isAuto);
+      const used = new Set<Form>();
+      const out = parts.filter((x) => !isAuto(x)).map((x) => claim(mode, parts.length > 1 ? swept(x) : x, apart, used));
+      body.push(...apart.filter((x) => !used.has(x)));
       return out;
     });
     if (r.unless) body.push(not(this.local(r.unless, { bind: null })));
-    const sense: Sense = { t: 'rule', vars, body: and(...body), concls };
+    const sense: Sense = { t: 'rule', vars, body: settled(and(...body)), concls: settled(concls) };
     this.guards(sense);
     return sense;
   }
@@ -528,7 +565,7 @@ class Elab {
       return { t: 'ask', form: 'value', vars: [], x: x.x, type: x.type };
     }
     // 问句里引出的东西都是“有这么一个”
-    const f = this.local(a.c!, { bind: null });
+    const f = settled(this.local(a.c!, { bind: null }));
     if ((a.form === 'which' || a.form === 'howmany') && !this.free) throw new Fault('cannot-read');
     return { t: 'ask', form: a.form, vars: [], f, ...(this.free && { free: this.free }) };
   }
@@ -599,12 +636,12 @@ class Elab {
  * “不同的东西”是说这句话的前提，不是要断言的内容。它跟着用到它的那个结论走：
  * “每个会员都推荐小安和小博”里，小博不推荐自己，但仍然推荐小安。
  */
-function claim(mode: Mode, x: Form, apart: Set<Form>): Claim {
+function claim(mode: Mode, x: Form, apart: Form[], used: Set<Form>): Claim {
   const inner = x.t === 'not' && x.f.t === 'and' ? x.f.fs : [];
   const f = inner.some(isAuto) ? not(and(...inner.filter((y) => !isAuto(y)))) : x;
   const text = JSON.stringify(f);
-  const mine = [...apart].filter((y) => y.t === 'cmp' && text.includes(JSON.stringify(y.a)) && text.includes(JSON.stringify(y.b)));
-  mine.forEach((y) => apart.delete(y));
+  const mine = apart.filter((y) => y.t === 'cmp' && text.includes(JSON.stringify(y.a)) && text.includes(JSON.stringify(y.b)));
+  mine.forEach((y) => used.add(y));
   const when = [...inner.filter(isAuto), ...mine];
   return { mode, f, ...(when.length && { when: and(...when) }) };
 }

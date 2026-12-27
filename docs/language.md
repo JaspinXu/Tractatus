@@ -322,6 +322,7 @@ When a sentence cannot hold what you mean, there is the general form used in mat
 ```tractatus
 If a customer is a member and there is an order A such that (the customer places A and A is damaged), then the customer refers Bob.
 如果某顾客是会员，且对于每个订单甲，该顾客没有提交甲，则该顾客推荐小博。
+If for every order A such that (Ann places A), A is refundable, then Ann refers Bob. = 如果对于每个使得（小安提交甲）的订单甲，甲是可退款的，则小安推荐小博。
 ```
 
 ## 4 句子说的是：它若为真，事情会是什么样 · A sentence says how things stand if it is true

@@ -149,6 +149,16 @@ test('按定义总该有的属性，没给就指出来', () => {
   assert.deepEqual(r.missing.map((m) => m.text), ["O4's age is not given."]);
 });
 
+test('每个顾客都是会员且推荐小安：小安推荐不了自己，可是她照样得是会员', () => {
+  const words = `${SHOP} A customer can refer a customer. = 顾客可以推荐顾客。 Bob refers Ann. Bob is a member.`;
+  const rule = 'If every customer is a member and refers Ann, then O1 is damaged.';
+  assert.deepEqual(answers(`${words} Ann is a member. ${rule} Is O1 damaged?`), ['Yes.']);
+  assert.deepEqual(answers(`${words} ${rule} Is O1 damaged?`), ['No.']);
+  // 拆成两句说，意思一样
+  const p = compile(`${words} ${rule} If every customer is a member and every customer refers Ann, then O1 is damaged.`);
+  assert.equal(p.items.at(-1)!.id, p.items.at(-2)!.id);
+});
+
 test('3.332 靠自己不成立才成立的话，不是话', () => {
   const p = compile(`${SHOP} If an order is not refundable, then the order is refundable.`);
   const r = judge(p);
