@@ -162,6 +162,14 @@ const READINGS: [text: string, readings: string[]][] = [
   // 必须有一个：正好一个，还是至少一个？
   ['必须有一个订单延误。', ['恰好 1 个订单必须延误。', '至少 1 个订单必须延误。']],
   ['必须有一个延误的订单。', ['必须有恰好 1 个延误的订单。', '必须有至少 1 个延误的订单。']],
+  // 两人各提交一张就行，还是得是同一张？
+  ['If Ann and Bob place O1 or O2, then O1 is late.', ['If all of these hold:\n- Ann places O1 or Ann places O2\n- Bob places O1 or Bob places O2\nthen O1 is late.', 'If any of these holds:\n- Ann places O1 and Bob places O1\n- Ann places O2 and Bob places O2\nthen O1 is late.']],
+  // 名单后面的“的担保人”，跟着每一个，还是只跟着最后一个？
+  ['小安和 Bob 的担保人必须提交 O1。', ['小安的担保人必须提交 O1，且 Bob 的担保人必须提交 O1。', '小安必须提交 O1，且 Bob 的担保人必须提交 O1。']],
+  ['The sponsor of Ann and Bob must place O1.', ["Ann's sponsor must place O1 and Bob's sponsor must place O1.", "Ann's sponsor must place O1 and Bob must place O1."]],
+  // “或”接着的两个定语，后面又叠一个
+  ['每个损坏的或延误的总额超过 100 新元的订单都是可退款的。', ['对于每个订单，如果以下任一项成立：\n- 该订单是损坏的\n- 该订单延误，且该订单的总额超过 100 新元\n则该订单是可退款的。', '对于每个订单，如果以下各项都成立：\n- 该订单是损坏的，或该订单延误\n- 该订单的总额超过 100 新元\n则该订单是可退款的。']],
+  ['为每个总额超过 100 新元的损坏的或延误的订单退款。', ['对于每个订单，如果以下任一项成立：\n- 该订单的总额超过 100 新元，且该订单是损坏的\n- 该订单延误\n则为该订单退款。', '对于每个订单，如果以下各项都成立：\n- 该订单的总额超过 100 新元\n- 该订单是损坏的，或该订单延误\n则为该订单退款。']],
   // 逗号隔在名单里
   ['如果 O1 的状态是草稿，或已付款且 O1 延误，则为 O1 退款。', ['如果以下任一项成立：\n- O1 的状态是草稿\n- O1 的状态是已付款，且 O1 延误\n则为 O1 退款。', '如果以下各项都成立：\n- O1 的状态是草稿，或 O1 的状态是已付款\n- O1 延误\n则为 O1 退款。']],
   ['每个总额超过 100 新元且不超过 200 新元或延误的订单都是可退款的。', ['对于每个订单，如果以下任一项成立：\n- 该订单的总额超过 100 新元，且该订单的总额不超过 200 新元\n- 该订单延误\n则该订单是可退款的。', '对于每个订单，如果以下各项都成立：\n- 该订单的总额超过 100 新元\n- 该订单的总额不超过 200 新元，或该订单延误\n则该订单是可退款的。']],
@@ -365,6 +373,26 @@ const FINE: [text: string, same: string][] = [
   // 每一段都有自己的 whose、that，段里的 or 管不到段外
   ['Refund every order whose status is draft or paid and that is late.', "For every order, if all of these hold:\n- the order's status is draft or the order's status is paid\n- the order is late\nthen refund the order."],
   ['Refund every order whose age is at most 30 days and whose status is shipped or paid.', "For every order, if all of these hold:\n- the order's age is at most 30 days\n- the order's status is shipped or the order's status is paid\nthen refund the order."],
+  // 动词是单数，就只能是“推荐了两人的每一位”；Bob 不是订单，也不会是外加的
+  ['Every customer who refers Ann and Bob is a member.', '每个推荐小安和 Bob 的顾客都是会员。'],
+  ['Refund every order whose buyer refers Ann and Bob.', '为每个买家推荐小安和 Bob 的订单退款。'],
+  ['Every customer who refers both Ann and Bob must place O1.', '每个推荐小安和 Bob 的顾客都必须提交 O1。'],
+  // 损坏或延误的：两个词紧挨着，自成一组
+  ['每个小安提交的损坏或延误的订单都是可退款的。', 'Every damaged or late order that Ann places is refundable.'],
+  // 小安没有“买家”：只能是小安，和 O1 的买家
+  ['O1 必须由小安和 O2 的买家提交。', "Ann must place O1 and O2's buyer must place O1."],
+  ['The buyer of O1 and Ann are members.', "O1's buyer is a member and Ann is a member."],
+  ['如果 O1 和 O2 的总额不都超过 10 新元，则 O1 延误。', "If O1's total is at most 10 SGD or O2's total is at most 10 SGD, then O1 is late."],
+  ['除非以下任一项成立：\n- O1 延误\n- O2 延误\n否则 O1 是损坏的。', 'O1 is damaged, unless O1 is late or O2 is late.'],
+  ['如果 O1 的总额没有超过 100 新元，则 O1 延误。', "If O1's total is at most 100 SGD, then O1 is late."],
+  ['如果 O1 的总额和 O2 的总额之和超过 100 新元，则 O1 延误。', "If O1's total + O2's total is more than 100 SGD, then O1 is late."],
+  // No … if the order …：说的是每一个那样的订单
+  ['No order may be refundable if the order is late.', 'If an order is late, then the order must not be refundable.'],
+  ['No order is refundable if the order is late.', 'If an order is late, then the order is not refundable.'],
+  ["If the sponsor of O1's buyer is a member, then O1 is late.", "If O1's buyer's sponsor is a member, then O1 is late."],
+  ["If O1's total is more than 10% of (O2's total + 5 SGD), then O1 is late.", '如果 O1 的总额超过 (O2 的总额 + 5 新元) 的 10%，则 O1 延误。'],
+  // 说了“都”、both，就是每人两样都做
+  ['小安和 Bob 都必须提交 O1 和 O2。', 'Both Ann and Bob must place O1 and O2.'],
   // 说了“都”，就是各自的
   ['如果 O1 和 O2 的总额都超过 5 新元，则为 O1 退款。', "If O1's total is more than 5 SGD and O2's total is more than 5 SGD, then refund O1."],
   ['如果某订单的状态是草稿或已付款，且该订单延误，则为该订单退款。', "For every order, if all of these hold:\n- the order's status is draft or the order's status is paid\n- the order is late\nthen refund the order."],
@@ -495,6 +523,12 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['If a customer places an order that Marina offers to a customer, then O2 is late.', 'again-a'],
   // 说得通、但里面指代还没说清的那种读法，不能当它读不通丢掉
   ['每个顾客推荐的每个顾客都提交 O1，除非该顾客是会员。', 'two-referents'],
+  // 某订单的买家提交某订单：可能就是那一张
+  ["If an order's buyer places an order, then O1 is late.", 'again-a'],
+  ['如果某订单的买家提交某订单，则 O1 延误。', 'again-a'],
+  // 名字用不着定语来说清是哪一个
+  ["If O1's buyer who is a member places O1, then O1 is late.", 'rel-on-one'],
+  ['What is the total of the orders that are late?', 'one-value'],
   // 算式里也不能随手引一个
   ['The total of an order that is late plus 5 SGD must be at most 10 SGD.', 'quantified-sum'],
   ["O1's total must be at most the total of an order plus 5 SGD.", 'quantified-sum'],
@@ -506,7 +540,17 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['Refund every order whose status is draft and paid.', 'one-thing'],
   ['为 O1 退款，除非 O1 的状态是草稿、已付款。', 'one-thing'],
   ["Ann and Bob are O1's buyer.", 'one-thing'],
+  // Bob 是外加的一位，还是定语里的？
+  ['Every customer who refers Ann and Bob must place O1.', 'and-also'],
+  ['If at least 2 customers who refer Ann and Bob place O1, then O1 is late.', 'and-also'],
+  ['Refund every order that is late and O1.', 'and-also'],
+  ['为每个延误的订单和 O1 退款。', 'and-also'],
+  ['每个会员和小安都必须提交 O1。', 'and-also'],
   // 谁对谁
+  ['Ann and Bob must place O1 and O2.', 'respectively'],
+  ['小安和 Bob 提交 O1 和 O2。', 'respectively'],
+  ['If O1 and O2 are placed by Ann and Bob, then O1 is late.', 'respectively'],
+  ['Ann and Bob are members and place O1 and O2.', 'respectively'],
   ['The buyers of O1 and O2 are Ann and Bob.', 'respectively'],
   ['O1 和 O2 的买家不是小安和 Bob。', 'respectively'],
   // 谁必须
@@ -771,6 +815,15 @@ const SAY: [text: string, code: string, hint: string][] = [
   ['Every buyer of O1 is a member.', 'attr-kind', 'the buyer of every order'],
   ['After you refund O1 and O2, O1 is late.', 'list-apart', 'refund O1 and refund O2'],
   ['Do not place O1.', 'not-yours', 'You can place'],
+  ['任何会员和任何黄金顾客都不得提交 O1。', 'and-also', '各说一遍'],
+  ['如果 O1 延误且总额超过 100 新元，则 O2 延误。', 'bare-attr', 'O1 的总额'],
+  ['如果以下至少 2 项成立：\n- O1 延误\n- O2 延误\n则 O1 是损坏的。', 'list-head', '以下任一项成立'],
+  ['If at least 2 of these hold:\n- O1 is late\n- O2 is late\nthen O1 is damaged.', 'list-head', 'any of these holds'],
+  ['小安提交 O1 以后，Bob 必须提交 O2。', 'phrase', '如果'],
+  ["Ann and Bob's sponsor must place O1.", 'phrase', 'each in full'],
+  ["If O1's total is 10 SGD more than O2's total, then O1 is late.", 'phrase', 'at least'],
+  ["If O1's total exceeds O2's total by 10 SGD, then O1 is late.", 'phrase', 'at least'],
+  ["If O1's total is more than 10% of its age, then O1 is late.", 'trap', 'the noun again'],
   ['提交 O1。', 'not-yours', '你可以'],
   ['任何订单的总额之和不得超过 50 新元。', 'sum-each', '订单的总额之和'],
 ];

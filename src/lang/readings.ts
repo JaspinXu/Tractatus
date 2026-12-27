@@ -24,7 +24,7 @@ export interface Reading {
   hung?: number;
 }
 /** 展开读法时用得到的那一点词典。 */
-type Words = Pick<Lexicon, 'overlap' | 'attrs' | 'preds' | 'verb'>;
+type Words = Pick<Lexicon, 'overlap' | 'isa' | 'attrs' | 'preds' | 'names' | 'verb'>;
 
 /** 一处改写的结果。 */
 interface V<T> {
@@ -131,6 +131,15 @@ class Expand {
   /** 临时的字母，和作者写的不会撞上；呈现时不用它。 */
   private letter(): string { return `~${++this.n}`; }
 
+  /** “小叶和小丁的上级”断成“小叶，和小丁的上级”，词和词对不对得上：上级自己也是员工，或者名单里有的不是员工。 */
+  private divides(x: Extract<NP, { t: 'attr' }>, r: List): boolean {
+    let y: NP = x;
+    while (y.t === 'attr' && y.of.t === 'attr') y = y.of;
+    const { of } = this.lex.attrs.get((y as typeof x).attr)!;
+    const { type } = this.lex.attrs.get(x.attr)!;
+    return (type.k === 'obj' && this.lex.overlap(type.kind, of)) || !r.xs.every((n) => n.t === 'name' && this.lex.isa(this.lex.names.get(n.id)!.kind, of));
+  }
+
   /** O1 和 O2 的总额、the total of the orders that Ann places：各自的，或者加在一起的。只有数加得起来。 */
   private shares(x: Extract<NP, { t: 'attr' }>): NP[] {
     const r = root(x);
@@ -138,7 +147,11 @@ class Expand {
     if (r.t === 'list') {
       const own = r.xs.map((y) => reroot(x, y));
       // 小安和小博的额度都超过……：说了“都”，就是各自的
-      return [{ t: 'list', op: r.op, xs: own, ...(r.all && { all: r.all }) }, ...(sum && r.op === 'and' && r.all !== '都' ? [{ t: 'calc', op: '+', xs: own } as NP] : [])];
+      return [
+        { t: 'list', op: r.op, xs: own, ...(r.all && { all: r.all }) },
+        ...(sum && r.op === 'and' && r.all !== '都' ? [{ t: 'calc', op: '+', xs: own } as NP] : []),
+        ...(x.split && this.divides(x, r) ? [r.all ? ({ ...x.split, all: r.all } as NP) : x.split] : []),
+      ];
     }
     const n = plain(r as Full);
     const all = r.t === 'each' && r.whole === 'all';
@@ -286,7 +299,7 @@ class Expand {
     // The totals of O1 and O2 are not 5 SGD or 10 SGD：各自的，还是加在一起的？后面几项说的是同一个
     if (c.subj.t === 'attr' && (r.t === 'list' || isWhole(c.subj))) {
       const ways = this.shares(c.subj);
-      return ways.flatMap((subj) => this.apply({ ...c, subj }, pos)).map((x) => (ways.length > 1 ? { ...x, code: 'each-or-sum' } : x));
+      return ways.flatMap((subj) => this.apply({ ...c, subj }, pos)).map((x) => (ways.length > 1 ? { ...x, code: this.lex.attrs.get((c.subj as Extract<NP, { t: 'attr' }>).attr)!.type.k === 'num' ? 'each-or-sum' : 'list-of' } : x));
     }
     // 小安和小博不是会员或学生：先定“不”管到哪里，再一人说一遍
     if (r.t === 'list' && (c.body.t === 'and' || c.body.t === 'or') && (c.body.either || c.body.spread)) {
@@ -299,6 +312,7 @@ class Expand {
     if (r.t === 'list' && r.none) throw new Fault('list-mixed');
     // 小安和小博是会员，且提交 O1
     if (r.t === 'list' && /"t":"(new|count|any|each|none|notall)"/.test(JSON.stringify(c.body))) throw new Fault('list-mixed');
+    if (r.t === 'list' && !r.all && /"t":"list","op":"and"/.test(JSON.stringify(c.body))) throw new Fault('respectively');
     if (r.t === 'list') return this.cond({ t: r.op, xs: r.xs.map((x) => put(x)), apart: true } as Cond, pos);
     if (isWhole(c.subj)) return this.apply(put({ t: 'each', ...plain(r as Full) }) as typeof c, pos);
     if (bare(c.subj)) return exactly(r).flatMap((x) => this.apply(put(x) as typeof c, pos)).map((x) => ({ ...x, code: 'how-many' }));
@@ -345,7 +359,7 @@ class Expand {
     }
     // O1 和 O2 的总额 / the total of the orders that Ann places：各自的，还是加在一起的？
     const sum = xs.findIndex((x) => x.t === 'attr' && (root(x).t === 'list' || isWhole(x)));
-    if (sum >= 0) return again('each-or-sum', ...this.shares(xs[sum] as Extract<NP, { t: 'attr' }>).map((y) => refill(c, xs.map((x, m) => (m === sum ? y : x)))));
+    if (sum >= 0) return again(this.lex.attrs.get((xs[sum] as Extract<NP, { t: 'attr' }>).attr)!.type.k === 'num' ? 'each-or-sum' : 'list-of', ...this.shares(xs[sum] as Extract<NP, { t: 'attr' }>).map((y) => refill(c, xs.map((x, m) => (m === sum ? y : x)))));
     const whole = xs.findIndex(isWhole);
     if (whole >= 0) {
       const n = plain(root(xs[whole]) as Full);
@@ -588,9 +602,13 @@ class Expand {
         // O1 or O2 is placed by neither Ann nor Bob
         if (no && neg) throw new Fault('list-mixed');
         if (no) return op === 'or' ? again('list-not', apiece('and'), apiece('or')) : this.cond(apiece(op), pos);
+        // Eve and Dan must approve O1 and O2：每人两份都批，还是两人合起来批完这两份？
+        if (op === 'and' && !said && !neg && c.t === 'pred' && also === 'and') throw new Fault('respectively', { pred: c.pred });
         const cross = (a: 'and' | 'or', b: 'and' | 'or'): Cond => ({ t: a, xs: names.map((x) => ({ t: b, xs: things.map((y) => put(x, other, y)) })), ...(a === 'and' && { apart: true }) });
         // 小安或小博没有提交 O1 和 O2：两处各有两说，但对两个人的说法是一样的
         if (neg) return again('list-not', ...(op === 'or' || said === 'both' ? (['and', 'or'] as const) : [op]).flatMap((a) => (both === '都' ? [cross(a, 'and')] : [cross(a, 'and'), cross(a, 'or')])));
+        // If Ann and Bob place O1 or O2：各提交一张就行，还是得是同一张？
+        if (op === 'and' && !said && c.t === 'pred' && also === 'or') return again('scope', cross('and', 'or'), { t: 'or', xs: things.map((y) => ({ t: 'and', xs: names.map((x) => put(x, other, y)) })) });
         // Ann or Bob must approve O1 and O2：一个人批两份，还是每份有一个人批就行？
         if (op === 'or' && also === 'and' && !both) return again('alone', cross('or', 'and'), { t: 'and', xs: things.map((y) => ({ t: 'or', xs: names.map((x) => put(x, other, y)) })), apart: true });
       }
@@ -829,6 +847,18 @@ function listed(c: Cond): [Cond, Cond] | undefined {
   return k < 0 ? undefined : both((x) => refill(c, xs.map((y, i) => (i === k ? x : y))), xs[k] as List);
 }
 
+/** every customer who refers Ann and Bob：断成“这样的每一位，外加 Bob”。是同一类东西才说得通。 */
+function beside(ast: Ast, lex: Words): void {
+  JSON.stringify(ast, (_, x) => {
+    if (x?.t !== 'list' || !x.also) return x;
+    const xs = (x as List).xs;
+    const kind = (y: NP) => (y.t === 'name' ? lex.names.get(y.id)!.kind : (y as Full).noun.kind);
+    // 紧跟在定语后面的那个名字，才可能是定语里的
+    const after = xs.find((y, i) => y.t === 'name' && i > 0 && 'rel' in xs[i - 1] && !!(xs[i - 1] as Full).rel);
+    throw new Fault(xs.every((y) => lex.overlap(kind(y), kind(xs[0]))) ? 'and-also' : 'and-unlike', { name: after?.t === 'name' ? after.id : undefined });
+  });
+}
+
 /** 除了“后半句说的是谁”，没有别的分歧。 */
 const alone = (xs: { code?: string }[]): boolean => xs.filter((x) => x.code !== 'shift').length <= 1;
 /** “小安必须提交某订单”：听起来是心里有数的那一个。 */
@@ -853,6 +883,7 @@ function senses(raw: RuleAst | AskAst, lex: Words): Reading[] {
   // 不要为 O1 退款，且感谢小安：“不要”管到哪里？
   if (raw.t === 'rule') raw.then.forEach((x, i) => { const y = raw.then[i + 1]; if (x.mode === 'do' && y?.mode === 'do' && denies(x.c) && !denies(y.c)) throw new Fault('not-and'); });
   if (raw.t === 'rule' && raw.split) throw new Fault('unless-and');
+  beside(raw, lex);
   const ast = recall(raw);
   twice(ast, (a, b) => lex.overlap(a, b));
   const e = new Expand(ast, lex);

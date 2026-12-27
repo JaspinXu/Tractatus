@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { ahead, anyOf, ban, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, root, sameScope, spread, tangled, unlessFirst, whoAsks, without } from './build.ts';
+import { ahead, anyOf, ban, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, reroot, root, sameScope, spread, tangled, unlessFirst, whoAsks, without } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -184,7 +184,13 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   seq([number, N('pl')], (n, x) => ({ np: { t: 'count', op: '=', n: exact(n), bare: true, ...x }, pl: true })),
   map(literal, (v) => sg({ t: 'lit', v })),
   map(agg, sg),
-  seq([THE, attrNoun('sg'), kw('of'), alt(np0, several)], (_, attr, __, of) => sg({ t: 'attr', attr, of: of.np })),
+  // the limit of O1's buyer：是买家的额度；“O1 的额度”的买家，词和词对不上
+  seq([THE, attrNoun('sg'), kw('of'), alt((c: Ctx, i: number) => np1(c, i), several)], (_, attr, __, of) => sg({ t: 'attr', attr, of: of.np })),
+  // the boss of Eve and Dan are …：是 Eve 的上级，和 Dan
+  seq([THE, attrNoun('sg'), kw('of'), only(several, (s) => s.np.t === 'list' && !s.np.all && !s.np.none)], (_, attr, __, { np, pl }) => {
+    const { xs: [first, ...rest], ...list } = np as Extract<NP, { t: 'list' }>;
+    return { np: { ...list, xs: [{ t: 'attr', attr, of: first }, ...rest] }, pl };
+  }),
   // the totals of O1 and O2
   seq([THE, attrNoun('pl'), kw('of'), alt(only(several, (s) => s.pl), only(np0, (s) => s.pl && (s.np.t === 'attr' || (s.np.t === 'each' && !!s.np.whole))))], (_, attr, __, of) => ({ np: { t: 'attr', attr, of: of.np }, pl: true })),
 ));
@@ -197,9 +203,11 @@ const np1: P<Sub> = rule('en.NP1', () => (c, i) => {
   return out;
 });
 
+/** 10% of (O1's total + 5 SGD) */
+const whole1: P<NP> = alt(map(np1, (s) => s.np), seq([kw('('), (c: Ctx, i: number) => calc(c, i), kw(')')], (_, x) => x));
 const part: P<NP> = alt<NP>(
-  seq([number, kw('%'), kw('of'), np1], (n, _, __, of) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of: of.np })),
-  seq([kw('half of'), np1], (_, of) => ({ t: 'part', n: '1/2', of: of.np })),
+  seq([number, kw('%'), kw('of'), whole1], (n, _, __, of) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of })),
+  seq([kw('half of'), whole1], (_, of) => ({ t: 'part', n: '1/2', of })),
   seq([kw('twice'), np1], (_, of) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: '2' } }, of.np] })),
 );
 
@@ -226,7 +234,13 @@ const several: P<Sub> = rule('en.SEVERAL', () => {
     seq([kw('neither'), only(many(one, kw('nor')), (xs) => xs.length > 1)], (_, xs) => sg({ t: 'list', op: 'and', xs, none: true })),
   );
 });
-const np2: P<Sub> = alt(np, several);
+/** every customer who refers Ann and Bob：Bob 也可能是外加的一位。两样东西不能共用一个动词，这样断只用来说明它说不清。 */
+const coord: P<Sub> = rule('en.COORD', () => {
+  const some = map(only(np0, (s) => ['each', 'any', 'count', 'new'].includes(s.np.t) && !('letter' in s.np && s.np.letter)), (s) => s.np);
+  const name: P<NP> = (c, i) => c.lex.nameWords(c.toks, i).map((h) => ({ v: { t: 'name', id: h.v }, i: h.i }));
+  return map(only(names(alt(some, name), conj), (x) => x.t === 'list' && x.op === 'and' && x.xs.some((y) => y.t !== 'name')), (np) => ({ np: { ...np, also: true } as NP, pl: true }));
+});
+const np2: P<Sub> = alt(np, several, coord);
 
 /** 句式：固定的字对上，空位里放名词短语；skip 是从句里挖掉的那个空位。 */
 function pattern(parts: Part[], skip?: number): P<NP[]> {
@@ -346,8 +360,16 @@ const exceeding = (form: VForm): P<Cond> => {
 };
 
 const vp1 = (form: VForm): P<Cond> => rule(`en.VP1.${form}`, () => alt(verb(form), copula(form), having(form), exceeding(form)));
+/**
+ * “every order that is late and O1”里，O1 是另外一样东西，不是说这个订单“就是 O1”。
+ * “approved by 2 managers or Eve”也一样：后面的 Eve 接着 by，不是说订单就是她。
+ */
+const apposed = (c: Cond): boolean => (c.t === 'and' || c.t === 'or') && c.xs.some((x, i) => {
+  const before = c.xs[i - 1];
+  return i > 0 && x.t === 'cmp' && x.op === '=' && (x.b.t === 'name' || x.b.t === 'ref') && before.t !== 'cmp' && (c.t === 'and' || (before.t === 'pred' && before.args.length > 1));
+});
 /** does not place O1 or refer Bob / is not damaged or late：后面的动词没有自己的 not，前面那个管不管得到，有两说。 */
-const parallel = (form: VForm): P<Cond> => only(chain(vp1(form), conj), (c) => c.t === 'and' || c.t === 'or');
+const parallel = (form: VForm): P<Cond> => only(chain(vp1(form), conj), (c) => (c.t === 'and' || c.t === 'or') && !apposed(c));
 const under = (form: 'sg' | 'pl', aux: 'be' | 'do'): P<Cond> =>
   seq([kw(NOT[form][aux]), parallel(aux === 'be' ? AFTER_BE[form] : 'do')], (_, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : negate(x)!)), spread: 1 }) as Cond);
 /** is late and refundable、is not damaged and not refundable：系词说一次就够。 */
@@ -356,7 +378,7 @@ const together = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
   const item = alt(vp1(after), seq([kw('not'), only(vp1(after), (c) => !!negate(c))], (_, c) => negate(c)!));
   // “more than 100 SGD and 200 SGD”里的 200 跟着 more than，不是“等于 200”
   const stray = (c: Cond, i: number, xs: Cond[]) => i > 0 && c.t === 'cmp' && c.op === '=' && xs.slice(0, i).some((x) => x.t === 'cmp' && x.op !== '=' && x.op !== '!=');
-  return seq([kw(BE[form]!), only(chain(item, conj), (c) => c.t === 'mixed' || ((c.t === 'and' || c.t === 'or') && !c.xs.some(stray)))], (_, c) => spread(c));
+  return seq([kw(BE[form]!), only(chain(item, conj), (c) => c.t === 'mixed' || ((c.t === 'and' || c.t === 'or') && !c.xs.some(stray) && !apposed(c)))], (_, c) => spread(c));
 };
 /** is both damaged and late / is neither damaged nor late / neither places O1 nor refers Ann */
 const pairs = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
@@ -385,7 +407,7 @@ const asked = (form: 'be' | 'bes' | 'do'): P<Cond> => alt(
 const knotted = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> =>
   only(map(chain(alt(vp1(form), rule(`en.TOGETHER.${form}`, () => only(together(form), (c) => c.t !== 'mixed'))), conj), tangled), (c) => c !== null) as P<Cond>;
 const vp = (form: VForm): P<Cond> => rule(`en.VP.${form}`, () => alt(
-  chain(vp1(form), conj),
+  only(chain(vp1(form), conj), (c) => !apposed(c)),
   ...(form === 'be' || form === 'bes' || form === 'do' ? [asked(form)] : []),
   ...(form === 'sg' || form === 'pl' || form === 'base' || form === 'bases' ? [together(form), pairs(form), knotted(form)] : []),
   ...(form === 'sg' || form === 'pl' ? [under(form, 'be'), under(form, 'do')] : []),
@@ -514,6 +536,19 @@ const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond; unless?: Cond; early?: bo
   });
 })();
 
+/** No order may be refundable if the order is late：说的是每一个那样的订单，都不。 */
+function eachOf(x: Concl, when: Cond, all: NP[]): Concl {
+  const { c } = x;
+  const s = c.t === 'pred' ? c.args[0] : c.t === 'cmp' || c.t === 'isa' ? c.a : undefined;
+  const no = s && root(s);
+  if (!s || no?.t !== 'none' || !JSON.stringify(when).includes(`{"t":"ref","noun":${JSON.stringify(no.noun)}}`)) return x;
+  const it = reroot(s, { t: 'ref', noun: no.noun });
+  const not = negate(c.t === 'pred' ? { ...c, args: [it, ...c.args.slice(1)] } : ({ ...c, a: it } as Cond));
+  if (!not) return x;
+  all.push({ t: 'each', noun: no.noun, ...(no.rel && { rel: no.rel }) });
+  const { may: _, ...rest } = x;
+  return { ...rest, c: not };
+}
 const statement: P<RuleAst> = alt<RuleAst>(
   // unless O1 is late, and Dan is a manager：后半句也可以是另一个结论。这棵树只用来说明它说不清
   seq([lead, concls, unless, kw(','), kw('and'), concls], (l, a, u, _, __, b): RuleAst => ({ t: 'rule', ...(l.if && { if: l.if }), then: [...a, ...b], unless: u, split: true })),
@@ -524,7 +559,8 @@ const statement: P<RuleAst> = alt<RuleAst>(
   }),
   seq([concls, kw('if'), S, opt(unless)], (then, _, c, u) => {
     const all: NP[] = [];
-    const out = then.map((x) => {
+    const out = then.map((y) => {
+      const x = eachOf(y, c, all);
       // Refund every order if the order is late：后面指回来的，也是对每一个说的
       const h = ahead(x.c, (y) => y.t !== 'each' || JSON.stringify(c).includes(`{"t":"ref","noun":${JSON.stringify(y.noun)}}`));
       all.push(...h.all);
@@ -576,7 +612,7 @@ const question: P<AskAst> = (() => {
     map(inverted, (c) => ({ t: 'ask', form: 'whether', c, ...(negative(c, true) && { not: true }) })),
     seq([kw('why'), inverted], (_, c) => ({ t: 'ask', form: 'why', c })),
     (c, i) => whoAsks(c, seq([kw('who'), vp('sg')], (_, x) => x)(c, i)),
-    seq([words('what is', 'who is'), only(np, (s) => definite(s.np))], (_, s) => ({ t: 'ask', form: 'value', np: s.np })),
+    seq([words('what is', 'who is'), only(np, (s) => definite(s.np) || !!(root(s.np) as { whole?: unknown }).whole)], (_, s) => ({ t: 'ask', form: 'value', np: s.np })),
     bind(alt(wh('which', 'which', 'pl'), wh('which', 'which', 'sg')), (q) => open(q, 'which')),
     bind(wh('how many', 'howmany', 'pl'), (q) => open(q, 'howmany')),
   );

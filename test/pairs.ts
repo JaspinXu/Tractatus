@@ -109,7 +109,7 @@ then the order is refundable.`,
   ['Every damaged order is refundable.', '每个损坏的订单都是可退款的。'],
   ['No late order is refundable.', '任何延误的订单都不是可退款的。'],
   ['If a customer places a damaged order, then refund the order.', '如果某顾客提交某个损坏订单，则为该订单退款。'],
-  ['Every damaged or late order that Ann places is refundable.', '每个小安提交的损坏的或延误的订单都是可退款的。'],
+  ['Every damaged or late order that Ann places is refundable.', '每个小安提交的损坏或延误的订单都是可退款的。'],
   ['Every customer who is a member refers Ann.', '每个会员顾客都推荐小安。'],
   ['Which damaged orders are refundable?', '哪些损坏订单是可退款的？'],
   // 几个性质并列，系词不用重复

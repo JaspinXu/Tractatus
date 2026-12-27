@@ -59,7 +59,8 @@ export function hung(ast: Ast, lex: Words): Ast[] {
     let r = x as NP;
     const path: Id[] = [];
     for (; r.t === 'attr'; r = r.of) path.unshift(r.attr);
-    if (path.length) return go(r).flatMap((n) => climb(n as NP, path));
+    const { split } = x as { split?: NP };
+    if (path.length) return go(r).flatMap((n) => climb(n as NP, path)).map((y) => (split ? { ...y, split } : y));
     const keys = Object.keys(x);
     const same = mix(keys.map((k) => go((x as Record<string, unknown>)[k]))).map((vs) => Object.fromEntries(keys.map((k, i) => [k, vs[i]])));
     const { t } = x as { t?: string };

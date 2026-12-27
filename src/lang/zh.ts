@@ -102,7 +102,9 @@ const N: P<NounPhrase> = rule('zh.N', () => {
   const comma = tok('、', (t) => (t.raw === '、' ? '' : undefined));
   const listed = (p: P<Cond>) => map(only(many(p, comma), (rs) => rs.length > 1), (rs): Cond[] => [{ t: 'and', xs: rs, either: 'list-both' }]);
   return seq([opt(alt(many(rel, next), listed(alt(rel, compound)))), opt(alt(many(compound, next), listed(compound))), alt(map(noun, (noun): NounPhrase => ({ noun })), non)], (rs, cs, n): NounPhrase => {
-    const xs = [...(rs ?? []).map((r) => hang(r, 'before')), ...(cs ?? []), ...(n.rel ? [n.rel] : [])];
+    // 损坏的或延误的总额超过 100 新元的订单：后一个定语管着两样，还是只管“延误的”？
+    const mix = rs && rs.length > 1 ? tangled({ t: 'and', xs: rs }) : null;
+    const xs = [...(mix ? [mix] : rs ?? []).map((r) => hang(r, 'before')), ...(cs ?? []), ...(n.rel ? [n.rel] : [])];
     return { noun: n.noun, ...(xs.length && { rel: stack(xs) }) };
   });
 });
@@ -190,9 +192,11 @@ const np1: P<NP> = rule('zh.NP1', () => (c, i) => {
   }
   return out;
 });
+/** (O2 的总额 + 5 新元) 的 10% */
+const whole1: P<NP> = alt(np1, seq([kw('('), (c: Ctx, i: number) => calc(c, i), kw(')')], (_, x) => x));
 const part: P<NP> = alt<NP>(
-  seq([np1, kw('的'), number, kw('%')], (of, _, n) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of })),
-  seq([np1, kw('的一半')], (of) => ({ t: 'part', n: '1/2', of })),
+  seq([whole1, kw('的'), number, kw('%')], (of, _, n) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of })),
+  seq([whole1, kw('的一半')], (of) => ({ t: 'part', n: '1/2', of })),
   seq([np1, kw('的'), number, kw('倍')], (of, _, n) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: exact(n) } }, of] })),
 );
 const SIGNS = { '+': words('+', '加', '加上'), '-': words('-', '减', '减去'), '*': words('*', '乘以'), '/': words('/', '除以') };
@@ -201,15 +205,22 @@ const calc: P<NP> = rule('zh.CALC', () => (c, i) => {
   return (['+', '-', '*', '/'] as const).flatMap((op) =>
     only(many(operand, SIGNS[op]), (xs) => xs.length > 1 && (op !== '/' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
 });
+/** 小叶和小丁的上级 */
+const named: P<NP> = seq([(c: Ctx, i: number) => several(c, i), kw('的'), many(attrNoun, kw('的'))], (s, _, as): NP => {
+  const of = (x: NP) => as.reduce<NP>((y, attr) => ({ t: 'attr', attr, of: y }), x);
+  // 小叶和小丁的上级：也可能是小叶，和小丁的上级
+  return s.t === 'list' ? ({ ...of(s), split: { ...s, xs: [...s.xs.slice(0, -1), of(s.xs.at(-1)!)] } } as NP) : of(s);
+});
 /** O1 和 O2 的总额；小安提交的订单的总额：没写明是哪些、也没有“都”，可能是各自的，也可能是加在一起的。 */
 const theirs: P<NP> = rule('zh.THEIRS', () => {
-  const named = seq([several, kw('的'), many(attrNoun, kw('的'))], (s, _, as) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), s));
   const whole: P<NP> = (c, i) =>
     seq([only(N, (n) => !!n.rel), only(ofAttr, (a) => c.lex.attrs.get(a)!.type.k === 'num')], (n, attr): NP => ({ t: 'attr', attr, of: { t: 'each', whole: true, ...n } }))(c, i);
   // O1 和 O2 的总额之和
   const both = only(several, (s) => s.t === 'list' && s.op === 'and') as P<Extract<NP, { t: 'list' }>>;
   const sum = seq([both, kw('的'), attrNoun, kw('之和')], (s, _, attr): NP => ({ t: 'calc', op: '+', xs: s.xs.map((of) => ({ t: 'attr', attr, of })) }));
-  return alt(named, whole, sum);
+  // O1 的总额和 O2 的总额之和
+  const each = seq([only(names(np1, SEP), (s) => s.t === 'list' && s.op === 'and'), kw('之和')], (s): NP => ({ t: 'calc', op: '+', xs: (s as Extract<NP, { t: 'list' }>).xs }));
+  return alt(named, whole, sum, each);
 });
 const np: P<NP> = rule('zh.NP', () => alt<NP>(np1, calc, part, theirs));
 /** 名字之间：和、或、顿号。 */
@@ -224,7 +235,12 @@ const several: P<NP> = rule('zh.SEVERAL', () => {
   // 是草稿，或已付款：隔着逗号，后面再接“且”就看不出归谁
   return (c, i) => names(one, SEP, 'and')(c, i).map((h) => (c.toks.slice(i, h.i).some((t) => t.s === ',' && t.raw !== '、') ? { ...h, v: { ...h.v, wide: true } as NP } : h));
 });
-const np2: P<NP> = alt(np, several);
+/** 每个延误的订单和 O1：两样东西不能共用一个动词，这样断只用来说明该怎么写。 */
+const coord: P<NP> = rule('zh.COORD', () => {
+  const name: P<NP> = (c, i) => c.lex.nameWords(c.toks, i).map((h) => ({ v: { t: 'name', id: h.v }, i: h.i }));
+  return map(only(names(alt(only(np0, (x) => ['each', 'any', 'count'].includes(x.t)), name), SEP, 'and'), (x) => x.t === 'list' && x.op === 'and' && x.xs.some((y) => y.t !== 'name')), (x) => ({ ...x, also: true }) as NP);
+});
+const np2: P<NP> = alt(np, several, coord);
 
 /** 每个顾客提交的订单的数量都……：“都”说的是每位顾客。 */
 const perEach = (x: NP): boolean => x.t === 'agg' && !!ownIn(x.rel);
@@ -316,11 +332,12 @@ const COMPARE: [string, Op][] = [
   ['超过', '>'], ['大于', '>'], ['多于', '>'], ['高于', '>'], ['晚于', '>'],
   ['不超过', '<='], ['至多为', '<='], ['至多是', '<='], ['至多', '<='], ['最多', '<='], ['不大于', '<='], ['不多于', '<='], ['不高于', '<='], ['小于等于', '<='], ['不晚于', '<='],
   ['低于', '<'], ['小于', '<'], ['少于', '<'], ['早于', '<'], ['不到', '<'], ['不足', '<'], ['不满', '<'],
+  ...['没有', '没', '未'].flatMap((no) => ([['超过', '<='], ['高于', '<='], ['多于', '<='], ['低于', '>='], ['少于', '>=']] as const).map(([w, op]): [string, Op] => [no + w, op])),
   ['不低于', '>='], ['至少为', '>='], ['至少是', '>='], ['至少', '>='], ['不少于', '>='], ['不小于', '>='], ['大于等于', '>='], ['不早于', '>='],
 ];
 const gap: NP = { t: 'gap' };
 /** 不超过、不低于是“不”加上一个比较；不到、不足本身就是一个词。 */
-const notWord = (w: string): boolean => w.startsWith('不') && !['不到', '不足', '不满'].includes(w);
+const notWord = (w: string): boolean => /^[不没未]/.test(w) && !['不到', '不足', '不满'].includes(w);
 
 const copula: P<Cond> = alt<Cond>(
   // “不超过任何订单的总额”：否定里的“任何”，就是每一个
@@ -371,7 +388,7 @@ const doer: P<NP> = rule('zh.DOER', () => {
   const bare = seq([N, owned], (n, as = []) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'new', some: 'bare', ...n }));
   // 会员或学生提交的、小安或会员提交的
   const one = alt(only(np1, (x) => x.t === 'name'), map(N, (n): NP => ({ t: 'new', some: 'bare', ...n })));
-  return alt(np1, several, bare, only(names(one, SEP, 'and'), (x) => x.t === 'list' && x.xs.some((y) => y.t !== 'name')));
+  return alt(np1, several, named, bare, only(names(one, SEP, 'and'), (x) => x.t === 'list' && x.xs.some((y) => y.t !== 'name')));
 });
 /** O1 是小安提交的：说的就是小安提交 O1。先说的是 O1，后说的是小安。 */
 const by: P<Cond> = rule('zh.BY', () => bind(doer, (one) => seq([all(one), gapped], (a, c): Cond => {
@@ -439,8 +456,8 @@ const vp: P<Cond> = rule('zh.VP', () => alt(map(only(chain(vp1, conj), (c) => !s
 const adjective = oneWord((lit) => /^是(.+的)$/.exec(lit)?.[1], false);
 
 /** “损坏订单”“会员顾客”“延误订单”：两个词直接连起来，不说“的”。 */
+const word = oneWord((lit) => lit.replace(/^是(.+?)的?$/, '$1'));
 const compound: P<Cond> = (() => {
-  const word = oneWord((lit) => lit.replace(/^是(.+?)的?$/, '$1'));
   // 非会员顾客：“非”只管紧跟着的那个词
   return alt(word, seq([kw('非'), word], (_, x) => negate(x)!));
 })();
@@ -460,6 +477,8 @@ const rel: P<Cond> = rule('zh.REL', () => {
       return all && s.t === 'list' ? { t: 'and', xs: s.xs.map(by) } : by(all ? every(s) : c.neg ? alone(s) : s);
     })),
     seq([chainOf, vp1], (of, c) => fill(c, of(gap))),
+    // 损坏或延误的：紧挨着的两个词自成一组
+    seq([only(chain(word, conj), (c) => c.t === 'and' || c.t === 'or'), kw('的')], (c) => ({ ...c, joint: true }) as Cond),
     // 买家是会员或学生的
     seq([chainOf, alt(shared, pairs)], (of, c) => ({ ...c, ...('xs' in c && { xs: c.xs.map((x) => fill(x, of(gap))) }) }) as Cond),
     // 总额不低于 5 新元且不超过 10 新元的：后半句说的是总额，还是订单？
@@ -485,7 +504,7 @@ const alone = (s: NP): NP => { const r = root(s); return r.t === 'any' ? reroot(
 const notAll: P<Cond> = rule('zh.NOTALL', () => only(
   seq([alt(only(np2, plural), those), words('不都', '不全都', '并不都'), vp1], (s, _, b): Cond | null => {
     const r = root(s);
-    if (r.t === 'list') return negate(b) && { t: 'or', xs: r.xs.map((x) => fill(negate(b)!, x)) };
+    if (r.t === 'list') return negate(b) && { t: 'or', xs: r.xs.map((x) => fill(negate(b)!, reroot(s, x))) };
     return r.t === 'each' || r.t === 'any' ? fill(b, reroot(s, { t: 'notall', noun: r.noun, ...(r.rel && { rel: r.rel }) })) : null;
   }), (c) => c !== null) as P<Cond>);
 /** 没有顾客…… / 没有哪个订单的总额……：只放在句首，中文不说“推荐没有顾客”。 */
@@ -594,7 +613,7 @@ const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond; unless?: Cond; early?: bo
   const after = seq([opt(kw('在')), kw('你'), many(done, words('并', '且')), words('之后', '以后', '后'), kw(',')], (_, __, xs) => xs);
   // “除非”也可以说在前面：如果甲，除非乙，则丙 / 除非乙，否则丙
   const ifs = seq([words('如果', '若', '假如', '当'), S, opt(seq([kw(','), kw('除非'), S], (_, __, c) => c)), words(', 则', ', 那么', ', 就', '则', '那么', '就', ',', ':')], (_, c, u) => ({ c, u }));
-  const but = seq([kw('除非'), S, words(', 否则', ',')], (_, c) => c);
+  const but = seq([kw('除非'), S, words(', 否则', '否则', ',')], (_, c) => c);
   return map(only(seq([opt(all), opt(after), opt(ifs), opt(but)], (all, after, i, u) => ({ all, after, i, u })), (x) => !(x.i?.u && x.u)), ({ all, after, i, u }) => {
     const no = i?.u ?? u;
     return { ...(all && { all }), ...(after && { after }), ...(i && { if: i.c }), ...(no && { unless: no }), ...(u && !i && { early: true }) };

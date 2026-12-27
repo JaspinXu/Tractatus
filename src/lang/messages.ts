@@ -27,6 +27,7 @@ class Show {
     if (this.lang === 'zh') return this.zh.noun(n);
     return this.en.np({ t: 'new', noun: n });
   }
+  name(id: Id): string { return this.lang === 'en' ? this.en.np({ t: 'name', id }) : this.zh.np({ t: 'name', id }); }
   attr(id: Id): string { return this.lang === 'en' ? this.en.attr(id) : this.zh.attr(id); }
   type(t: Type): string {
     if (t.k === 'obj') return t.kind === 'k:#you' ? (this.lang === 'en' ? 'you' : '你') : this.a({ kind: t.kind });
@@ -98,6 +99,7 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   'not-count': { en: 'does the “not” reach the number after it?', zh: '“不”管不管得到后面的数目？' },
   'not-far': { en: 'how far does the “not” reach?', zh: '“不”管到哪里？' },
   'each-own': { en: 'each one’s own, or only what they all share?', zh: '各算各的，还是只算每个都有份的？' },
+  'list-of': { en: 'does “the … of” go with each of them, or only with the nearest?', zh: '“的……”跟着名单里每一个，还是只跟着最后一个？' },
   'each-or-sum': { en: 'each one’s own, or all of them added up?', zh: '各自的，还是加在一起的？' },
   'over-by': { en: 'that share of it, or that much beyond it?', zh: '是它的这么多，还是比它多（少）这么多？' },
   'how-many': { en: 'exactly that many, or at least that many?', zh: '正好这么多，还是至少这么多？' },
@@ -331,8 +333,28 @@ const TEXTS: Record<string, Text> = {
   },
   respectively: {
     ref: '3.1432',
-    en: () => 'Which goes with which? Say it one by one: “O1\'s buyer is Ann and O2\'s buyer is Bob”.',
-    zh: () => '谁对谁？一个一个地说：“O1 的买家是小安，且 O2 的买家是小博”。',
+    en: (a, s) => (a.pred ? `Each of them with each, or shared out between them? If each, say “both … and … ${s.head(a.pred)} …”; if not, say it one by one: “Ann ${s.head(a.pred)} … and Bob ${s.head(a.pred)} …”.` : 'Which goes with which? Say it one by one: “O1\'s buyer is Ann and O2\'s buyer is Bob”.'),
+    zh: (a, s) => (a.pred ? `每一个都对着每一个，还是几个合起来分着做？每人都要，就加上“都”：“……和……都${s.head(a.pred)}……”；不是，就一个一个地说：“小安${s.head(a.pred)}……，且小博${s.head(a.pred)}……”。` : '谁对谁？一个一个地说：“O1 的买家是小安，且 O2 的买家是小博”。'),
+  },
+  'rel-on-one': {
+    ref: '3.3',
+    en: (a) => `“${a.word} …” would say which one is meant, but that is settled already. Make it a condition of its own: “If … and …, then …”.`,
+    zh: (a) => `“${a.word} …”是用来说清哪一个的，可是前面已经说定了。把它单独写成条件：“If … and …, then …”。`,
+  },
+  'list-head': {
+    ref: '3.31',
+    en: () => 'A list opens in one of three ways: “all of these hold:”, “any of these holds:”, “none of these holds:”. To count them, say what is counted: “at least 2 orders …”.',
+    zh: () => '分条列出只有三种开头：“以下各项都成立：”“以下任一项成立：”“以下各项都不成立：”。要数个数，就写明数的是什么：“至少 2 个订单……”。',
+  },
+  'and-also': {
+    ref: '3.25',
+    en: (a, s) => (a.name ? `Is ${s.name(a.name)} one more beside them, or part of the description before it? One more: say each with its own verb. Part of the description: “both … and …”.` : 'Two things cannot share one verb. Say each with its own.'),
+    zh: (a, s) => (a.name ? `${s.name(a.name)} 是外加的一个，还是前面定语里的？外加的，就各说一遍，动词也各说一遍；是定语里的，就在定语里加上“都”。` : '两样东西不能共用一个动词。各说一遍，动词也各说一遍。'),
+  },
+  'and-unlike': {
+    ref: '2.0141',
+    en: () => 'These are different kinds of things and cannot share one verb. Say each with its own.',
+    zh: () => '这几样不是同一类东西，不能共用一个动词。各说一遍。',
   },
   'one-thing': {
     ref: '6.3751',
@@ -596,8 +618,8 @@ const TEXTS: Record<string, Text> = {
   },
   'bare-attr': {
     ref: '4.002',
-    en: (a, s) => `Say whose “${a.word}”: “the ${s.noun({ kind: a.of })}'s ${s.attr(a.attr)}”.`,
-    zh: (a, s) => `要写明是谁的“${a.word}”：“该${s.noun({ kind: a.of })}的${s.attr(a.attr)}”。`,
+    en: (a, s) => `Say whose “${a.word}”: “${a.whose ?? `the ${s.noun({ kind: a.of })}`}'s ${s.attr(a.attr)}”.`,
+    zh: (a, s) => `要写明是谁的“${a.word}”：“${a.whose ? `${a.whose} ` : `该${s.noun({ kind: a.of })}`}的${s.attr(a.attr)}”。`,
   },
   passive: {
     ref: '4.002',

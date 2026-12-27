@@ -81,9 +81,10 @@ export function twice(ast: RuleAst | AskAst, overlap: (a: Id, b: Id) => boolean)
       }
       default: {
         // 同一个关系里的几样，彼此不必再问
-        const here = fields(c).map(root);
-        const mine = here.filter((x): x is One => x.t === 'new');
-        mine.forEach((x) => check(x, seen, [...here, ...(owner && here.some((y) => y.t === 'gap') ? [owner] : [])]));
+        // 某订单的买家提交某订单：买家和订单才是同一个关系里的，前面那张订单不是
+        const here = fields(c).filter((x) => c.t !== 'pred' || x === root(x)).map(root);
+        const mine = fields(c).map(root).filter((x): x is One => x.t === 'new');
+        mine.forEach((x, i) => check(x, [...seen, ...mine.slice(0, i).filter((y) => !here.includes(y))], [...here, ...(owner && here.some((y) => y.t === 'gap') ? [owner] : [])]));
         return mine.reduce((s, x) => (x.rel ? walk(x.rel, x, s) : s), [...seen, ...mine]);
       }
     }

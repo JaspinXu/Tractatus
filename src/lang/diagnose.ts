@@ -71,7 +71,7 @@ const counts: Check = (x) => {
     const h = b && x.nouns(limit(x, b))[0];
     if (h && c.far >= a - 1 && c.far <= h.i) return new Fault('two-counts', { first: x.text(i, a), second: x.text(b, limit(x, b)), noun: x.text(limit(x, b), h.i) }, i);
     const n = ['or', 'and', '或', '且', '和'].includes(toks[i - 1]?.s) ? x.nouns(a)[0] : undefined;
-    if (!n || c.far < i - 1 || c.far > a) continue;
+    if (!n || c.far < i - 1 || (c.far > a && !x.atEnd)) continue;
     const said = (p: Pred) => toks.findLastIndex((t, k) => k < i && (x.en ? inflections(x.L.verb(p, 'en')).includes(t.s) : !!x.head(p) && x.has(k, x.head(p)!)));
     const pred = x.verbs().filter((p) => p.places.length > 1 && said(p) >= 0).sort((p, q) => said(q) - said(p))[0];
     if (pred) return new Fault('say-verb', { pred: pred.id, noun: n.v }, i - 1);
@@ -112,7 +112,7 @@ const writeSum: Check = (x) => {
 
 /** O1 的总额或费用超过……：分开说。 */
 const eachApart: Check = (x) => {
-  const at = x.toks.findIndex((t, i) => x.near(i, 3) && ['和', '与', '或', 'and', 'or'].includes(t.s) && !!x.attrBefore(i) && x.attrs(i + 1).length > 0);
+  const at = x.toks.findIndex((t, i) => i <= x.far + 1 && ['和', '与', '或', 'and', 'or'].includes(t.s) && !!x.attrBefore(i) && x.attrs(i + 1).length > 0);
   return at < 0 ? undefined : new Fault('each-apart', { a: x.attrBefore(at)!.v, b: x.attrs(at + 1)[0].v, or: ['或', 'or'].includes(x.toks[at].s) }, at);
 };
 
@@ -161,6 +161,14 @@ const idiom: Check = (x) => {
   return undefined;
 };
 
+/** 以下至少 2 项成立、at least 2 of these hold：分条列出只有三种开头。 */
+const listHead: Check = (x) => {
+  const at = x.find(...x.pick(['of these'], ['以下']));
+  if (at < 0 || !x.toks.some((t, i) => i > at && t.s === ':') || !x.toks.some((t) => t.k === 'bullet')) return undefined;
+  const known = x.en ? ['any of these', 'all of these', 'none of these'].some((w) => x.has(at - 1, w)) : x.phrase(at) > 2;
+  return known ? undefined : new Fault('list-head', {}, at);
+};
+
 /** 每个满足以下任一项的订单：分条的条件不能塞进定语里。 */
 const listPlace: Check = (x) => {
   const at = x.find(...x.pick(['any of these', 'all of these', 'none of these'], ['以下任', '以下各', '以下条件', '以下几']));
@@ -201,6 +209,19 @@ const nounName: Check = (x) => {
     if (noun && x.toks[i - 1].s !== 'the' && x.L.isa(x.L.names.get(name.v)!.kind, noun.v.kind)) return new Fault('noun-name', { word: x.text(i, name.i) }, i);
   }
   return undefined;
+};
+
+/** every order that is late and O1：两样东西共用一个动词，O1 归谁就看不清了。 */
+const alsoName: Check = (x) => {
+  const at = x.en ? x.toks.findIndex((t, i) => ['and', 'or'].includes(t.s) && x.L.nameWords(x.toks, i + 1).some((h) => [undefined, ',', 'then'].includes(x.toks[h.i]?.s)) && (x.atEnd || x.near(i))) : -1;
+  return at > 0 ? new Fault('phrase', { word: x.text(at, x.L.nameWords(x.toks, at + 1)[0].i), trap: ONE_EACH }, at) : undefined;
+};
+
+/** O1's buyer who is a member：已经是确定的一个，不用再说是哪一个。 */
+const relOnOne: Check = (x) => {
+  const { toks, L } = x;
+  const at = x.en ? toks.findIndex((t, i) => i > 0 && x.near(i) && ['who', 'that', 'which', 'whose'].includes(t.s) && (toks.some((_, k) => k < i && L.nameWords(toks, k).some((h) => h.i === i)) || (!!x.attrBefore(i) && !['a', 'an', 'every', 'no', 'any'].includes(toks[i - 2]?.s)))) : -1;
+  return at > 0 ? new Fault('rel-on-one', { word: x.text(at, at + 3) }, at) : undefined;
 };
 
 /** every buyer of …、每个是会员的买家：买家是订单的一个属性，不是一种事物。 */
@@ -269,7 +290,9 @@ const missing: Check = (x) => {
       if (own) {
         const { id, of } = L.attrs.get(own.v)!;
         const whose = L.noun(L.kinds.get(of)!, lang).sg;
-        tries.push([x.pick(`the ${whose}'s`, `该${whose}的`), () => new Fault('bare-attr', { word: upTo(own.i), attr: id, of })]);
+        // 前面说的是 O1，就补 O1 的
+        const [name] = toks.slice(0, i).flatMap((_, k) => L.nameWords(toks, k).filter((h) => L.isa(L.names.get(h.v)!.kind, of)).map((h) => src.slice(toks[k].a, toks[h.i - 1].b))).reverse();
+        tries.push([x.pick(`the ${whose}'s`, `该${whose}的`), () => new Fault('bare-attr', { word: upTo(own.i), attr: id, of, whose: name })]);
       }
       // 名词可能带着定语：“批准损坏的订单”“refund late orders”，补在定语前面
       if (x.en) {
@@ -406,6 +429,7 @@ const byWhom: Check = (x) => {
   return bei >= 0 && bei <= far ? new Fault('trap', { word: '被', trap: PASSIVE }, bei) : undefined;
 };
 
+const ONE_EACH: Omit<Trap, 'words'> = { why: { en: 'the two things cannot share one verb', zh: '两样东西不能共用一个动词' }, say: { en: 'two sentences, one for each', zh: '分成两句，各说各的' } };
 const NOBODY: Omit<Trap, 'words'> = { why: { en: 'there is one word for this here', zh: '这个意思只留一种写法' }, say: { en: '“没有……”', zh: '“没有……”' } };
 /** 无员工批准 O1；谁延误（问的不是人）；小安都是会员。 */
 const oneWay: Check = (x) => {
@@ -425,7 +449,7 @@ const sayIs: Check = (x) => {
     const full = x.head(p);
     const inner = /^是(.+)的$/.exec(full ?? '')?.[1];
     if (!inner) continue;
-    const at = toks.findIndex((_, i) => i >= far - pieces(inner).length && i <= far && x.has(i, inner) && toks[i - 1]?.s !== '是' && (toks[i + x.starts(i, inner)]?.s !== '的' || toks[i - 1]?.s === '不'));
+    const at = toks.findIndex((_, i) => i >= far - pieces(inner).length - 1 && i <= far && x.has(i, inner) && toks[i - 1]?.s !== '是' && (toks[i + x.starts(i, inner)]?.s !== '的' || toks[i - 1]?.s === '不'));
     const no = toks[at - 1]?.s === '不' ? '不' : '';
     if (at >= 0) return new Fault('say-is', { word: no + inner, full: no + full }, at);
   }
@@ -438,11 +462,13 @@ const unknownZh: Check = (x) => {
   const from = x.atEnd ? toks.length : x.far;
   let j = from;
   while (j < toks.length && (toks[j].k === 'han' || toks[j].k === 'word') && !x.known(j) && (j === from || !x.phrase(j))) j++;
-  return j > from && !x.phrase(from) ? new Fault('undefined', { word: x.text(from, j), near: x.like(x.text(from, j)) }, from) : undefined;
+  // “都不得”里的“得”：前面那个词还没说完，不是一个新词
+  const inside = [1, 2, 3].some((k) => x.phrase(from - k) > k || x.known(from - k) > k);
+  return j > from && !x.phrase(from) && !inside ? new Fault('undefined', { word: x.text(from, j), near: x.like(x.text(from, j)) }, from) : undefined;
 };
 
 /** 按这个次序去找，头一个找到的就是要说的。 */
-const BOTH: Check[] = [oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, idiom, listPlace, mixedSum, oneSentence, sayAnd, nounName, attrKind, ofWhat];
+const BOTH: Check[] = [oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, idiom, listPlace, listHead, mixedSum, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, ofWhat];
 const CHECKS: Record<Lang, Check[]> = {
   en: [...BOTH, forEvery, wordsEn, theOne, missing],
   zh: [...BOTH, wordsZh, byWhom, oneWay, missing, sayIs, unknownZh],

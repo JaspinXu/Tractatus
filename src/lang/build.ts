@@ -74,7 +74,7 @@ type Pred1 = Extract<Cond, { t: 'pred' }>;
 /** 定语里的“每个顾客提交的”，没有写“都”的那一个。 */
 export const ownIn = (rel: Cond | undefined): Pred1 | undefined => (rel?.t === 'and' ? rel.xs : [rel]).find((x): x is Pred1 => x?.t === 'pred' && !!x.own);
 /** 换掉最里面的那个，外面的“……的总额”保留。 */
-export const reroot = (x: NP, y: NP): NP => (x.t === 'attr' || x.t === 'part' ? { ...x, of: reroot(x.of, y) } : y);
+export const reroot = (x: NP, y: NP): NP => (x.t === 'attr' ? { t: 'attr', attr: x.attr, of: reroot(x.of, y) } : x.t === 'part' ? { ...x, of: reroot(x.of, y) } : y);
 /** “任何订单”换成“每个订单”；别的不动。 */
 export const every = (x: NP): NP => {
   const r = root(x);

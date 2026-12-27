@@ -115,7 +115,7 @@ Why is O1 refundable?
 | has placed, placed, was late | the present tense: `places`, `is late` |
 | when | `If …, then …` for a condition, `After you …, …` for something you have done |
 
-`placed by Ann`, `exceeds`, `greater than`, `both … and …` and `the orders that Ann places are …` all work. `unless` goes at the end or right before the conclusion; inside it write `unless A and B`, with no comma before the `and`.
+`placed by Ann`, `exceeds`, `greater than`, `both … and …`, `whose total is at least 5 SGD and at most 10 SGD` and `the orders that Ann places are …` all work. Each `that`, `who` or `whose` makes a group of its own, so `whose status is draft or paid and whose total is …` is fine on one line. `unless` goes at the end or right before the conclusion; inside it write `unless A and B`, with no comma before the `and`.
 
 A statement cannot say that *some* order exists, that *one of* two things is so, or that a value is *at most* something: name it, or make it a requirement with `must`.
 
@@ -143,6 +143,6 @@ An order is a kind of thing. = 订单是一种事物。
 如果某订单是可退款的，则为该订单退款。
 ```
 
-A noun needs a word that says which: 某订单 (introduces one, inside a condition only), 该订单 (points back), 每个订单, 任何订单, 至少 2 个订单, or 都 after it (小安提交的订单都……). An attribute needs its owner: 该订单的总额. Use 且、或、则、除非; forbid with 任何……都不得……. Leave out 了、已、被 without a doer, 所有, 只有, 以内.
+A noun needs a word that says which: 某订单 (introduces one, inside a condition only), 该订单 (points back), 每个订单, 任何订单, 至少 2 个订单, or 都 after it (小安提交的订单都……). An attribute needs its owner: 该订单的总额. A range is 总额不低于 5 新元且不超过 10 新元的订单; mixing 且 and 或 on one line is not accepted, so list them. Use 且、或、则、除非; forbid with 任何……都不得……. Leave out 了、已、被 without a doer, 所有, 只有, 以内.
 
 `tractatus say FILE --in zh` (or `en`) turns a whole text into the other language without changing its meaning.

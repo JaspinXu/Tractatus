@@ -239,7 +239,11 @@ If an order is neither damaged nor refundable, then the order's fee is 0 SGD. = 
 No order may be both damaged and refundable. = 任何订单都不得（是损坏的且是可退款的）。
 If an order's status is draft or paid, then the order's fee is 1 SGD. = 如果某订单的状态是草稿或已付款，则该订单的费用是 1 新元。
 Every customer who refers Ann or Bob is a member. = 每个推荐小安或小博的顾客都是会员。
+Both Ann and Bob must place O1 and O2. = 小安和小博都必须提交 O1 和 O2。
 ```
+
+两份名单对着一个动词，“Ann and Bob must place O1 and O2”听不出是每人两样都要，还是两人合起来做完这两样，所以要写 `both` / “都”，或者一个一个地说。
+With two lists around one verb, “Ann and Bob must place O1 and O2” does not say whether each does both or the two share them out. Write `both`, or say it one by one.
 
 **3.31** 列表的一项到行尾为止；列表后面接着说的话另起一行。
 A list item ends with its line; what follows the list starts on a new line.

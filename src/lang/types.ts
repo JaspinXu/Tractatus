@@ -63,8 +63,9 @@ export type NP =
   /** 前面说过某订单的买家，后面的“该买家”。 */
   | { t: 'role'; attr: Id }
   /** 几个名字并列：Ann and Bob / 草稿或已付款。读法展开之后就没有它了。 */
-  | { t: 'list'; op: 'and' | 'or'; xs: NP[]; /** both Ann and Bob；或者后面写了“都”。 */ all?: 'both' | '都'; /** neither Ann nor Bob */ none?: true; /** 名单里隔着逗号：是草稿，或已付款。 */ wide?: true }
-  | { t: 'attr'; attr: Id; of: NP }
+  | { t: 'list'; op: 'and' | 'or'; xs: NP[]; /** both Ann and Bob；或者后面写了“都”。 */ all?: 'both' | '都'; /** neither Ann nor Bob */ none?: true; /** 名单里隔着逗号：是草稿，或已付款。 */ wide?: true; /** “every order that is late and O1”：O1 是另外一样。这样断只用来说明说不清。 */ also?: true }
+  /** split：“小叶和小丁的上级”也可以断成“小叶，和小丁的上级”。 */
+  | { t: 'attr'; attr: Id; of: NP; split?: NP }
   | { t: 'const'; id: Id }
   | { t: 'lit'; v: Lit }
   | { t: 'calc'; op: '+' | '-' | '*' | '/'; xs: NP[] }
