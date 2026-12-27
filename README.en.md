@@ -33,7 +33,7 @@ $ tractatus check examples/likes-draft.tract
 …
 ```
 
-**Rules that fight are found before anything goes wrong.** There is not a single order yet, and it already says which rules will clash, in what situation, and what to change once you decide which one wins.
+**Rules that fight are found before anything goes wrong.** There is not a single order yet, and it already says which rules will clash, in what situation, and what to change once you decide which one wins. Two requirements that cannot both be met are pointed out the same way.
 
 ```console
 $ tractatus check examples/refund-draft.tract
@@ -130,7 +130,7 @@ npm link         # makes the tractatus command available
 - **One meaning, two coats.** English and Chinese have a grammar each and share one logical form. Translation goes from meaning to words.
 - **There is exactly one world.** The rules are stratified Datalog: they always finish, and the answer does not depend on their order.
 - **A clash is only reported after it has happened.** It works backwards to the conditions under which two rules collide, solves the inequalities for concrete numbers, and runs that situation in the engine.
-- **More than ten thousand combinations, checked cell by cell.** Who, does what, to which ones, in which mood: every cell of the table gets its meaning from a small, separately written semantics, and the compiler has to agree.
+- **More than ten thousand combinations, checked cell by cell.** Who, does what, to which ones, in which mood: every cell of the table gets its meaning from a small, separately written semantics, and the compiler has to agree. Three hundred thousand sentences and eighty thousand sums were also built in every way they can be bracketed: if a string can mean two things, it is never accepted.
 - **No model decides what a text means.** The compiler does. Models help people write, and judge where the text says “You can judge whether …”.
 
 What was chosen, what was not, what it costs, and how it relates to earlier work such as ACE, Logical English and GF: [docs/design.md](docs/design.md) (in Chinese).

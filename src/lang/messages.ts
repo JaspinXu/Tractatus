@@ -5,9 +5,11 @@
 import type { Fault } from './fault.ts';
 import { sameType, type Lexicon } from './lexicon.ts';
 import { TRAPS, type Trap } from './traps.ts';
-import type { Id, Lang, Noun, NP, Type } from './types.ts';
+import { reroot, root } from './build.ts';
+import { article, third } from './forms.ts';
+import type { Cond, Id, Lang, Noun, NP, Type } from './types.ts';
 import { pangu, SayZh } from './zh.ts';
-import { Say } from './en.ts';
+import { Say, Unsayable } from './en.ts';
 
 /** 把词条、类型说成人话。 */
 class Show {
@@ -60,6 +62,58 @@ class Show {
   whole(id: Id): string {
     return (this.lang === 'en' ? this.en : this.zh).clause({ t: 'pred', pred: id, args: this.lex.preds.get(id)!.places.map(filler) });
   }
+  /** “某顾客是会员，且没有任何订单”：是该顾客没有（mine），还是哪里都没有（world）？各该怎么写。 */
+  whose(c: Cond, who: NP): { who: string; no: boolean; mine?: string; world?: string } {
+    const { lex, lang } = this;
+    const say = lang === 'en' ? this.en : this.zh;
+    // 有的话只有整句才说得出来，那就不举例
+    const tried = (f: () => string): string | undefined => { try { return f(); } catch (e) { if (e instanceof Unsayable) return undefined; throw e; } };
+    const world = tried(() => (lang === 'en' ? this.en.clause(c) : this.zh.world(c)));
+    const kind = who.t === 'name' ? lex.names.get(who.id)!.kind : 'noun' in who ? who.noun?.kind : undefined;
+    const he: NP = who.t === 'name' || who.t === 'you' || !kind ? who : { t: 'ref', noun: { kind } };
+    const s = c.t === 'there' ? c.np : c.t === 'pred' ? c.args[0] : c.t === 'cmp' || c.t === 'isa' ? c.a : c.t === 'apply' ? c.subj : c.t === 'has' ? c.of : undefined;
+    const it = s && root(s);
+    const no = it?.t === 'none' || (c.t === 'such' && c.op === '<=');
+    const of = it && 'noun' in it ? it.noun?.kind : undefined;
+    // 两者是什么关系：找一个说得上这两样东西的动词。顾客提交订单；没有的话，病人住在病房也行
+    const seat = (p: { places: Type[] }, x: Id | undefined, not = -1) => p.places.findIndex((t, i) => i !== not && t.k === 'obj' && !!x && lex.isa(x, t.kind));
+    const verbs = [...lex.preds.values()].filter((p) => !p.action);
+    const pred = verbs.find((p) => seat(p, kind) === 0 && seat(p, of, 0) > 0) ?? verbs.find((p) => seat(p, of) === 0 && seat(p, kind, 0) > 0);
+    const link = (x: NP): Cond | undefined => {
+      if (!pred) return undefined;
+      const i = seat(pred, kind) === 0 ? 0 : seat(pred, kind, 0);
+      const j = seat(pred, of, i);
+      return { t: 'pred', pred: pred.id, args: pred.places.map((t, k) => (k === i ? he : k === j ? x : filler(t))) };
+    };
+    let mine: Cond | undefined;
+    if (c.t === 'there') mine = link(it!.t === 'new' ? { ...(it as Extract<NP, { t: 'new' }>), t: 'count', op: '>=', n: '1' } : it!);
+    else if (s && it && 'noun' in it) {
+      const { rel } = it as { rel?: Cond };
+      const more = link({ t: 'gap' });
+      const y = reroot(s, { ...it, rel: rel && more ? { t: 'and', xs: [more, rel] } : more } as NP);
+      mine = more && (c.t === 'pred' ? { ...c, args: [y, ...c.args.slice(1)] } : c.t === 'cmp' || c.t === 'isa' ? { ...c, a: y } : c.t === 'apply' ? { ...c, subj: y } : c.t === 'has' ? { ...c, of: y } : undefined);
+    }
+    const own = mine && tried(() => (lang === 'en' ? this.en.clause(mine) : pangu(this.zh.clause(mine))));
+    return { who: say.np(he), no, ...(world && { world }), ...(own && { mine: own }) };
+  }
+  /** 某顾客有超过 3 个订单 → 该顾客提交超过 3 个订单。 */
+  relate({ who, c, said }: { who?: NP; c?: Extract<Cond, { t: 'there' }>; said?: string }): string | undefined {
+    const mine = c && who && this.whose(c, who).mine;
+    return mine && said ? mine.replace(pangu((this.lang === 'en' ? this.en : this.zh).np(c.np)), said) : mine;
+  }
+  /** 这个没定义的词，该怎么定义。 */
+  define({ word, kind, prop, verb, attr }: Args): string | undefined {
+    const en = this.lang === 'en';
+    const a = (k: Id): string => cap(this.a({ kind: k }));
+    if (kind) return en ? `“${cap(article(word))} ${word} is a kind of thing”` : `“${word}是一种事物。”`;
+    if (prop) return en ? `“${a(prop)} can be ${word}”` : `“${this.noun({ kind: prop })}可以是${word}的。”`;
+    if (verb) return en ? `“${a(verb[0]!)} can ${this.base(word)}${verb[1] ? ` ${this.a({ kind: verb[1] })}` : ''}”` : `“${this.noun({ kind: verb[0]! })}可以${word}${verb[1] ? `某${this.noun({ kind: verb[1] })}` : ''}。”`;
+    if (!attr) return undefined;
+    const has = `${en ? `${a(attr.of)} has ${article(word)} ` : `${this.noun({ kind: attr.of })}有`}${word}`;
+    return en ? `“${has}${attr.unit ? ` in ${this.unit(attr.unit)}` : `, which is ${attr.kind ? this.a({ kind: attr.kind }) : attr.date ? 'a date' : 'a number'}`}”` : `“${has}，${attr.unit ? `以${this.unit(attr.unit)}计` : `是${attr.kind ? this.noun({ kind: attr.kind }) : attr.date ? '日期' : '数字'}`}。”`;
+  }
+  /** audits → audit。 */
+  base(w: string): string { return [w.replace(/ies$/, 'y'), w.replace(/es$/, ''), w.replace(/s$/, '')].find((x) => x !== w && third(x) === w) ?? w; }
   verb(id: Id): string {
     const p = this.lex.preds.get(id)!;
     const parts = this.lex.verb(p, this.lang).parts;
@@ -165,8 +219,8 @@ const TEXTS: Record<string, Text> = {
   // 词
   undefined: {
     ref: '5.4733',
-    en: (a) => `${q(a.word)} has not been given a meaning.${a.near ? ` Did you mean ${q(a.near)}?` : ''} Define a word before using it: “${a.word} is a …”, “A … is a kind of thing.” or “A … can …”.`,
-    zh: (a) => `还没有给${q(a.word)}定下意思。${a.near ? `是不是想写${q(a.near)}？` : ''}词要先定义再用：“${a.word}是……。”“……是一种事物。”或“……可以……。”`,
+    en: (a, s) => `${q(a.word)} has not been given a meaning.${a.near ? ` Did you mean ${q(a.near)}?` : ''} Define a word before using it: ${s.define(a) ?? `“${a.word} is a …”, “A … is a kind of thing.” or “A … can …”`}.`,
+    zh: (a, s) => `还没有给${q(a.word)}定下意思。${a.near ? `是不是想写${q(a.near)}？` : ''}词要先定义再用：${s.define(a) ?? `“${a.word}是……。”“……是一种事物。”或“……可以……。”`}`.replace(/([^”])$/, '$1。'),
   },
   'already-defined': {
     ref: '3.325',
@@ -207,6 +261,11 @@ const TEXTS: Record<string, Text> = {
     ref: '2.0141',
     en: (a) => `A definition only says which things a word connects. Put ${q(a.word)} into a rule.`,
     zh: (a) => `定义只说一个词连接哪些东西。${q(a.word)}要写到规则里去。`,
+  },
+  'name-and': {
+    ref: '3.203',
+    en: (a, s) => `Is “${a.word}” one name, or ${a.names.length}? For one, put it in quotes: “"${a.word}" is ${s.a({ kind: a.kind })}.” For ${a.names.length}: “${a.names.join(' and ')} are ${s.nouns({ kind: a.kind })}.”`,
+    zh: (a, s) => `“${a.word}”是一个名字，还是 ${a.names.length} 个？是一个，就括起来：“${a.one ?? `「${a.word}」`}是${s.noun({ kind: a.kind })}。”是 ${a.names.length} 个，就用顿号隔开：“${a.many ?? a.names.join('、')}是${s.noun({ kind: a.kind })}。”`,
   },
   'place-or-word': {
     ref: '3.325',
@@ -406,7 +465,7 @@ const TEXTS: Record<string, Text> = {
   },
   'quantified-sum': {
     ref: '3.25',
-    en: (a, s) => `A sum cannot hold ${a.noun ? `“a …”` : '“every” or “no”'}: all of them, or one of them? Introduce the thing first: “For every ${a.noun ? s.noun(a.noun) : 'order'}, …”.`,
+    en: (a, s) => `A sum cannot hold “every”, “no” or “a …”: all of them, or one of them? Introduce the thing first: “For every ${a.noun ? s.noun(a.noun) : 'order'}, …”.`,
     zh: (a, s) => `算式里不能出现“每个”“任何”，也不能随手引一个：说的是每一个，还是其中一个？先把它引出来：“对于每个${a.noun ? s.noun(a.noun) : '订单'}，……”。`,
   },
   'not-comparable': {
@@ -436,7 +495,7 @@ const TEXTS: Record<string, Text> = {
   },
   'maybe-missing': {
     ref: '4.023',
-    en: (a, s) => `There may be no ${s.attr(a.attr)} (“can have”). Say first that there is one (“… has a ${s.attr(a.attr)} and …”), so that the case without one is settled.`,
+    en: (a, s) => `There may be no ${s.attr(a.attr)} (“can have”). Say first that there is one (“… has ${article(s.attr(a.attr))} ${s.attr(a.attr)} and …”), so that the case without one is settled.`,
     zh: (a, s) => `${q(s.attr(a.attr))}可能没有（定义时写的是“可以有”）。先说“……有${s.attr(a.attr)}，且……”，没有的时候怎么办才有定论。`,
   },
 
@@ -580,8 +639,18 @@ const TEXTS: Record<string, Text> = {
   },
   'has-what': {
     ref: '3.24',
-    en: () => '“has” does not say how the two are related. Write the verb (“places at least 3 orders”), or say it in the clause: “has at most 2 patients who stay in the ward”.',
-    zh: () => '“有”没有说清两者是什么关系。写出动词（“提交至少 3 个订单”），或者在定语里说清：“有至多 2 个住在该病房的病人”。',
+    en: (a, s) => { const mine = s.relate(a); return `“has” does not say how the two are related. ${mine ? `Write the verb: “${mine}”.` : 'Write the verb (“places at least 3 orders”), or say it in the clause: “has at most 2 patients who stay in the ward”.'}`; },
+    zh: (a, s) => { const mine = s.relate(a); return `“有”没有说清两者是什么关系。${mine ? `写出动词：“${mine}”。` : '写出动词（“提交至少 3 个订单”），或者在定语里说清：“有至多 2 个住在该病房的病人”。'}`; },
+  },
+  'answer-lost': {
+    ref: '4.4',
+    en: (a) => `Sentence ${a.no}, the question this answers, could not be read. Mend that one first; then this can be checked against it.`,
+    zh: (a) => `这是在回答第 ${a.no} 句，可那个问题还没读懂。先改好它，这个回答才对得上。`,
+  },
+  'has-whose': {
+    ref: '3.323',
+    en: (a, s) => { const x = s.whose(a.c, a.who); return `Is it ${x.who} that has ${x.no ? 'none' : 'them'}, or ${x.no ? 'are there none at all' : 'is it all there are'}? For the first, ${x.mine ? `write “${x.mine}”` : 'write a verb that says how the two are related'}; for the second, ${x.world ? `“${x.world}”` : `write “${x.no ? '不存在' : '存在'}” for “${x.no ? '没有' : '有'}”`}.`; },
+    zh: (a, s) => { const x = s.whose(a.c, a.who); return `这里的“${x.no ? '没有' : '有'}”没写是谁：是${x.who}${x.no ? '没有，还是哪里都没有' : '有，还是一共有'}？前一种${x.mine ? `写“${x.mine}”` : '要写出动词，说清两者是什么关系'}；后一种${x.world ? `写“${x.world}”` : `把“${x.no ? '没有' : '有'}”换成“${x.no ? '不存在' : '存在'}”`}。`; },
   },
   'has-who': {
     ref: '3.24',
@@ -657,7 +726,7 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `“${a.word}” needs a word in front that says which: “${s.a(a.noun)}”, “the ${s.noun(a.noun)}”, “every ${s.noun(a.noun)}”, “no ${s.noun(a.noun)}”, “at least 1 ${s.noun(a.noun)}”.`,
     zh: (a, s) => a.own
       ? `“${a.word}”要写明是哪些：${a.own}每个${s.noun(a.noun)}、${a.own}某${s.noun(a.noun)}、${a.own}至少 1 个${s.noun(a.noun)}；说的是全部，也可以写“${a.word}都……”。`
-      : `“${a.word}”前面要写明是哪些：某${a.word}、该${s.noun(a.noun)}、每个${a.word}、任何${a.word}、至少 1 个${a.word}。`,
+      : `“${a.word}”前面要写明是哪些：某${a.word === s.noun(a.noun) ? '' : '个'}${a.word}、该${s.noun(a.noun)}、每个${a.word}、任何${a.word}、至少 1 个${a.word}。`,
   },
   'bare-attr': {
     ref: '4.002',

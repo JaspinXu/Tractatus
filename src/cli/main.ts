@@ -100,7 +100,7 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
     ].join('\n'));
   }
   for (const c of r.clashes) out.push(`${red('⚡')} ${red(c.text)}\n${quote(c.items)}`);
-  for (const b of r.broken) out.push(`${red('✗')} ${say(lang, 'Not as required', '要求没有做到')}: ${red(b.text)}\n${quote(b.items)}`);
+  for (const b of r.broken) out.push(`${red('✗')} ${say(lang, 'Not as required: ', '要求没有做到：')}${red(b.text)}\n${quote(b.items)}`);
   for (const f of r.failed) out.push(`${red('✗')} ${red(f.text)}\n${quote(f.items)}`);
   for (const m of r.missing) out.push(`${yellow('?')} ${yellow(m.text)}`);
 

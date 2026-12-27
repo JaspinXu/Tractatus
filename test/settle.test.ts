@@ -75,3 +75,21 @@ No engineer may approve a deploy that is frozen.`);
     'For every deploy and every engineer, if the deploy is frozen and the deploy is not risky, then the engineer must not approve the deploy.',
   ]);
 });
+
+test('赢的那条只管会员，让步的也只让会员', () => {
+  const p = compile(`A patron is a kind of thing. A member is a kind of patron. A show is a kind of thing. A patron can be a regular. A patron can attend a show. A patron has a discount in percent.
+If a member attends a show, then the member's discount is 10%.
+If a patron is a regular, then the patron's discount is 15%.`);
+  assert.deepEqual(settle(p, conflicts(p)[0]).map((w) => w.text.en), [
+    "If a member attends a show, then the member's discount is 10%, unless the member is a regular.",
+    "If a patron is a regular, then the patron's discount is 15%, unless the patron is a member and the patron attends a show.",
+  ]);
+});
+
+test('让了步就再也管不着什么的，不算一种了结', () => {
+  // 住隔离房间的都是住了房间的：“住隔离房间的不得遛，除非住了房间”等于整条作废
+  const p = compile(`宠物是一种事物。房间是一种事物。护理员是一种事物。宠物可以住某房间。护理员可以遛某宠物。房间可以是隔离的。
+如果某宠物住某个隔离的房间，则任何护理员都不得遛该宠物。
+如果某宠物住某房间，则至少 1 个护理员必须遛该宠物。`);
+  assert.deepEqual(settle(p, conflicts(p)[0]).map((w) => w.text.zh), ['如果某宠物住某房间，则至少 1 个护理员必须遛该宠物，除非该宠物住至少 1 个隔离的房间。']);
+});

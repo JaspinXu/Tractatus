@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { ahead, anyOf, ban, beyond, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, pointing, reroot, root, sameScope, signed, spread, tangled, unlessFirst, whoAsks, without } from './build.ts';
+import { ahead, anyOf, ban, beyond, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, pointing, reroot, root, sameScope, signed, some1, spread, tangled, unlessFirst, whoAsks, without } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -71,6 +71,12 @@ const attrNoun = (n: 'sg' | 'pl'): P<Id> => (c, i) => {
   const hits = c.lex.attrNouns('en', n, c.toks, i);
   return hits.length ? hits : c.miss(i, '‹attribute›');
 };
+const OWN = alt(kw("'s"), kw("'"));
+/** which order's total、which orders' totals、how many orders' buyers' limits */
+const itsOwn = (q: Sub): P<Sub> => seq(
+  [OWN, many(alt(map(attrNoun('sg'), (attr) => ({ attr, pl: false })), map(attrNoun('pl'), (attr) => ({ attr, pl: true }))), OWN)],
+  (_, xs) => ({ np: xs.reduce<NP>((of, { attr }) => ({ t: 'attr', attr, of }), q.np), pl: xs.at(-1)!.pl }),
+);
 const letter = tok('‹letter›', (t) => (t.k === 'word' && /^[A-Z]$/.test(t.raw) ? t.raw : undefined));
 const number = tok('‹number›', (t) => (t.k === 'num' ? t.s : undefined));
 const exact = (s: string) => Rat.of(s).toString();
@@ -375,7 +381,7 @@ const having = (form: VForm): P<Cond> => {
     seq([kw(have), A, attrNoun('sg')], (_, __, a) => has(a)),
     seq([kw(`${have} no`), attrNoun('sg')], (_, a) => has(a, true)),
     // has at most 2 patients who stay in the ward：两者是什么关系，后面说了
-    seq([kw(have), only(np0, (s) => ['count', 'none', 'new'].includes(s.np.t) && pointing(s.np))], (_, s): Cond => ({ t: 'there', np: s.np, own: true })),
+    seq([kw(have), only(np0, (s) => ['count', 'none', 'new', 'any'].includes(s.np.t) && pointing(s.np))], (_, s): Cond => ({ t: 'there', np: some1(s.np), own: true })),
     ...(form === 'sg' || form === 'pl' ? [seq([kw(`${NOT[form].do} have`), A, attrNoun('sg')], (_, __, a): Cond => ({ ...has(a, true), loose: true }))] : []),
   );
 };
@@ -561,14 +567,16 @@ const andSep = alt(kw('and'), seq([kw(','), kw('and')], () => ''));
 const concls = alt(many(concl, andSep), orClaim);
 const unless = seq([opt(kw(',')), kw('unless'), S], (_, __, c) => c);
 
+const after: P<Cond[]> = (() => {
+  const done: P<Cond> = (c, i) => act('base')(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { ...fill(h.v, you), done: true } as Cond, i: h.i }));
+  return seq([kw('after you'), many(done, kw('and')), kw(',')], (_, xs) => xs);
+})();
 const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond; unless?: Cond; early?: boolean }> = (() => {
   const each = alt(
     map(only(np0, (s) => s.np.t === 'each'), (s) => s.np),
     seq([kw('every'), noun('sg'), letter, opt(rel('sg'))], (_, noun, letter, rel): NP => ({ t: 'new', noun, letter, ...(rel && { rel }) })),
   );
   const all = seq([kw('for'), many(each, words('and', ',')), kw(',')], (_, xs) => xs);
-  const done: P<Cond> = (c, i) => act('base')(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { ...fill(h.v, you), done: true } as Cond, i: h.i }));
-  const after = seq([kw('after you'), many(done, kw('and')), kw(',')], (_, xs) => xs);
   // “除非”也可以说在前面：If A, unless B, then C / Unless B, C
   const ifs = seq([kw('if'), S, opt(seq([kw(','), kw('unless'), S], (_, __, c) => c)), words(', then', 'then', ',', ':')], (_, c, u) => ({ c, u }));
   const but = seq([opt(kw(',')), kw('unless'), S, kw(',')], (_, __, c) => c);
@@ -599,7 +607,8 @@ const statement: P<RuleAst> = alt<RuleAst>(
     const h = early ? unlessFirst(l.unless!, then) : undefined;
     return { t: 'rule', ...l, ...(h?.all.length && { all: [...(l.all ?? []), ...h.all] }), then, ...(u ? { unless: u } : h && { unless: h.unless }) };
   }),
-  seq([concls, kw('if'), S, opt(unless)], (then, _, c, u) => {
+  // After you refund an order, thank the buyer if the buyer is a member
+  seq([opt(after), concls, kw('if'), S, opt(unless)], (done, then, _, c, u) => {
     const all: NP[] = [];
     const out = then.map((y) => {
       const x = eachOf(y, c, all);
@@ -608,7 +617,7 @@ const statement: P<RuleAst> = alt<RuleAst>(
       all.push(...h.all);
       return { ...x, c: h.c };
     });
-    return { t: 'rule', ...(all.length && { all }), if: c, then: out, ...(u && { unless: u }), tail: true };
+    return { t: 'rule', ...(all.length && { all }), ...(done && { after: done }), if: c, then: out, ...(u && { unless: u }), tail: true };
   }),
 );
 
@@ -632,6 +641,11 @@ const inverted: P<Cond> = rule('en.INV', () => {
   return chain(one, alt(map(kw('and'), () => 'and' as const), map(kw('or'), () => 'or' as const)));
 });
 
+/** whose limit：有这个属性的是哪些人。 */
+const whoseOwn: P<Sub> = (c, i) => (['sg', 'pl'] as const).flatMap((n) => attrNoun(n)(c, i).flatMap(({ v, i }) => {
+  const { of } = c.lex.attrs.get(v)!;
+  return c.lex.animate(of) ? [{ v: { np: { t: 'attr', attr: v, of: { t: 'which', noun: { kind: of } } } as NP, pl: n === 'pl' }, i }] : [];
+}));
 const question: P<AskAst> = (() => {
   const wh = (w: string, t: 'which' | 'howmany', n: 'sg' | 'pl') => seq([kw(w), N(n)], (_, x): Sub => ({ np: { t, ...x }, pl: n === 'pl' }));
   const open = (q: Sub, form: 'which' | 'howmany'): P<AskAst> => {
@@ -645,7 +659,7 @@ const question: P<AskAst> = (() => {
     );
   };
   const wide = (w: string, ask: 'which' | 'howmany'): P<AskAst> =>
-    seq([kw(w), noun('pl'), letter, kw('are such that'), S_], (_, noun, letter, __, body) => ({ t: 'ask', form: ask, c: { t: 'such', ask, noun, letter, body } }));
+    seq([kw(w), alt(seq([noun('pl'), letter, kw('are')], (noun, letter) => ({ noun, letter })), seq([noun('sg'), letter, kw('is')], (noun, letter) => ({ noun, letter }))), kw('such that'), S_], (_, { noun, letter }, __, body) => ({ t: 'ask', form: ask, c: { t: 'such', ask, noun, letter, body } }));
   return alt<AskAst>(
     seq([kw('is it so that'), S_], (_, c) => ({ t: 'ask', form: 'whether', c })),
     seq([kw('why is it so that'), S_], (_, c) => ({ t: 'ask', form: 'why', c })),
@@ -655,8 +669,11 @@ const question: P<AskAst> = (() => {
     seq([kw('why'), inverted], (_, c) => ({ t: 'ask', form: 'why', c })),
     (c, i) => whoAsks(c, seq([kw('who'), vp('sg')], (_, x) => x)(c, i)),
     seq([words('what is', 'who is'), only(np, (s) => definite(s.np) || !!(root(s.np) as { whole?: unknown }).whole)], (_, s) => ({ t: 'ask', form: 'value', np: s.np })),
-    bind(alt(wh('which', 'which', 'pl'), wh('which', 'which', 'sg')), (q) => open(q, 'which')),
-    bind(wh('how many', 'howmany', 'pl'), (q) => open(q, 'howmany')),
+    // What orders are late? 和 which 是一回事
+    bind(alt(...['which', 'what'].flatMap((w) => [wh(w, 'which', 'pl'), wh(w, 'which', 'sg')])), (q) => alt(open(q, 'which'), bind(itsOwn(q), (s) => open(s, 'which')))),
+    bind(wh('how many', 'howmany', 'pl'), (q) => alt(open(q, 'howmany'), bind(itsOwn(q), (s) => open(s, 'howmany')))),
+    // Whose limit is more than 5 SGD? 问的是人，才说 whose
+    bind(seq([kw('whose'), whoseOwn], (_, x) => x), (s) => open(s, 'which')),
   );
 })();
 
@@ -683,14 +700,16 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   const is = (i: number, s: string) => match(t, i, pieces(s)) >= 0;
   const find = (s: string) => t.findIndex((_, i) => is(i, s));
   const raw = (a: number, b: number) => join(t.slice(a, b));
-  const art = (i: number) => t[i]?.k === 'word' && (t[i].s === 'a' || t[i].s === 'an');
+  /** A座、浙A：紧挨着汉字的字母是名字的一部分，不是冠词。 */
+  const stuck = (i: number) => [[t[i - 1], t[i]], [t[i], t[i + 1]]].some(([x, y]) => x && y && x.b === y.a && (x.k === 'han') !== (y.k === 'han'));
+  const art = (i: number) => t[i]?.k === 'word' && (t[i].s === 'a' || t[i].s === 'an') && !stuck(i);
   const isArt = art(0);
 
   /** [a,b) 这段词是一个新词。 */
   const fresh = (a: number, b: number): string => {
     if (b <= a) throw new Fault('cannot-read', { want: ['‹new word›'] }, a);
     for (let i = a; i < b; i++) {
-      if (t[i].k === 'punct' || t[i].k === 'text' || t[i].k === 'bullet' || RESERVED.has(t[i].s)) throw new Fault('bad-word', { word: t[i].raw }, i);
+      if (t[i].k === 'punct' || t[i].k === 'text' || t[i].k === 'bullet' || (RESERVED.has(t[i].s) && !stuck(i))) throw new Fault('bad-word', { word: t[i].raw }, i);
     }
     return raw(a, b);
   };
@@ -716,8 +735,9 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
     const out: string[] = [];
     let from = 0;
     for (let i = 0; i <= end; i++) {
-      if (i < end && t[i].s !== ',' && t[i].s !== 'and') continue;
-      if (i > from) out.push(fresh(from, i));
+      if (i < end && (t[i].k === 'text' || (t[i].s !== ',' && t[i].s !== 'and'))) continue;
+      // “Smith and Sons” 整个是一个名字
+      if (i > from) out.push(i === from + 1 && t[from].k === 'text' ? t[from].s : fresh(from, i));
       from = i + 1;
     }
     return out;
@@ -762,7 +782,12 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
     if (is(2, 'judge whether')) {
       const c = new Ctx(t.slice(4), lex);
       const got = whole(clause, c).find((x) => x.t === 'pred' && x.args.every((a) => a.t === 'new' && !a.rel) && !x.neg);
-      if (!got || got.t !== 'pred') throw new Fault('undefined', { word: raw(4, t.length) }, 4);
+      if (!got || got.t !== 'pred') {
+        // You can judge whether a volume is damaged：缺的是“damaged”这个词
+        const n = art(4) ? kindAt(5) : undefined;
+        if (n && is(n.i, 'is') && n.i + 1 < t.length) throw new Fault('undefined', { word: raw(n.i + 1, t.length), prop: n.v.kind }, n.i + 1);
+        throw new Fault('undefined', { word: raw(4, t.length) }, 4);
+      }
       return { d: 'judge', id: got.pred };
     }
     return verbDraft(2, YOU, true);
@@ -789,13 +814,15 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   // Ann is a customer；O1 and O2 are orders；The refund window is 30 days
   const isAt = t.findIndex((x) => x.k === 'word' && (x.s === 'is' || x.s === 'are'));
   if (isAt > 0) {
-    const known = !linked && np(new Ctx(t.slice(0, isAt), lex), 0).some((h) => h.i === isAt);
+    const known = !linked && !t.slice(0, isAt).some((x) => x.k === 'text') && np(new Ctx(t.slice(0, isAt), lex), 0).some((h) => h.i === isAt);
     if (!known && t.slice(0, isAt).every((x) => x.s !== "'s" && x.s !== 'of')) {
       const pl = t[isAt].s === 'are';
-      const plain = t.slice(0, isAt).every((x, i) => (x.k !== 'punct' || x.s === ',') && x.k !== 'bullet' && (x.s === 'and' || x.s === ',' || !RESERVED.has(x.s) || (i === 0 && x.s === 'the')));
+      const plain = t.slice(0, isAt).every((x, i) => (x.k !== 'punct' || x.s === ',') && x.k !== 'bullet' && (x.s === 'and' || x.s === ',' || !RESERVED.has(x.s) || stuck(i) || (i === 0 && x.s === 'the')));
       const from = pl ? isAt + 1 : isAt + 2;
       const kind = plain && (pl || art(isAt + 1)) ? lex.nouns('en', pl ? 'pl' : 'sg', t, from).find((h) => h.i === t.length) : undefined;
       const named = kind && !kind.v.prop ? names(isAt) : [];
+      // Smith and Sons is a company：动词是单数，说的是一个，还是两个？
+      if (kind && named.length > 1 && !pl) throw new Fault('name-and', { word: raw(0, isAt), names: named, kind: kind.v.kind }, 0);
       if (kind && named.length) return { d: 'name', names: named, kind: kind.v.kind };
       if (kind || !plain) return null;
       const v = literal(new Ctx(t, lex), isAt + 1).find((h) => h.i === t.length);
@@ -895,7 +922,7 @@ export class Say {
   }
 
   plural(np: NP): boolean {
-    return np.t === 'you' || (np.t === 'count' && !(np.n === '1' && np.op !== '<')) || np.t === 'which' || np.t === 'howmany' || (np.t === 'list' && np.op === 'and');
+    return np.t === 'you' || (np.t === 'count' && !(np.n === '1' && np.op !== '<')) || ['which', 'howmany'].includes(root(np).t) || (np.t === 'list' && np.op === 'and');
   }
 
   np(x: NP): string {
@@ -928,7 +955,9 @@ export class Say {
         // the rate of the hotel of every trip that has a hotel：'s 接不到从句后面
         const r = root(x.of);
         const long = 'rel' in r && !!r.rel;
-        if (long && r.t === 'notall') throw new Unsayable();
+        if (long && (r.t === 'notall' || r.t === 'which' || r.t === 'howmany')) throw new Unsayable();
+        // which orders' totals
+        if (r.t === 'which' || r.t === 'howmany') { const of = this.np(x.of); return `${of}${of.endsWith('s') ? "'" : "'s"} ${this.attr(x.attr, 'pl')}`; }
         return long || r.t === 'agg' || r.t === 'count' ? `the ${this.attr(x.attr)} of ${this.np(x.of)}` : `${this.np(x.of)}'s ${this.attr(x.attr)}`;
       }
       // 只有两个才说得出 both
@@ -1137,7 +1166,7 @@ export class Say {
     if (a.form === 'whether') return this.invert(c);
     if (a.form === 'why') return `why ${this.invert(c)}`;
     if (c.t !== 'pred') return this.clause(c);
-    const k = c.args.findIndex((x) => x.t === 'which' || x.t === 'howmany');
+    const k = c.args.findIndex((x) => ['which', 'howmany'].includes(root(x).t));
     if (k <= 0) return this.clause(c);
     const q = this.np(c.args[k]);
     return `${q} ${this.invert({ ...c, args: c.args.map((x, i) => (i === k ? { t: 'gap2' } : x)) })}`;
@@ -1180,7 +1209,8 @@ export class Say {
         return `${L.word(c, 'en')} is ${this.lit(c.v)}`;
       }
       case 'name': {
-        const ns = d.ids.map((id) => this.np({ t: 'name', id }));
+        // 名字里自己带着 and 的，用引号括起来
+        const ns = d.ids.map((id) => this.np({ t: 'name', id })).map((n) => (/\band\b|,/.test(n) ? `“${n}”` : n));
         const kind = { kind: L.names.get(d.ids[0])!.kind };
         return ns.length > 1 ? `${list(ns)} are ${this.noun(kind, 'pl')}` : `${ns[0]} is ${withArt(this.noun(kind))}`;
       }

@@ -33,6 +33,52 @@ export function overheard(before: RuleAst['then'][number] | undefined, lang: Lan
   return before.mode === 'must' || (lang === 'zh' && !!kind && lex.animate(kind));
 }
 
+/**
+ * 某顾客是会员，且没有任何订单：中文的主语可以省，是该顾客没有，还是哪里都没有？
+ * 前面已经说到了谁，后面的“有、没有”又没有指回去，就有两说。返回这样的几处，和前面说到的是谁。
+ * thing：这个名字叫的是一样东西，不是“草稿”这种状态。
+ */
+export function adrift(ast: RuleAst | AskAst, thing: (id: Id) => boolean): Map<Cond, NP> {
+  const out = new Map<Cond, NP>();
+  const names = new Set<Id>();
+  let who: NP | undefined;
+  const look = (x: unknown, f: (y: { t: string; noun?: Noun; letter?: string; id?: Id }) => void) => JSON.stringify(x, (_, y) => { if (y?.t) f(y); return y; });
+  const note = (x: unknown) => look(x, (y) => { if (y.t === 'name' && thing(y.id!)) names.add(y.id!); });
+  /** 指回了前面说过的。自己里头引出来的不算。 */
+  const back = (c: Cond): boolean => {
+    const own = new Set<string>();
+    const refs: string[] = [];
+    let hit = false;
+    look(c, ({ t, noun, letter, id }) => {
+      if (t === 'new' || t === 'such') [letter, noun!.kind].forEach((k) => k && own.add(k));
+      else if (t === 'ref') refs.push(letter ?? noun!.kind);
+      hit ||= t === 'you' || (t === 'name' && names.has(id!));
+    });
+    return hit || refs.some((r) => !own.has(r));
+  };
+  const seen = (x: NP) => { if (!['const', 'lit', 'agg', 'calc', 'gap', 'gap2'].includes(x.t)) who = x; };
+  const walk = (c: Cond): void => {
+    if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'mixed') return c.xs.forEach(walk);
+    const s = c.t === 'there' || c.t === 'such' ? undefined : subjectOf(c);
+    const open = c.t === 'there' ? !c.own : c.t === 'such' ? !c.all : !!c.led || s?.t === 'none' || (s?.t === 'new' && s.some === 'there');
+    if (open && who && !back(c)) out.set(c, who);
+    if (c.t === 'such') {
+      who = { t: 'ref', noun: c.noun, letter: c.letter };
+      if (c.when) walk(c.when);
+      walk(c.body);
+    }
+    if (s) seen(s);
+    note(c);
+  };
+  // 照说出来的先后：“除非”也可以写在前面
+  for (const [k, x] of Object.entries(ast)) {
+    if (k === 'all') (x as NP[]).forEach((y) => { seen(root(y)); note(y); });
+    else if (k === 'then') (x as RuleAst['then']).forEach((y) => walk(y.c));
+    else if (k === 'if' || k === 'unless' || k === 'c') walk(x as Cond);
+  }
+  return out;
+}
+
 /** “订单甲……订单甲……”：再说一遍，指的还是甲，不是另外一个。 */
 export function recall<T extends RuleAst | AskAst>(ast: T): T {
   const said = new Map<string, string>();

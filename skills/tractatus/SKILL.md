@@ -110,13 +110,15 @@ Why is O1 refundable?
 | 3 orders | `at least 3 orders` or `exactly 3 orders` |
 | 30 SGD a week | `30 SGD per week × the lease's length` |
 | a customer's orders | the relation in words: `the orders that the customer places` |
+| a ward has at most 2 patients | the relation again: `Every ward must have at most 2 patients who stay in the ward.` |
+| the fee is 5% of the total, at least 10 SGD | two rules: `If 5% of an order's total is less than 10 SGD, then the order's fee is 10 SGD.` and one for the other case |
 | the total weight of a courier's parcels | `the sum of the weights of the parcels that the courier carries` |
 | Every nurse gives a dose to every patient | one for each: `For every patient, there must be at least 1 dose that …`; one for all: `There must be a dose that … to every patient` |
 | the number of orders every customer places | `For every customer, the number of orders that the customer places must be …` |
 | has placed, placed, was late | the present tense: `places`, `is late` |
 | when | `If …, then …` for a condition, `After you …, …` for something you have done |
 
-`placed by Ann`, `exceeds`, `greater than`, `both … and …`, `whose total is at least 5 SGD and at most 10 SGD` and `the orders that Ann places are …` all work. Each `that`, `who` or `whose` makes a group of its own, so `whose status is draft or paid and whose total is …` is fine on one line. `unless` goes at the end or right before the conclusion; inside it write `unless A and B`, with no comma before the `and`.
+`placed by Ann`, `exceeds`, `greater than`, `both … and …`, `whose total is at least 5 SGD and at most 10 SGD`, `is at least 10 SGD more than …`, `5 SGD plus 1% of the total`, `-5 degrees` and `the orders that Ann places are …` all work. Each `that`, `who` or `whose` makes a group of its own, so `whose status is draft or paid and whose total is …` is fine on one line. `unless` goes at the end or right before the conclusion; inside it write `unless A and B`, with no comma before the `and`.
 
 A statement cannot say that *some* order exists, that *one of* two things is so, or that a value is *at most* something: name it, or make it a requirement with `must`.
 

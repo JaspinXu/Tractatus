@@ -13,7 +13,7 @@ import { TRAPS, type Trap } from './traps.ts';
 import type { Id, Lang } from './types.ts';
 
 /** 英文按词、中文按短语，记住文法自己用的词。 */
-const EN_WORDS = new Set(keywords().filter((s) => !/\p{Script=Han}/u.test(s)).flatMap(pieces));
+export const EN_WORDS = new Set(keywords().filter((s) => !/\p{Script=Han}/u.test(s)).flatMap(pieces));
 const ZH_WORDS = keywords().filter((s) => /\p{Script=Han}/u.test(s));
 
 export class Look {
@@ -60,6 +60,11 @@ export class Look {
   /** 正好在 i 之前结束的名词。 */
   nounBefore(i: number) { return this.toks.slice(0, i).flatMap((_, k) => this.nouns(k)).find((h) => h.i === i); }
   attrBefore(i: number) { return this.toks.slice(0, i).flatMap((_, k) => this.attrs(k)).find((h) => h.i === i); }
+  /** 正好在 i 之前结束的是哪一种东西：名词，或者一个名字。 */
+  kindBefore(i: number): Id | undefined {
+    return this.nounBefore(i)?.v.kind ?? this.toks.slice(0, i).flatMap((_, k) => this.L.nameWords(this.toks, k)).filter((h) => h.i === i).map((h) => this.L.names.get(h.v)!.kind)[0];
+  }
+  kindAt(i: number): Id | undefined { return this.nouns(i)[0]?.v.kind ?? this.L.nameWords(this.toks, i).map((h) => this.L.names.get(h.v)!.kind)[0]; }
   verbs(): Pred[] { return [...this.L.preds.values()]; }
   /** 动词开头的那几个字。 */
   head(p: Pred): string | undefined { const [x] = this.L.verb(p, this.lang).parts; return x && 'lit' in x ? x.lit : undefined; }

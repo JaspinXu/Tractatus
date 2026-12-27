@@ -73,8 +73,8 @@ test(`${runs} 组随机规则，和穷举小世界的结果一致`, () => {
       if (bits & 8) told.push({ p: 'p:member', xs: ['c'] });
       if (bits & 16) told.push({ p: 'p:insured', xs: ['o'] });
       const w = new World(p.lex, laws, things, told);
-      // 给的事实自己就和规则相反，是输入不对；要找的是规则推出来的“是”撞上“不”
-      if (w.clashes.some((c) => c.yes.why.law)) hit = JSON.stringify(told);
+      // 给的事实自己就和规则相反，这样的情形不会有；要找的是规则推出来的“是”撞上“不”
+      if (w.clashes.length && w.clashes.every((c) => c.yes.why.law)) hit = JSON.stringify(told);
     }
     if (hit) clashing++;
     assert.equal(found.length > 0, !!hit, `${text}\n枚举：${hit ?? '撞不上'}\n查找：${found.map((c) => c.scene).join(' | ') || '没找到'}`);

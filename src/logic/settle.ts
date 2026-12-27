@@ -34,14 +34,16 @@ function about(f: Form): (Term | null)[] | null {
 }
 
 /** 让 loser 让步：加上“除非（winner 的条件）”。同一个意思有几种说法，顺口的在前。 */
-function yields(loser: Item, winner: Item): RuleAst[] {
+function yields(p: Program, loser: Item, winner: Item): RuleAst[] {
   if (loser.ast?.t !== 'rule' || loser.sense?.t !== 'rule' || winner.sense?.t !== 'rule') return [];
   const [mine, theirs] = [loser.sense, winner.sense] as [RuleSense, RuleSense];
   if (mine.concls.length !== 1 || theirs.concls.length !== 1) return [];
   const [xs, ys] = [about(mine.concls[0].f), about(theirs.concls[0].f)];
-  if (!xs || !ys || xs.length !== ys.length || theirs.body.t === 'true') return [];
+  if (!xs || !ys || xs.length !== ys.length) return [];
   // 两句话说的是同一样东西：对方的变量换成自己的
   const to = new Map<string, Term>();
+  // 对方说的是会员，这边说的是每一位顾客：让步的只有会员
+  const kinds: Form[] = [];
   // 对方说的是随便哪一门课，这边只数个数：那个位置对不上，也不用对
   const any = new Set<string>();
   for (let i = 0; i < ys.length; i++) {
@@ -50,13 +52,18 @@ function yields(loser: Item, winner: Item): RuleAst[] {
       if (y?.t === 'var') any.add(y.v);
       continue;
     }
-    if (y.t === 'var') to.set(y.v, x);
+    if (y.t === 'var') {
+      const kind = theirs.vars.find((v) => v.v === y.v)!.kind;
+      const own = x.t === 'var' ? mine.vars.find((v) => v.v === x.v)?.kind : x.t === 'obj' ? p.lex.names.get(x.id)!.kind : undefined;
+      if (!to.has(y.v) && own && !p.lex.isa(own, kind)) kinds.push({ t: 'isa', x, kind });
+      to.set(y.v, x);
+    }
     else if (JSON.stringify(x) !== JSON.stringify(y)) return [];
   }
   const rename = <T,>(f: T): T => JSON.parse(JSON.stringify(f), (_, t) => (t?.t === 'var' ? to.get(t.v) ?? { t: 'var', v: `w${t.v}` } : t));
   const told = (theirs.body.t === 'and' ? theirs.body.fs : [theirs.body]).filter((f) => !(f.t === 'cmp' && f.auto) && ![...any].some((v) => JSON.stringify(f).includes(`"v":"${v}"`)));
-  if (!told.length) return [];
-  const body = rename(and(...told));
+  if (!told.length && !kinds.length) return [];
+  const body = and(...kinds, rename(and(...told)));
   // 对方还引出过别的东西，就说“有这么一个”
   const rest = theirs.vars.filter((v) => !to.has(v.v) && !any.has(v.v));
   const cond = rest.reduceRight<Form>((f, v) => ({ t: 'num', v: `w${v.v}`, kind: v.kind, when: { t: 'true' }, f, op: '>=', n: '1' }), body);
@@ -153,7 +160,7 @@ export function settle(p: Program, c: Conflict): Way[] {
   const out: Way[] = [];
   const before = conflicts(p).length;
   for (const [loser, winner] of c.kind === 'broken' ? [[yes, no]] : [[yes, no], [no, yes]]) {
-    const said = wording(p, yields(p.items[loser], p.items[winner]));
+    const said = wording(p, yields(p, p.items[loser], p.items[winner]));
     if (!said) continue;
     const { ast, sense, text } = said;
     try {

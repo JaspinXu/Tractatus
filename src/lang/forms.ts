@@ -53,10 +53,15 @@ const PEOPLE = new Set(
   + 'scientist auditor trainee pilot coach cashier analyst accountant technician landlord trustee guarantor contractor claimant insurer chef clerk secretary director president coordinator consultant founder intern volunteer '
   + 'pupil learner instructor professor lecturer tutor researcher developer designer editor writer speaker winner voter mother father brother sister husband wife son daughter subscriber courier dispatcher mechanic electrician farmer '
   + 'inspector surveyor assessor underwriter dealer trader investor shareholder creditor debtor payee payer sponsor donor recipient sender approver requester assignee maintainer contributor athlete artist musician librarian pharmacist '
-  + 'dentist surgeon midwife paramedic therapist physician specialist caregiver landlady policyholder cardholder beneficiary').split(' '),
+  + 'dentist surgeon midwife paramedic therapist physician specialist caregiver landlady policyholder cardholder beneficiary '
+  + 'patron keeper baker cook waiter waitress receptionist player captain referee umpire cyclist pedestrian tourist traveler commuter firefighter detective witness suspect victim defendant plaintiff prosecutor juror '
+  + 'executor lessor lessee roommate neighbour neighbor host organizer organiser attendee participant delegate representative chairperson treasurer bookkeeper banker broker teller adviser advisor planner '
+  + 'shopper consumer signatory occupant breeder trainer nanny apprentice examiner scholar principal builder cleaner carer picker packer porter ranger gardener plumber tailor barber hairdresser').split(' '),
 );
 /** 说的是人吗：用 who 还是 that，能不能问“谁”。 */
-export const isPerson = (word: string): boolean => PEOPLE.has(word.toLowerCase().split(' ').at(-1)!) || (/(人|员|者|客|师|生|长|手|工|民|友|户|家|商|方|经理|主管|司机|孩子|父母)$/.test(word) && !/(账户|帐户|门户|窗户|博客|花生|时长|施工|手工|国家|地方|配方|处方)$/.test(word));
+export const isPerson = (word: string): boolean => PEOPLE.has(word.toLowerCase().split(' ').at(-1)!)
+  || (/(人|员|者|客|师|生|长|手|工|民|友|户|家|商|方|众|官|主|伴|宾|经理|主管|主任|总监|总裁|主席|司机|教练|裁判|教授|秘书|会计|出纳|助理|代表|代理|保安|保姆|警察|士兵|护士|博士|硕士|骑士|战士|院士|人士|女士|男士|股东|房东|董事|监事|同事|同学|家属|亲属|选手|孩子|父母|父亲|母亲|妻子|丈夫|儿子|女儿)$/.test(word)
+    && !/(账户|帐户|门户|窗户|博客|花生|时长|施工|手工|国家|地方|配方|处方|器官|五官|民主|自主|卫生|时代表|电代表)$/.test(word));
 
 const PAST = table({
   send: 'sent', pay: 'paid', make: 'made', give: 'given gave', buy: 'bought', sell: 'sold', take: 'taken took', write: 'written wrote', show: 'shown showed', keep: 'kept', hold: 'held', lend: 'lent',

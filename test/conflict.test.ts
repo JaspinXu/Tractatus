@@ -243,5 +243,73 @@ test('没写过负数，就不拿负数来造情形', () => {
 任何保单的赔付额都必须不超过该保单的保额。
 如果某保单失效，则该保单的赔付额是 0 元。`;
   assert.deepEqual(clash(text), []);
-  assert.equal(clash(`${text}\nP1 是保单。P1 的保额是 -5 元。`).length, 0, '事实里的负数不算规则里写过');
+  assert.equal(clash(`${text}\nP1 是保单。P1 的保额是 -5 元。`).length, 1, '真有负的，就得算上');
+});
+
+test('两条要求说的是同一个数：几个、合计多少、有没有', () => {
+  const CLASS = 'A class is a kind of thing. A class can be open. A class has a size, which is a number.\n';
+  for (const pair of [
+    'There must be at least 3 classes. There must be at most 2 classes.',
+    'There must be at least 1 class. There must not be any class.',
+    'There must be at least 1 class that is open. No class may be open.',
+    'The number of classes must be at least 3. The number of classes must be at most 2.',
+    'There must be at least 3 classes. The number of classes must be at most 2.',
+    'The sum of the sizes of the classes must be at least 10. The sum of the sizes of the classes must be at most 5.',
+  ]) assert.deepEqual(clash(CLASS + pair).map((c) => [c.kind, c.scene]), [['torn', 'In any case.']], pair);
+  assert.deepEqual(clash(`${CLASS}There must be at least 3 classes. There must be at most 2 classes that are open.`), []);
+
+  const SHOW = 'A patron is a kind of thing. A show is a kind of thing. A patron can attend a show. A show has a capacity, which is a number.\n';
+  const [c] = clash(`${SHOW}For every show, the number of patrons that attend the show must be at most 80.
+For every show, the number of patrons that attend the show must be at least 10% of the show's capacity.`);
+  assert.equal(c.kind, 'torn');
+  assert.ok(Number(/capacity is (\d+)/.exec(c.scene)![1]) > 800, c.scene);
+  // 来的人数是大家做出来的，不是给定的：人多就行，不能拿“一个人也没来”当做不到
+  for (const pair of [
+    "For every show, the number of patrons that attend the show must be at least the show's capacity. Every show's capacity must be at least 5.",
+    "For every show, the number of patrons that attend the show must be more than the show's capacity. Every show's capacity must be at least 1.",
+    "For every show, the number of patrons that attend the show must be at most the show's capacity. Every show's capacity must be at most 2.",
+  ]) assert.deepEqual(clash(SHOW + pair), [], pair);
+});
+
+test('要的那几个，规则推出来个个都是不许的：靠了哪一句也列出来', () => {
+  const p = compile(`A baker is a kind of thing. A shift is a kind of thing. A baker can work a shift. A shift can be night.
+Every baker must work at least 1 shift.
+No baker may work a shift that is night.
+If a baker works a shift, then the shift is night.`);
+  const [c, ...more] = conflicts(p);
+  assert.equal(more.length, 0);
+  assert.equal(c.kind, 'torn');
+  assert.deepEqual(c.items.map((i) => p.items[i].no).sort(), ['5', '6', '7']);
+  assert.equal(c.scene, 'There is a baker.');
+});
+
+test('一条要求，一条明说了“不”，也做不到', () => {
+  const TRIAL = '人是一种事物。人可以是入组的。人可以是退出的。人可以是服药的。药是一种事物。人可以服用某药。\n';
+  assert.deepEqual(clash(`${TRIAL}如果某人是退出的，则该人不是服药的。
+每个入组的人都必须是服药的。`).map((c) => [c.kind, c.scene, c.text]), [['torn', '某人是入组的，且该人是退出的。', '该人必须是服药的，可是又说该人不是服药的。没法同时做到。']]);
+  assert.deepEqual(clash(`${TRIAL}如果某人是退出的，则该人没有服用任何药。
+每个入组的人都必须服用至少 1 个药。`).map((c) => c.text), ['该人必须服用至少 1 个药，可是又说该人没有服用任何药。没法同时做到。']);
+});
+
+test('文字自己说了不会有的情形，不拿来报', () => {
+  const PAY = '员工是一种事物。元是一种单位。员工可以是实习的。员工可以是正式的。员工有工资，以元计。\n';
+  const rules = `如果某员工是实习的，则该员工的工资是 100 元。
+如果某员工是正式的，则该员工的工资是 200 元。`;
+  assert.equal(clash(PAY + rules).length, 1);
+  assert.deepEqual(clash(`${PAY}任何实习的员工都不是正式的。\n${rules}`), []);
+});
+
+test('写了负数，情形里就可以有负数', () => {
+  const p = compile(`账户是一种事物。元是一种单位。账户有余额，以元计。账户可以是透支的。
+如果某账户的余额低于 0 元，则该账户是透支的。
+如果某账户的余额低于 -100 元，则该账户不是透支的。`);
+  assert.deepEqual(conflicts(p).map((c) => c.kind), ['clash']);
+  assert.match(conflicts(p)[0].scene, /余额是 -\d+ 元/);
+});
+
+test('情形里，同一件“没有”只说一遍', () => {
+  assert.equal(clash(`A tenant is a kind of thing. A badge is a kind of thing. A tenant can have a badge, which is a badge. A tenant can be blocked. A tenant can be active.
+If a tenant does not have a badge, then the tenant is blocked.
+If a tenant does not have a badge, then the tenant is active.
+No tenant may be both active and blocked.`)[0].scene, 'A tenant has no badge.');
 });

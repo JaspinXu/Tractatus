@@ -182,6 +182,14 @@ test('答案写在问题后面，就是一条自动核对的例子', () => {
   assert.equal(bad.failed[0].text, 'The answer is “No.”, not “Yes.”.');
 });
 
+test('只有名字和数的回答，看不出是哪种语言，跟着问句走', () => {
+  const HOMES = '家庭是一种事物。家庭可以是登记过的。家庭有人口，是数字。H1、H2 是家庭。H1 是登记过的。H2 的人口是 4。\n';
+  assert.deepEqual(run(`${HOMES}哪些家庭是登记过的？H2。H2 的人口是多少？5。`).failed.map((x) => x.text), ['答案是“H1。”，不是“H2。”', '答案是“4。”，不是“5。”']);
+  assert.match(compile(`${HOMES}哪些家庭是登记过的？B1。`).problems[0].text, /^还没有给“B1”定下意思/);
+  // 问题没读懂，不再怪后面的回答
+  assert.deepEqual(compile(`${HOMES}哪些家庭是漂亮的？H1。`).problems.map((x) => x.code), ['undefined', 'answer-lost']);
+});
+
 test('为什么：一层一层说到事实为止', () => {
   const r = run(`${SHOP}
 If a customer is a member and the customer places an order, then the order is refundable.
@@ -199,6 +207,40 @@ Why is O1 refundable? 为什么 O1 是可退款的？`);
     '  · Ann 提交 2 个订单：O1、O2。',
     '· Ann 提交 O1。（17）',
   ].join('\n'));
+});
+
+test('为什么：是算出来的，就把用到的数列出来', () => {
+  const why = (text: string) => run(text).answers.map((a) => a.text);
+  assert.deepEqual(why(`场是一种事物。场有演出日，是日期。今天是 2026-12-27。夜场是场。夜场的演出日是 2026-12-29。
+为什么夜场的演出日 - 今天低于 3 天？`), [[
+    '因为：',
+    '· 夜场的演出日 - 今天低于 3 天，是 2 天：',
+    '  · 夜场的演出日是 2026-12-29。（5）',
+    '  · 今天是 2026-12-27。（3）',
+  ].join('\n')]);
+  assert.deepEqual(why(`A household is a kind of thing. kg is a unit. A household has a size, which is a number. A household has a quota in kg. The ration is 3 kg. A household can be registered.
+If a household is registered, then the household's quota is the household's size × the ration.
+H1 is a household. H1 is registered. H1's size is 2.
+Why is H1's quota 6 kg?`), [[
+    'Because of sentence 7:',
+    '· H1 is registered. (9)',
+    "· H1's size × the ration is 6 kg:",
+    "  · H1's size is 2. (10)",
+    '  · The ration is 3 kg. (5)',
+  ].join('\n')]);
+  assert.deepEqual(why(`队是一种事物。比赛是一种事物。比赛有胜队，是队。比赛有得分，是数字。队有积分，是数字。
+对于每个队，该队的积分是胜队是该队的比赛的得分之和。
+甲队是队。M1、M2 是比赛。M1 的胜队是甲队。M2 的胜队是甲队。M1 的得分是 3。M2 的得分是 4。
+为什么甲队的积分是 7？为什么胜队是甲队的比赛的数量超过 1？`), [[
+    '依据第 6 句：',
+    '· 胜队是甲队的比赛的得分之和是 7：',
+    '  · M1 的得分是 3。（11）',
+    '  · M2 的得分是 4。（12）',
+  ].join('\n'), [
+    '因为：',
+    '· 胜队是甲队的比赛的数量超过 1，是 2：',
+    '  · 数到的是 M1、M2。',
+  ].join('\n')]);
 });
 
 test('为什么不：每条规则差在哪里', () => {

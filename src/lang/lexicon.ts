@@ -132,6 +132,8 @@ export class Lexicon {
     for (let k: Id | null = kind; k; k = this.kinds.get(k)?.parent ?? null) if (Object.values(this.kinds.get(k)?.forms ?? {}).some((f) => isPerson(f.sg))) return true;
     return false;
   }
+  /** 这个名字叫的是一样东西，不是“草稿”这样的值。 */
+  solid(name: Id): boolean { return !this.kinds.get(this.names.get(name)!.kind)?.value; }
   overlap(a: Id, b: Id) { return this.isa(a, b) || this.isa(b, a); }
   /** got 能不能放进要求 want 的位置。 */
   fits(got: Type, want: Type): boolean {

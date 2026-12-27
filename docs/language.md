@@ -181,6 +181,21 @@ In Chinese a modifier may come before 每个, 都 alone is enough to mean every 
 如果有至少 2 个订单是损坏的，则小博是会员。 = If at least 2 orders are damaged, then Bob is a member.
 ```
 
+**3.23** “有”没说两者是什么关系，所以“每个顾客都有 3 个订单”不收：写出动词。世上有没有这样东西，英文写 `there is`；中文写“有、没有”，前面已经说到了谁，就写“存在、不存在”，因为中文的主语可以省，“且没有任何订单”听着也像是那一位没有。
+“Has” does not say how the two are related, so “every customer has 3 orders” is not accepted: write the verb. For whether there are any at all, English writes `there is`. Chinese writes 有 or 没有, and once somebody has been mentioned 存在 or 不存在, because a Chinese clause can leave its subject out and 没有任何订单 would also sound like that person having none.
+
+```tractatus
+If there are at least 2 orders that are damaged, then Ann is a member. = 如果有至少 2 个损坏的订单，则小安是会员。
+If a customer is a member and there is no order that is damaged, then the customer refers Ann. = 如果某顾客是会员，且不存在任何损坏的订单，则该顾客推荐小安。
+```
+
+✗ 不收 · Refused
+
+```tractatus refused
+如果某顾客是会员，且没有任何损坏的订单，则该顾客推荐小安。
+Every customer must have at least 3 orders.
+```
+
 **3.25** 有两种读法的句子不收，两种读法都列出来，由作者挑。下面这些都是人人都写、又人人各有理解的句子。
 A sentence with two readings is not accepted; both are listed and the author picks. These are sentences everyone writes and everyone reads their own way.
 
@@ -408,8 +423,8 @@ Refund an order that is damaged.
 **5.1** 还没有任何事实，就检查每两条规则会不会撞上。报出来的每一处都给出一个情形，并且真的在引擎里撞过一次：不会误报。没报出来不等于证明了没有。
 Before there are any facts, every pair of rules is checked for a clash. Each clash comes with a situation that was really run and really clashed, so there are no false alarms. Silence is not a proof that there is none.
 
-**5.11** 两条要求也会打架：一条要，一条不许；一条至少 3 个，一条至多 2 个；一条不低于租金的两倍，一条不超过 3000。只要有一种情形怎么做都做不到两条，就报出来。
-Two requirements can also be at odds: one demands what the other forbids, one wants at least 3 and the other at most 2, one at least twice the rent and the other at most 3000. If there is a situation in which nothing would satisfy both, it is reported.
+**5.11** 两条要求也会打架：一条要，一条不许；一条至少 3 个，一条至多 2 个；一条不低于租金的两倍，一条不超过 3000。一条要，一句话明说了不是，也一样。只要有一种情形怎么做都做不到两条，就报出来。
+Two requirements can also be at odds: one demands what the other forbids, one wants at least 3 and the other at most 2, one at least twice the rent and the other at most 3000; or one demands what another sentence says is not so. If there is a situation in which nothing would satisfy both, it is reported.
 
 **5.12** 属性的值不能由它自己来定（3.333）：“如果某订单的费用超过 10 新元，则该订单的费用是 10 新元”不收。从算出费用的那些数说起，每种情形写一条。
 An attribute cannot settle itself (3.333): “If an order's fee is more than 10 SGD, then the order's fee is 10 SGD” is refused. Start from what the fee is worked out from, and write one rule for each case.

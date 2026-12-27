@@ -306,6 +306,33 @@ then the order is refundable.`,
   ['If an order is late, then at least 1 shop must send the order to Home.', '如果某订单延误，则必须至少有 1 个商店把该订单寄到家。'],
   ['There must be at least 1 shop.', '必须至少有 1 个商店。'],
   ['If there are at least 2 shops, then O1 is late.', '如果至少有 2 个商店，则 O1 延误。'],
+  // 定语里的“某”，后面用“该”指回来：说的是随便哪一个
+  ["Every customer who places an order must refer the order's buyer.", '每个提交某订单的顾客都必须推荐该订单的买家。'],
+  ["No customer who places an order may refer the order's buyer.", '任何提交某订单的顾客都不得推荐该订单的买家。'],
+  // 省掉的主语只有一样东西当得了
+  ['If a shop offers an order to a customer and the customer is a member, then refund O1.', '如果某商店给某顾客提供某订单，且是会员，则为 O1 退款。'],
+  ['If a shop offers an order to a customer and the order is late, then refund O1.', '如果某商店给某顾客提供某订单，且延误，则为 O1 退款。'],
+  // 问谁的多少
+  ["Which orders' totals are more than 5 SGD?", '哪些订单的总额超过 5 新元？'],
+  ["Which order's total is more than 5 SGD?", '哪些订单的总额超过 5 新元？'],
+  ["Which orders' buyers are members?", '哪些订单的买家是会员？'],
+  ["Which orders' buyers does Ann refer?", '小安推荐哪些订单的买家？'],
+  ["How many orders' totals are more than 5 SGD?", '多少个订单的总额超过 5 新元？'],
+  ['What orders does Ann place?', '小安提交的订单有哪些？'],
+  ['Which orders are late?', '延误的订单是哪些？'],
+  ['How many orders does Ann place?', '小安提交几个订单？'],
+  ['After you refund an order, if the order is damaged, then the order is late.', '在你为某订单退款之后，如果该订单是损坏的，则该订单延误。'],
+  ['After you refund an order, the order is late if the order is damaged.', '在你为某订单退款之后，如果该订单是损坏的，则该订单延误。'],
+  // 前面已经说到了谁，世上有没有就说“存在、不存在”
+  ['If a customer is a member and there is no order, then the customer refers Ann.', '如果某顾客是会员，且不存在任何订单，则该顾客推荐小安。'],
+  ['If a customer is a member and there are at least 2 orders that are late, then the customer refers Ann.', '如果某顾客是会员，且存在至少 2 个延误的订单，则该顾客推荐小安。'],
+  ['If a customer is a member and no order is late, then the customer refers Ann.', '如果某顾客是会员，且不存在任何订单延误，则该顾客推荐小安。'],
+  ['Ann is a member, unless there is an order that is late.', '小安是会员，除非存在一个延误的订单。'],
+  ['If O1 is late, then there must be at least 2 shops.', '如果 O1 延误，则必须存在至少 2 个商店。'],
+  ['If O1 is late, then there must not be any shop.', '如果 O1 延误，则不得存在任何商店。'],
+  // 指回去了，说的就是那一位
+  ['If a customer is a member and there is no order that the customer places, then the customer refers Ann.', '如果某顾客是会员，且没有任何该顾客提交的订单，则该顾客推荐小安。'],
+  ['If an order is late and no customer places the order, then the order is damaged.', '如果某订单延误，且没有任何顾客提交该订单，则该订单是损坏的。'],
 
   // 要求
   ['Every order must have a coupon.', '每个订单都必须有优惠码。'],

@@ -9,7 +9,7 @@ import { DAY } from '../lang/lexicon.ts';
 import { Rat } from '../lang/rational.ts';
 import { SURFACES } from '../lang/surfaces.ts';
 import { pangu } from '../lang/zh.ts';
-import type { Cond, Form, Id, Lang, Lit, NP, Term, Var } from '../lang/types.ts';
+import type { Cond, Form, Head, Id, Lang, Lit, NP, Term, Var } from '../lang/types.ts';
 import { isoOf, type Env, type Law, type Need, type Slot, type Tuple, type V, type Why, type World } from './world.ts';
 
 /** 解释的一行。item：依据第几句；kids：这一步又靠什么。 */
@@ -38,6 +38,8 @@ export class Teller {
 
   private t(en: string, zh: string) { return this.lang === 'en' ? en : pangu(zh); }
   get stop() { return this.t('.', '。'); }
+  /** 用不着什么情形，怎么样都会撞上。 */
+  get always() { return this.t('In any case', '不论什么情形'); }
 
   // ── 值 ──
 
@@ -87,7 +89,7 @@ export class Teller {
   private phraseNP(np: NP): string {
     // 借一个句子把名词短语说出来
     const s = SURFACES[this.lang].say({ t: 'ask', form: 'value', np }, this.p.lex);
-    return this.lang === 'en' ? s.slice('What is '.length, -1) : s.replace(/ ?是(多少|什么)？$/, '');
+    return this.lang === 'en' ? s.slice('What is '.length, -1) : s.replace(/ ?是(多少|什么|谁|哪个|哪一[^？]*|哪[^？]*)？$/, '');
   }
   list(vs: V[], from?: Term): string {
     const xs = vs.map((v) => this.value(v, from));
@@ -162,10 +164,10 @@ export class Teller {
     }
     return this.phrase(f, env);
   }
-  /** 两条要求没法同时做到。 */
-  unmet(a: Form, b: Form, env: Env): string {
-    const [x, y] = [this.must(a, env), this.must(b, env)];
-    return this.t(`${x}, and ${y[0].toLowerCase()}${y.slice(1)}. Both cannot be met.`, `${x}，可是又说${y}。没法同时做到。`);
+  /** 两条要求没法同时做到。said：后一条不是要求，是明说的“不”。 */
+  unmet(a: Form, b: Form, env: Env, said = false): string {
+    const [x, y] = [this.must(a, env), said ? this.phrase(b, env) : this.must(b, env)];
+    return this.t(`${x}, and ${this.mid(y)}. Both cannot be met.`, `${x}，可是又说${y}。没法同时做到。`);
   }
   /** 吩咐：Refund O1 / 为 O1 退款。 */
   order(p: Id, xs: V[]): string {
@@ -196,7 +198,35 @@ export class Teller {
     const { item, rule } = why.law;
     const again = this.told.has(text);
     this.told.add(text);
-    return { text, item, kids: again ? [] : this.because(rule.body, why.env) };
+    return { text, item, kids: again ? [] : [...this.because(rule.body, why.env), ...this.worked(rule.head, why.env)] };
+  }
+  /** 规则给出的值是怎么算出来的：张家的人口 × 人均配额是 6 公斤。 */
+  private worked(head: Head, env: Env): Line[] {
+    const val = head.t === 'attr' ? head.val : undefined;
+    if (!val || (val.t !== 'calc' && val.t !== 'agg' && val.t !== 'attr' && val.t !== 'const')) return [];
+    const v = this.w.term(val, env);
+    const kids = this.leaves(val, env);
+    return val.t === 'attr' || val.t === 'const' || v === undefined ? kids : [{ text: this.valued(val, v, env), kids }];
+  }
+  /** 一个量用到了哪些数。 */
+  private leaves(t: Term, env: Env): Line[] {
+    const { w, p } = this;
+    const once = (xs: Line[]) => xs.filter((x, i) => xs.findIndex((y) => y.text === x.text) === i);
+    switch (t.t) {
+      case 'attr': return once(this.slotsIn(t, env).map((s) => this.fact(this.slotText(s), s.why)));
+      case 'calc': return once([...this.leaves(t.a, env), ...this.leaves(t.b, env)]);
+      case 'const': {
+        const item = p.items.findIndex((x) => x.ast?.t === 'def' && x.ast.d === 'const' && x.ast.id === t.id);
+        return [{ text: this.valued(t, w.term(t, env)!, env), kids: [], ...(item >= 0 && { item }) }];
+      }
+      case 'agg': {
+        const xs = w.each(t.v, t.kind, [t.f], env);
+        if (!xs.length || xs.length > 12) return [];
+        if (t.op === 'number') return [{ text: this.t(`Counted: ${this.list(xs)}`, `数到的是 ${this.list(xs)}`), kids: [] }];
+        return once(xs.flatMap((x) => this.leaves(t.of!, new Map([...env, [t.v, x]]))));
+      }
+      default: return [];
+    }
   }
 
   /** 式子成立的依据。 */
@@ -244,13 +274,17 @@ export class Teller {
   /** “O1 的账龄不超过 30 天：是 12 天”。 */
   private compared(f: Extract<Form, { t: 'cmp' }>, env: Env): Line {
     const slots = [...this.slotsIn(f.a, env), ...this.slotsIn(f.b, env)];
-    const only = slots.length === 1 ? slots[0] : undefined;
+    // 只看了一个数，没有算过别的
+    const plain = [f.a, f.b].every((t) => t.t !== 'calc' && t.t !== 'agg' && t.t !== 'const');
+    const only = plain && slots.length === 1 ? slots[0] : undefined;
     // 属性是某值：这句话本身就是那条事实
     if (f.op === '=' && only && (f.a.t === 'attr' || f.b.t === 'attr')) return this.fact(this.slotText(only), only.why);
     const text = `${this.phrase(f, env)}${this.actual(f, env)}`;
     if (only) return this.fact(text, only.why);
-    const kids = slots.map((s) => ({ s, text: this.slotText(s) })).filter((x, i, all) => all.findIndex((y) => y.text === x.text) === i);
-    return { text, kids: kids.map(({ s, text: said }) => this.fact(said, s.why)) };
+    const kids = [...this.leaves(f.a, env), ...this.leaves(f.b, env)];
+    // 后面还要列出用到的数，这里就不再用冒号
+    const lead = kids.length ? `${this.phrase(f, env)}${this.actual(f, env).replace(/^: /, ', ').replace(/^：/, '，')}` : text;
+    return { text: lead, kids: kids.filter((x, i) => kids.findIndex((y) => y.text === x.text) === i) };
   }
   /** 比较两边实际是多少。 */
   private actual(f: Extract<Form, { t: 'cmp' }>, env: Env): string {
@@ -283,23 +317,23 @@ export class Teller {
   }
 
   /** 式子不成立时，实际是什么情形。 */
-  state(f: Form, env: Env): string {
+  state(f: Form, env: Env): string { return this.lang === 'zh' ? pangu(this.stated(f, env)) : this.stated(f, env); }
+  private stated(f: Form, env: Env): string {
     const { w } = this;
     switch (f.t) {
       case 'and': return this.state(f.fs.find((x) => !w.holds(x, env)) ?? f.fs[0], env);
-      case 'or': return f.fs.map((x) => this.state(x, env)).filter(Boolean).join(this.t(', and ', '，且'));
+      case 'or': return f.fs.map((x) => this.state(x, env)).filter((x, i, all) => x && all.indexOf(x) === i).map((x, i) => (i ? this.mid(x) : x)).join(this.t(', and ', '，且'));
       case 'cmp': {
         const lost = this.lacks(f.a, env) ?? this.lacks(f.b, env);
         if (lost) return lost;
         const [a, b] = f.a.t === 'attr' || f.a.t === 'agg' || f.a.t === 'calc' ? [f.a, f.b] : [f.b, f.a];
         const v = w.term(a, env);
         if (v === undefined) return '';
-        const one = this.clause(this.valued(a, v, env));
+        const one = this.valued(a, v, env);
         // 另一边也是算出来的，把它的值也说出来
         const u = b.t === 'attr' || b.t === 'calc' || b.t === 'agg' || b.t === 'const' ? w.term(b, env) : undefined;
         if (u === undefined || f.op === '=') return one;
-        const two = this.said(this.valued(b, u, env));
-        return `${one}${this.t(', and ', '，')}${two}`;
+        return `${one}${this.t(', and ', '，')}${this.mid(this.valued(b, u, env))}`;
       }
       case 'num': {
         const line = this.counted(f, env);
@@ -313,9 +347,21 @@ export class Teller {
       default: return this.phrase({ t: 'not', f }, env);
     }
   }
-  private valued(a: Term, v: V, env: Env): Cond {
-    const c = toCondSafe({ t: 'cmp', op: '=', a, b: { t: 'raw', v } }, (x) => this.known(x, env), (x) => this.np(x, a));
-    return c ?? { t: 'cmp', op: '=', a: this.np(v, a), b: this.np(v, a) };
+  /** 这个量实际是多少。里面套着量词说不进一句话的，换别的句式；都不行就写成式子。 */
+  private valued(a: Term, v: V, env: Env): string {
+    for (const style of ['in', 'there', 'such'] as Style[]) {
+      try {
+        return this.clause(toCond({ t: 'cmp', op: '=', a, b: { t: 'raw', v } }, { of: (x) => this.known(x, env), raw: (x) => this.np(x, a), style, letters: [...'ABCDEFGH'] }));
+      } catch (e) {
+        if (!(e instanceof Unsayable)) throw e;
+      }
+    }
+    return `${bones({ t: 'ask', form: 'value', vars: [], x: a }, this.p.lex).slice(2)} = ${this.value(v, a)}`;
+  }
+  /** 接在别的话后面：头一个字母小写，名字和字母不动。 */
+  mid(s: string): string {
+    if (this.lang === 'zh' || /^[A-Z]('s)?\b(?! \w+ (?:is|are)\b)/.test(s) && !/^A /.test(s)) return s;
+    return [...this.p.lex.names.values()].some((n) => Object.values(n.forms).some((f) => s.startsWith(f))) ? s : s[0].toLowerCase() + s.slice(1);
   }
   /** 算不出来，是因为缺了哪一样。 */
   lacks(t: Term, env: Env): string | undefined {
@@ -430,7 +476,9 @@ export class Teller {
     }
     const lines = this.because(f, env);
     if (lines.length === 1 && lines[0].item !== undefined) {
-      const { item, kids } = lines[0];
+      const { item, kids, text } = lines[0];
+      // 问的就是那句话说的；问的是比大小，就把比的结果说出来
+      if (!kids.length && f.t === 'cmp' && f.op !== '=') return `${this.t('Because:', '因为：')}\n${this.write([{ text, item, kids }])}`;
       return kids.length ? `${this.t(`Because of sentence ${no(item)}:`, `依据第 ${no(item)} 句：`)}\n${this.write(kids)}` : this.t(`Sentence ${no(item)} says so.`, `第 ${no(item)} 句就是这么说的。`);
     }
     return `${this.t('Because:', '因为：')}\n${this.write(lines)}`;

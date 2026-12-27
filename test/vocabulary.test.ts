@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compile } from '../src/index.ts';
+import { compile, render } from '../src/index.ts';
 
 const HOSPITAL = `A nurse is a kind of thing. = 护士是一种事物。
 A patient is a kind of thing. = 病人是一种事物。
@@ -82,6 +82,12 @@ const TAKEN: [words: string, text: string, en: string, zh: string][] = [
   // “有”是什么关系，定语里说了
   [WARDS, '任何病房都不得有超过 2 个住在该病房的病人。', 'For every ward, there must be at most 2 patients who stay in the ward.', '对于每个病房，必须有至多 2 个住在该病房的病人。'],
   [WARDS, 'If a ward has no patient who stays in the ward, then P1 stays in the ward.', 'For every ward, if no patient stays in the ward, then P1 stays in the ward.', '对于每个病房，如果任何病人都不住在该病房，则 P1 住在该病房。'],
+  [WARDS, '任何病房都不得有任何住在该病房的病人。', 'For every ward and every patient, the patient must not stay in the ward.', '对于每个病房和每个病人，该病人不得住在该病房。'],
+  [WARDS, 'No ward may have any patient who stays in the ward.', 'For every ward and every patient, the patient must not stay in the ward.', '对于每个病房和每个病人，该病人不得住在该病房。'],
+  [WARDS, '每个病房都必须有住在该病房的病人。', 'For every ward, at least 1 patient must stay in the ward.', '对于每个病房，至少 1 个病人必须住在该病房。'],
+  // 前面说到了 P1，“没有任何护士”听着像是 P1 没有护士
+  [WARDS, 'If P1 stays in a ward and there is no nurse, then P1 must not stay in the ward.', 'If P1 stays in a ward and there is no nurse, then P1 must not stay in the ward.', '如果 P1 住在某病房，且不存在任何护士，则 P1 不得住在该病房。'],
+  [WARDS, 'If there is no nurse and P1 stays in a ward, then P1 must not stay in the ward.', 'If there is no nurse and P1 stays in a ward, then P1 must not stay in the ward.', '如果没有任何护士，且 P1 住在某病房，则 P1 不得住在该病房。'],
   // 说的是同一剂
   [WARDS, 'No nurse may both give a dose and witness the dose.', 'For every dose and every nurse, it must hold that the nurse does not give the dose or the nurse does not witness the dose.', '对于每个 dose 和每个护士，必须满足：该护士没有 give 该 dose，或该护士没有 witness 该 dose。'],
   // 缩写的单位不加 s
@@ -95,6 +101,29 @@ for (const [words, text, en, zh] of TAKEN) {
     assert.equal(p.say(x, 'zh'), zh);
   });
 }
+
+test('名字里有“和”：是一个还是两个，要写清楚', () => {
+  const names = (text: string) => { const p = compile(text); return p.problems.length ? p.problems.map((x) => x.code) : [...p.lex.names.values()].map((x) => p.lex.word(x, 'zh')); };
+  for (const [name, ask] of [['张和平', '「张和平」是人'], ['安神和胃丸', '「安神和胃丸」是人'], ['中和堂', '「中和堂」是人']]) {
+    const [problem] = compile(`人是一种事物。\n${name}是人。`).problems;
+    assert.equal(problem.code, 'name-and');
+    assert.ok(problem.text.includes(ask), problem.text);
+  }
+  assert.match(compile('A company is a kind of thing.\nSmith and Sons is a company.').problems[0].text, /"Smith and Sons" is a company/);
+  assert.deepEqual(names('人是一种事物。\n「张和平」是人。'), ['张和平']);
+  assert.deepEqual(names('A company is a kind of thing.\n"Smith and Sons" is a company.'), ['Smith and Sons']);
+  for (const and of ['和', '与', '及', '以及', '、']) assert.deepEqual(names(`人是一种事物。\n小王${and}小李是人。`), ['小王', '小李']);
+  assert.deepEqual(names('A company is a kind of thing.\nSmith and Sons are companies.'), ['Smith', 'Sons']);
+  // 换一种语言说，名字还是那个名字
+  const p = compile('人是一种事物。人可以是忙的。\n「张和平」和小王是人。张和平是忙的。哪些人是忙的？');
+  for (const lang of ['en', 'zh'] as const) assert.deepEqual(compile(render(p, lang)).items.map((x) => x.id), p.items.map((x) => x.id));
+});
+
+test('字母和汉字连着写的名字，两种语言都认得', () => {
+  const p = compile('楼是一种事物。楼可以是旧的。\nA座、3号楼和浙A是楼。A座是旧的。');
+  assert.deepEqual(p.problems, []);
+  for (const lang of ['en', 'zh'] as const) assert.deepEqual(compile(render(p, lang)).items.map((x) => x.id), p.items.map((x) => x.id), render(p, lang));
+});
 
 /** 有几种意思的：每一种都列出来。 */
 const SPLIT: [words: string, text: string, readings: string[]][] = [
@@ -120,7 +149,8 @@ const WHY: [words: string, text: string, code: string, hint: string][] = [
   [LAW, '任何当事人都不得签署和解协议。', 'bare-noun', '任何和解协议'],
   [LAW, '每个公司的负债 + 该公司的或有负债都必须低于 100 新元。', 'quantified-sum', '对于每个公司'],
   [LAW, '小王有权限。', 'say-is', '是有权限的'],
-  [WARDS, 'Every ward must have at most 2 patients.', 'phrase', 'how are the two related'],
+  [WARDS, 'Every ward must have at most 2 patients.', 'has-what', '“at most 2 patients stay in the ward”'],
+  [WARDS, '每个病房都必须有至多 2 个病人。', 'has-what', '“至多 2 个病人住在该病房”'],
   [WARDS, 'If a nurse gives a dose and every ward has at least 1 patient that the nurse looks after, then P1 stays in every ward.', 'has-what', 'who stay in the ward'],
   [WARDS, 'No nurse who is not trained may run a ward.', 'undefined', 'trained'],
 ];

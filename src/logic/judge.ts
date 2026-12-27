@@ -87,7 +87,7 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
         ? t.slotText({ ...c.yes, val: c.val2 })
         : t.clause(c.none ? { t: 'has', attr: c.yes.f, of: t.np(c.yes.x), neg: true } : { t: 'cmp', op: '!=', a: { t: 'attr', attr: c.yes.f, of: t.np(c.yes.x) }, b: t.np(c.yes.val, { t: 'attr', f: c.yes.f, x: { t: 'you' } }) })
       : t.clause({ t: 'pred', pred: c.yes.node.replace('✓', ''), args: c.yes.xs.map((x) => t.np(x)), neg: true });
-    const text = lang(item) === 'en' ? `${first}, and ${lower(second, p)}.` : `${first}，可是又说${second}。`;
+    const text = lang(item) === 'en' ? `${first}, and ${t.mid(second)}.` : `${first}，可是又说${second}。`;
     return { text, items: [...(yes === undefined ? [] : [yes]), item] };
   });
 
@@ -123,8 +123,10 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
         : want.t === 'names' ? !!got.values && [...got.values].sort().join() === [...want.ids].sort().join()
         : got.values?.length === 1 && got.values[0] === world.encode(want.v);
       if (!same) {
-        const said = p.say(x, lang(item));
-        failed.push({ text: lang(item) === 'en' ? `The answer is “${got.text}”, not “${said}”.` : `答案是“${got.text}”，不是“${said}”`, items: [got.item, item] });
+        // “B1。”看不出是哪种语言，跟着问句走
+        const own = lang(got.item);
+        const said = p.say(x, own);
+        failed.push({ text: own === 'en' ? `The answer is “${got.text}”, not “${said}”.` : `答案是“${got.text}”，不是“${said}”`, items: [got.item, item] });
       }
     }
   });
@@ -142,8 +144,6 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
   const sound = !problems.length && !clashes.length && !broken.length;
   return { program: p, world, clashes, broken, missing, answers, failed, todo, needs, problems, sound, ok: sound && !failed.length };
 }
-
-const lower = (s: string, p: Program) => ([...p.lex.names.values()].some((n) => Object.values(n.forms).some((f) => s.startsWith(f))) ? s : s[0].toLowerCase() + s.slice(1));
 
 function nodeWord(p: Program, node: string, lang: Lang): string {
   const id = node.replace('✓', '');

@@ -253,11 +253,13 @@ class Expand {
           const { shift: from, ...rest } = c;
           const xs = rest.xs;
           const said = xs[from - 1] as Extract<Cond, { t: 'pred' }>;
-          const k = said.args.findIndex((x, i) => i > 0 && x.t === 'new' && !x.letter);
-          const letter = `~${this.letter()}`;
-          const it: NP = { t: 'ref', letter };
-          const about = xs.map((x, i): Cond => (i < from - 1 ? x : i === from - 1 ? { ...said, args: said.args.map((y, m) => (m === k ? { ...(y as Extract<NP, { t: 'new' }>), letter } : y)) } : fill(x, it)));
-          return pos === 'intro' || pos === 'rel' ? again('shift', rest as Cond, { t: 'and', xs: about, made: true }) : this.expand(rest as Cond, pos);
+          // 刚引出来的可能不止一样，每一样都可能是后半句说的那个
+          const about = said.args.flatMap((one, k): Cond[] => {
+            if (!k || one.t !== 'new') return [];
+            const letter = one.letter ?? `~${this.letter()}`;
+            return [{ t: 'and', xs: xs.map((x, i): Cond => (i < from - 1 ? x : i === from - 1 ? { ...said, args: said.args.map((y, m) => (m === k ? { ...one, letter } : y)) } : fill(x, { t: 'ref', letter }))), made: true }];
+          });
+          return pos === 'intro' || pos === 'rel' ? again('shift', rest as Cond, ...about) : this.expand(rest as Cond, pos);
         }
         if (c.spread) {
           const { spread: _, ...apart } = c;
@@ -917,6 +919,21 @@ function unnamed(c: Cond): void {
   };
   look(c);
 }
+/**
+ * 任何额度低于某订单的总额的顾客都不得提交该订单：定语里的“某”，后面用“该”指了回来，
+ * 说的就是随便哪一个，和条件里的“某”一样，不是心里有数的那一个。
+ */
+function anySuch(c: Cond): Cond {
+  const text = JSON.stringify(c);
+  const plain = (x: unknown, rest: string): unknown => {
+    if (Array.isArray(x)) return x.map((y) => plain(y, rest));
+    if (!x || typeof x !== 'object') return x;
+    const y = x as { t?: string; some?: string; noun?: Noun; rel?: Cond };
+    const back = y.t === 'new' && y.some === 'certain' && rest.includes(`{"t":"ref","noun":${JSON.stringify(y.noun)}}`);
+    return Object.fromEntries(Object.entries(y).flatMap(([k, v]) => (back && k === 'some' ? [] : [[k, plain(v, k === 'rel' && ['each', 'any', 'none'].includes(y.t!) ? text.replace(JSON.stringify(v), '') : rest)]])));
+  };
+  return text.includes('"some":"certain"') ? (plain(c, '') as Cond) : c;
+}
 
 /** 一句话的所有读法。只有一种时就是它自己。 */
 export function readings(raw: Ast, lex: Words): Reading[] {
@@ -924,7 +941,8 @@ export function readings(raw: Ast, lex: Words): Reading[] {
   return hung(raw, lex).flatMap((x, i) => senses(x as RuleAst | AskAst, lex).map((y) => ({ ...y, ...(i && { hung: i }) })));
 }
 
-function senses(raw: RuleAst | AskAst, lex: Words): Reading[] {
+function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
+  const raw = said.t === 'rule' ? { ...said, then: said.then.map((x) => ({ ...x, c: anySuch(x.c) })) } : said;
   if (raw.t === 'rule' && raw.tail && raw.then.length > 1) throw new Fault('if-two');
   // 不要为 O1 退款，且感谢小安：“不要”管到哪里？
   if (raw.t === 'rule') raw.then.forEach((x, i) => { const y = raw.then[i + 1]; if (x.mode === 'do' && y?.mode === 'do' && denies(x.c) && !denies(y.c)) throw new Fault('not-and'); });

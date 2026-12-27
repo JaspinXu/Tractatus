@@ -83,7 +83,8 @@ const ZH: Trap[] = [
   { words: ['比'], why: { en: '“多 10 新元”: exactly 10 more, or at least 10 more?', zh: '“比……多 10 新元”：正好多 10，还是至少多 10？' }, say: { en: '“至少比……多 10 新元” or “正好比……多 10 新元”', zh: '“至少比……多 10 新元”，或者“正好比……多 10 新元”' } },
   { words: ['了', '已经', '已', '曾经', '曾', '过', '将要', '将', '正在', '会'], why: { en: 'sentences here say what is the case, not when it was', zh: '这里的句子只说事情是什么样，不说是什么时候的事' }, say: { en: 'the plain verb, with a date or an age as an attribute', zh: '去掉它；要说时间，就写成属性，例如日期、天数' } },
   { words: ['也', '还', '再', '又', '甚至', '分别', '均', '皆', '就'], why: { en: 'it adds a tone, not a fact', zh: '它加的是语气，不是事实' }, say: { en: 'the sentence without it', zh: '去掉它' } },
-  { words: ['一个', '一', '二', '两', '三', '四', '五', '六', '七', '八', '九', '十', '百', '千', '万'], why: { en: 'numbers are written in digits here', zh: '数字只用一种写法' }, say: { en: 'digits: “3 个”', zh: '用阿拉伯数字：“3 个”' } },
+  { words: ['一个', '一', '二', '两', '三', '四', '五', '六', '七', '八', '九', '十', '百', '千'], why: { en: 'numbers are written in digits here', zh: '数字只用一种写法' }, say: { en: 'digits: “3 个”', zh: '用阿拉伯数字：“3 个”' } },
+  { words: ['万', '亿'], why: { en: 'numbers are written out here', zh: '数字只用一种写法' }, say: { en: 'every zero: “50000”; or define a unit of your own: “1 万元是 10000 元。”, then “5 万元”', zh: '把零写全：“50000”；或者先定义一种单位：“1 万元是 10000 元。”，再写“5 万元”' } },
   { words: ['元', '块', '块钱', '¥', '$', '￥'], why: { en: 'which currency?', zh: '是哪一种货币？' }, say: { en: 'define it first: “人民币是一种单位。”, then “100 人民币”', zh: '先定义：“人民币是一种单位。”，再写“100 人民币”' } },
 ];
 
@@ -115,7 +116,7 @@ const EN_IDIOMS: Idiom[] = [
   { re: /\bby [^,]*?\b(?<at>and|or) (?:every|the|an?|any|no|at least \d+|at most \d+) [^,]*/d, why: { en: 'the two things cannot share one verb', zh: '两样东西不能共用一个动词' }, say: { en: 'two sentences, one for each', zh: '分成两句，各说各的' } },
   { re: /(?<!\b(?:is|are|be|not)\b[^,]*)\b(?<at>and|or) (?:every|the|an?|any|no|at least \d+|at most \d+) [^,]*$/d, why: { en: 'the two things cannot share one verb', zh: '两样东西不能共用一个动词' }, say: { en: 'two sentences, one for each', zh: '分成两句，各说各的' } },
   { re: /^(?!(?:if|for|after|unless)\b).*(?<at>, then|\bthen)\b/d, why: { en: 'one step after another', zh: '一步接一步' }, say: { en: '“Refund O1.” and then “After you refund O1, thank Ann.”', zh: '先写 “Refund O1.”，再写 “After you refund O1, thank Ann.”' } },
-  { re: /\b(?:that|who|which|whom|whose|by)\b[^,]*?(?<at>'s) [\w-]+/d, why: { en: 'the “’s” goes with the word right before it, not with the whole phrase', zh: '’s 只跟着紧挨着的那个词，不跟着整个从句' }, say: { en: '“the total of every order that Ann places”', zh: '“the total of every order that Ann places”' } },
+  { re: /(?<!^)\b(?:that|who|which|whom|whose|by)\b[^,]*?(?<at>'s) [\w-]+/d, why: { en: 'the “’s” goes with the word right before it, not with the whole phrase', zh: '’s 只跟着紧挨着的那个词，不跟着整个从句' }, say: { en: '“the total of every order that Ann places”', zh: '“the total of every order that Ann places”' } },
   { re: /[\w-]+ (?<at>and|or) [\w-]+ 's\b/d, why: { en: 'does the “’s” go with both names, or only with the last?', zh: '后面的 ’s 跟着两个名字，还是只跟着后一个？' }, say: { en: 'each in full: “Eve\'s boss … and Dan\'s boss …”', zh: '各说一遍：“Eve\'s boss … and Dan\'s boss …”' } },
   { re: /\bthe [\w-]+ of [\w-]+ (?<at>and|or) the [\w-]+ of\b|'s [\w-]+ (?<and>and|or) [\w-]+ 's\b|\b([\w-]+) [a-z] (?:and|or) \3 [a-z]\b/d, why: { en: 'one by one, or added up?', zh: '一个一个说，还是加在一起？' }, say: { en: 'each in full: “O1\'s total is … and O1\'s fee is …”; added up, “O1\'s total + O1\'s fee”', zh: '各说一遍：“O1\'s total is … and O1\'s fee is …”；要加起来，就写 “O1\'s total + O1\'s fee”' } },
   { re: /\b(?:at least|at most|more than|fewer than|less than|exactly) \d+ of\b(?! these holds?\b)/d, why: { en: 'a number counts things of one kind', zh: '数个数，要写明数的是哪一种东西' }, say: { en: '“at least 2 orders that …”', zh: '“at least 2 orders that …”' } },
@@ -155,6 +156,9 @@ const ZH_IDIOMS: Idiom[] = [
   { re: /的[^,的\d]{1,8}(?<at>或者|或)(?!是)[^,]{1,16}/d, why: { en: 'does what comes before “的” describe both, or only the first?', zh: '前面的“……的”只说头一样，还是两样都说？' }, say: { en: 'two sentences, one for each', zh: '分成两句，各说各的' } },
   { re: /(?:每个|任何)[^,]{1,16}?(?<at>(?<!之)和|与|以及|及|或者|或|、)[^,]{1,16}/d, why: { en: 'those who are either, or only those who are both?', zh: '有一样就算，还是两样都是才算？' }, say: { en: 'two sentences, or “每个是会员或学生的顾客”', zh: '分成两句；或者写成“每个是会员或学生的顾客”' } },
   { re: /的[^,的]{1,8}(?<at>(?<!之)和|与|以及|及|或者|或|、)[^,]{1,16}/d, why: { en: 'both of them, or either one?', zh: '两样都要，还是有一样就行？' }, say: { en: 'two sentences, one for each', zh: '分成两句，各说各的' } },
+  { re: /的(?<at>(?:最大|最小|最高|最低)值)/d, why: { en: '“最大” and “最小” stand before the word they are about', zh: '“最大”“最小”写在要比的那个词前面' }, say: { en: '“小安提交的订单的最大总额”', zh: '“小安提交的订单的最大总额”' } },
+  { re: /(?<at>平均)/d, why: { en: 'an average is a sum divided by a number', zh: '平均数是合计除以个数' }, say: { en: '“小安提交的订单的总额之和 / 小安提交的订单的数量”', zh: '“小安提交的订单的总额之和 / 小安提交的订单的数量”' } },
+  { re: /(?:和|与|跟)[^,]*(?<at>的差(?:距|额|值)?)(?=[是为,?超低不等]|$)/d, why: { en: 'which one is taken from which?', zh: '谁减谁？' }, say: { en: 'a subtraction: “O1 的到期日 - 今天”', zh: '写成减法：“O1 的到期日 - 今天”' } },
   { re: /最(?:大|小|高|低|多|少|早|晚|新|旧|长|短)/d, why: { en: 'the largest of which, and what if two are equal?', zh: '在哪些里面比？有两个一样大，又算哪个？' }, say: { en: '“总额等于小安提交的订单的最大总额的订单”', zh: '“总额等于小安提交的订单的最大总额的订单”' } },
   { re: /:(?<at>\(?(?:1|一|①))/d, why: { en: 'where each item starts must be plain to see', zh: '每一项从哪里开始，要一眼看得出' }, say: { en: 'each item on its own line, after “- ”', zh: '每项另起一行，前面写“- ”' } },
 ];

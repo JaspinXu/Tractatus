@@ -288,7 +288,7 @@ class Elab {
       case 'calc': {
         const xs = np.xs.map((x) => this.np(x, cx));
         return xs.slice(1).reduce((a, b) => {
-          if (a.q || b.q) throw new Fault('quantified-sum');
+          if (a.q || b.q) throw new Fault('quantified-sum', { noun: np.xs.map((x) => root(x) as { t: string; noun?: Noun }).find((x) => ['each', 'none', 'any', 'notall', 'count'].includes(x.t))?.noun });
           return { x: { t: 'calc', op: np.op, a: a.x, b: b.x }, type: this.calcType(np.op, a.type, b.type), pre: [...a.pre, ...b.pre] };
         }, xs[0]);
       }

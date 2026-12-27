@@ -74,6 +74,9 @@ export function beyond(limit: '>=' | '<=' | '=', more: boolean, by: Lit, x: NP):
 /** 定语里指着前面说过的东西：住在该病房的病人。 */
 export const pointing = (x: NP): boolean => 'rel' in x && !!x.rel && /"t":"ref","noun"/.test(JSON.stringify(x.rel));
 
+/** 有任何住在该病房的病人：有没有这么一个，否定了就是一个都没有。 */
+export const some1 = (x: NP): NP => (x.t === 'any' ? { t: 'new', noun: x.noun, ...(x.rel && { rel: x.rel }) } : x);
+
 /** 名词带着的定语从句，记下来写在前面还是后面：它说的可能是外面那一个，也可能是并列的几个。 */
 export const hang = <C extends Cond | undefined>(c: C, at: 'before' | 'after'): C => (c ? { ...c, hangs: at } : c);
 
@@ -148,7 +151,7 @@ export function ban(c: Cond): Cond | null {
   return no && (no.t === 'pred' ? { ...no, args: no.args.map(any) } : no.t === 'cmp' ? { ...no, b: any(no.b) } : no);
 }
 
-export const isNeg = (c: Cond): boolean => ('neg' in c && !!c.neg) || (c.t === 'cmp' && c.op === '!=');
+export const isNeg = (c: Cond): boolean => ('neg' in c && !!c.neg) || (c.t === 'cmp' && c.op === '!=') || (c.t === 'there' && !!c.own && c.np.t === 'none');
 /** “没有提交 O1 或推荐小安”：后面几项没有自己的“没有”，前面那个管不管得到，记下来。 */
 export function spread(c: Cond): Cond {
   if (c.t !== 'and' && c.t !== 'or') return c;
@@ -161,7 +164,8 @@ export function overAll(c: Cond & { t: 'and' | 'or' }): Cond {
   const from = at! - 1;
   let to = from + 1;
   while (to < c.xs.length && !isNeg(c.xs[to])) to++;
-  const inner: Cond = { t: c.t === 'and' ? 'or' : 'and', xs: [c.xs[from], ...c.xs.slice(from + 1, to).map((x) => negate(x)!)] };
+  // 不能直接加“不”的，说成“以下不成立”：这种读法不能丢
+  const inner: Cond = { t: c.t === 'and' ? 'or' : 'and', xs: [c.xs[from], ...c.xs.slice(from + 1, to).map((x): Cond => negate(x) ?? { t: 'nor', xs: [x], made: true })] };
   const xs = [...c.xs.slice(0, from), inner, ...c.xs.slice(to)];
   return xs.length > 1 ? ({ ...rest, xs } as Cond) : inner;
 }

@@ -15,7 +15,8 @@ import { bones } from './bones.ts';
 import { Lexicon } from './lexicon.ts';
 import { explain } from './messages.ts';
 import { readings, type Reading } from './readings.ts';
-import { shared } from './refer.ts';
+import { adrift, shared } from './refer.ts';
+import { EN_WORDS } from './look.ts';
 import { blocks, lineCol, pieces, type Tok } from './text.ts';
 import type { Ast, Lang, Noun, Rule, Sense } from './types.ts';
 import { SURFACES } from './surfaces.ts';
@@ -89,7 +90,7 @@ function unsaid(ast: Ast): Weak | undefined {
   return out;
 }
 /** 说得通、只是还没说清的：指着两样东西，或者一个词组归谁有两说。 */
-const DOUBT = new Set(['two-referents', 'unless-and', 'not-and', 'count-what', 'and-also', 'who-does', 'or-noun', 'one-of-both']);
+const DOUBT = new Set(['two-referents', 'unless-and', 'not-and', 'count-what', 'and-also', 'who-does', 'or-noun', 'one-of-both', 'has-whose']);
 const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind', 'not-itself', 'same-again', 'not-a-number', 'and-unlike', 'whose']);
 const hasHan = (toks: Tok[]) => toks.some((t) => t.k === 'han');
 export class Program {
@@ -128,11 +129,12 @@ export class Program {
         continue;
       }
       n++;
-      const item: Item = { no: section ? `${section}.${n}` : `${n}`, lang: hasHan(b.toks) ? 'zh' : 'en', a: b.a, b: b.b, text: src.slice(b.a, b.b) };
+      const text = src.slice(b.a, b.b);
+      const item: Item = { no: section ? `${section}.${n}` : `${n}`, lang: this.tongue(b.toks, text), a: b.a, b: b.b, text };
       this.items.push(item);
       this.guard(item, b.toks, () => {
         if (!b.end) throw new Fault('unfinished');
-        const got = this.read(b.toks, b.end, this.items.length - 1);
+        const got = this.read(b.toks, b.end, this.items.length - 1, item.lang);
         Object.assign(item, got);
         if (got.sense.t === 'rule') item.rules = toRules(got.sense);
       });
@@ -175,10 +177,21 @@ export class Program {
     return f ? explain(f, this.lex, lang).text : x.text;
   }
 
-  /** 读一句话：恰好一个意思才返回，否则抛 Fault。at 是它在 items 里的下标。 */
-  read(toks: Tok[], end: '.' | '?', at: number): Read {
-    const order: Lang[] = hasHan(toks) ? ['zh', 'en'] : ['en', 'zh'];
+  /** 这句话是哪种语言。只有名字和数的（“B1。”“4。”）看不出来：是回答就跟着问句，不然看句号。 */
+  private tongue(toks: Tok[], text: string): Lang {
+    if (hasHan(toks)) return 'zh';
+    if (toks.some((t) => t.k === 'word' && EN_WORDS.has(t.s) && t.s !== 'and')) return 'en';
+    const asked = this.items.at(-1);
+    return asked?.text.match(/[?？]$/) ? asked.lang : /[。？]$/.test(text) ? 'zh' : 'en';
+  }
+
+  /** 读一句话：恰好一个意思才返回，否则抛 Fault。at 是它在 items 里的下标，lang 是先当哪种语言读。 */
+  private read(toks: Tok[], end: '.' | '?', at: number, lang: Lang): Read {
+    const order: Lang[] = lang === 'zh' ? ['zh', 'en'] : ['en', 'zh'];
     let first: Fault | undefined;
+    // 问题没读懂，后面的“2。”就没有可对的，不必再怪它一次
+    const asked = this.items.at(-2);
+    if (end === '.' && asked && !asked.ast && /[?？]$/.test(asked.text) && order.some((lang) => SURFACES[lang].parse(new Ctx(toks, this.lex), end, true).some((x) => x.t === 'answer'))) throw new Fault('answer-lost', { no: asked.no });
     if (end === '.') {
       for (const lang of order) {
         try {
@@ -241,6 +254,7 @@ export class Program {
       main ??= ctx;
       for (const tree of SURFACES[lang].parse(ctx, end, afterAsk)) {
         const weak = unsaid(tree);
+        const loose = tree.t === 'rule' || tree.t === 'ask' ? [...adrift(tree, (id) => this.lex.solid(id))].find(([c]) => c.led) : undefined;
         let all: Reading[] = [];
         try {
           all = readings(tree, this.lex);
@@ -254,6 +268,7 @@ export class Program {
           for (let i = 0; ast && i < 4; i++) {
             try {
               const sense = elaborate(ast, this.lex);
+              if (loose) throw new Fault('has-whose', { c: loose[0], who: loose[1] });
               const { key, id } = identify(sense, this.lex);
               if (!found.has(key) || (found.get(key)!.weak && !weak)) found.set(key, { lang, ast, sense, key, id, code: reading.code, hung: reading.hung, ...(weak && { weak }) });
               break;
