@@ -353,7 +353,8 @@ function paint(): void {
   wires(rowOf);
 }
 
-const lower = (s: string) => (/^(A|An|The|There)\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+/** 接在 when 后面，头一个字母小写；名字和字母不动。 */
+const lower = (s: string) => (/^[A-Z]'s\b/.test(s) || [...program.lex.names.values()].some((n) => Object.values(n.forms).some((f) => s.startsWith(f))) ? s : s[0].toLowerCase() + s.slice(1));
 
 /** 会撞上的一处：和谁撞、什么情形、结果，以及怎么了结。 */
 function scene(k: number): string {
@@ -363,9 +364,14 @@ function scene(k: number): string {
   if (c.en.kind === 'never') return pair('line trouble', { en: esc(c.en.text), zh: esc(c.zh.text) });
   const ways = settle(program, c.en);
   const keysOf = (l: Lang) => (ways.length ? `<div class="keys">${ways.map((w, i) => `<button type="button" class="key" data-settle="${k}" data-way="${i}">${l === 'en' ? `Let ${program.items[w.wins].no} win` : `以 ${program.items[w.wins].no} 为准`}</button>`).join('')}</div>` : '');
+  const self = !!c.en.sides && c.en.sides[0] === c.en.sides[1];
+  const title: Both = self ? { en: 'Clashes with itself', zh: '会和自己撞上' }
+    : c.en.kind === 'torn' ? { en: `Cannot be met together with ${nos.join(' and ')}`, zh: `和 ${nos.join('、')} 没法同时做到` }
+    : { en: `Clashes with ${nos.join(' and ')}`, zh: `和 ${nos.join('、')} 会撞上` };
+  const advice = (l: Lang) => (c[l].advice ? `<p>${esc(c[l].advice!)}</p>` : '');
   return pair('line scene', {
-    en: `<p><b>Clashes with ${nos.join(' and ')}</b> when ${esc(lower(c.en.scene))}</p><p class="out">${esc(c.en.text)}</p>${keysOf('en')}`,
-    zh: `<p><b>和 ${nos.join('、')} 会撞上</b>，比如${esc(c.zh.scene)}</p><p class="out">${esc(c.zh.text)}</p>${keysOf('zh')}`,
+    en: `<p><b>${title.en}</b> when ${esc(lower(c.en.scene))}</p><p class="out">${esc(c.en.text)}</p>${advice('en')}${keysOf('en')}`,
+    zh: `<p><b>${title.zh}</b>，比如${esc(c.zh.scene)}</p><p class="out">${esc(c.zh.text)}</p>${advice('zh')}${keysOf('zh')}`,
   });
 }
 

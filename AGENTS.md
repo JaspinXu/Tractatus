@@ -28,6 +28,7 @@ npm run figures                  # 重画 docs/media/*.svg
 npm run evidence                 # 把 bench/results/ 的数字写进文档
 FUZZ=60000 node --test test/roundtrip.test.ts      # 随机造句的互译，跑久一点
 WORLDS=20000 node --test test/exhaustive.test.ts   # 矛盾查找器对照穷举
+WORLDS=1500 node --test test/engine.test.ts        # 求值引擎对照一个又慢又笨的
 GARBAGE=20000 node --test test/garbage.test.ts     # 乱写的文字也不能崩
 BRACKETS=1 node --test test/brackets.test.ts test/sums.test.ts   # 三十万句、八万个算式的每一种断法（平时抽着查；全查约 12 分钟）
 node src/cli/main.ts check examples/refund-draft.tract
