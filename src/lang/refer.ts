@@ -56,7 +56,7 @@ export function adrift(ast: RuleAst | AskAst, thing: (id: Id) => boolean): Map<C
     });
     return hit || refs.some((r) => !own.has(r));
   };
-  const seen = (x: NP) => { if (!['const', 'lit', 'agg', 'calc', 'gap', 'gap2'].includes(x.t)) who = x; };
+  const seen = (x: NP) => { if (!['const', 'lit', 'agg', 'calc', 'gap', 'gap2', 'you'].includes(x.t)) who = x; };
   const walk = (c: Cond): void => {
     if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'mixed') return c.xs.forEach(walk);
     const s = c.t === 'there' || c.t === 'such' ? undefined : subjectOf(c);
@@ -67,7 +67,8 @@ export function adrift(ast: RuleAst | AskAst, thing: (id: Id) => boolean): Map<C
       if (c.when) walk(c.when);
       walk(c.body);
     }
-    if (s) seen(s);
+    // “没有员工批准 O1”没有引出谁来
+    if (s && !(c.led && s.t === 'none')) seen(s);
     note(c);
   };
   // 照说出来的先后：“除非”也可以写在前面

@@ -555,13 +555,16 @@ const wordsZh: Check = (x) => {
 };
 
 const PASSIVE = TRAPS.zh.find((x) => x.words.includes('被'))!;
-const PREPS = ['为', '给', '对', '向', '把', '将', '由', '跟', '和', '与'];
+const PREPS = [['为', '给', '对', '向', '把', '将'], ['跟', '和', '与', '同']];
 /** 给每个延误的订单退款：定义的是“为某订单退款”。换成定义里的那个字就读得通，毛病就在这个字。 */
 const otherPrep: Check = (x) => {
   for (const p of x.verbs()) {
     const said = x.head(p);
-    if (!said || !PREPS.includes(said)) continue;
-    const at = x.toks.findIndex((t, i) => i <= x.far && t.s !== said && PREPS.includes(t.s) && x.reach([...x.toks.slice(0, i), ...x.put(i + 1, said).slice(i + 1)]) === Infinity);
+    const like = PREPS.find((xs) => xs.includes(said!));
+    // 动词后面那几个字（退款）也得在，才是同一个动词
+    const tail = x.L.verb(p, 'zh').parts.findLast((y) => 'lit' in y) as { lit: string } | undefined;
+    if (!said || !like || !tail || tail.lit === said || x.find(tail.lit) < 0) continue;
+    const at = x.toks.findIndex((t, i) => i <= x.far && t.s !== said && like.includes(t.s) && x.reach([...x.toks.slice(0, i), ...x.put(i + 1, said).slice(i + 1)]) === Infinity);
     if (at >= 0) return new Fault('other-prep', { word: x.toks[at].s, said, pred: p.id }, at);
   }
   return undefined;

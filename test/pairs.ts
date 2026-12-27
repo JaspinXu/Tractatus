@@ -358,6 +358,10 @@ then the order is refundable.`,
   ['Ann is a member, unless there is an order that is late.', '小安是会员，除非存在一个延误的订单。'],
   ['If O1 is late, then there must be at least 2 shops.', '如果 O1 延误，则必须存在至少 2 个商店。'],
   ['If O1 is late, then there must not be any shop.', '如果 O1 延误，则不得存在任何商店。'],
+  // “没有顾客”没有引出谁来
+  ['If no customer refers Ann and no customer refers Bob, then refund O1.', '如果没有顾客推荐小安，且没有顾客推荐 Bob，则为 O1 退款。'],
+  // 吩咐的是你，没有别的主语
+  ['Refund O1, unless there is an order that is late.', '为 O1 退款，除非有一个延误的订单。'],
   // 指回去了，说的就是那一位
   ['If a customer is a member and there is no order that the customer places, then the customer refers Ann.', '如果某顾客是会员，且没有任何该顾客提交的订单，则该顾客推荐小安。'],
   ['If an order is late and no customer places the order, then the order is damaged.', '如果某订单延误，且没有任何顾客提交该订单，则该订单是损坏的。'],
