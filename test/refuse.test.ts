@@ -166,8 +166,8 @@ const READINGS: [text: string, readings: string[]][] = [
   ['如果 O1 的状态是草稿，或已付款且 O1 延误，则为 O1 退款。', ['如果以下任一项成立：\n- O1 的状态是草稿\n- O1 的状态是已付款，且 O1 延误\n则为 O1 退款。', '如果以下各项都成立：\n- O1 的状态是草稿，或 O1 的状态是已付款\n- O1 延误\n则为 O1 退款。']],
   ['每个总额超过 100 新元且不超过 200 新元或延误的订单都是可退款的。', ['对于每个订单，如果以下任一项成立：\n- 该订单的总额超过 100 新元，且该订单的总额不超过 200 新元\n- 该订单延误\n则该订单是可退款的。', '对于每个订单，如果以下各项都成立：\n- 该订单的总额超过 100 新元\n- 该订单的总额不超过 200 新元，或该订单延误\n则该订单是可退款的。']],
   // 定语里“且”和“或”混着用，先算哪个？
-  ['Refund every order whose status is draft or paid and that is late.', ["For every order, if any of these holds:\n- the order's status is draft\n- the order's status is paid and the order is late\nthen refund the order.", "For every order, if all of these hold:\n- the order's status is draft or the order's status is paid\n- the order is late\nthen refund the order."]],
-  ['Every customer who is a member or refers Ann and who places O1 is a gold customer.', ['For every customer, if any of these holds:\n- the customer is a member\n- the customer refers Ann and the customer places O1\nthen the customer is a gold customer.', 'For every customer, if all of these hold:\n- the customer is a member or the customer refers Ann\n- the customer places O1\nthen the customer is a gold customer.']],
+  ['Refund every order that Ann places or Bob places and that is late.', ['For every order, if any of these holds:\n- Ann places the order\n- Bob places the order and the order is late\nthen refund the order.', 'For every order, if all of these hold:\n- Ann places the order or Bob places the order\n- the order is late\nthen refund the order.']],
+  ['Every customer who is a member or refers Ann and places O1 is a gold customer.', ['For every customer, if any of these holds:\n- the customer is a member\n- the customer refers Ann and the customer places O1\nthen the customer is a gold customer.', 'For every customer, if all of these hold:\n- the customer is a member or the customer refers Ann\n- the customer places O1\nthen the customer is a gold customer.']],
   ['为每个状态是草稿或已付款且延误的订单退款。', ['对于每个订单，如果以下任一项成立：\n- 该订单的状态是草稿\n- 该订单的状态是已付款，且该订单延误\n则为该订单退款。', '对于每个订单，如果以下各项都成立：\n- 该订单的状态是草稿，或该订单的状态是已付款\n- 该订单延误\n则为该订单退款。']],
   ['如果某顾客推荐小安且是会员或推荐 Bob，则 O1 延误。', ['对于每个顾客，如果以下任一项成立：\n- 该顾客推荐小安，且该顾客是会员\n- 该顾客推荐 Bob\n则 O1 延误。', '对于每个顾客，如果以下各项都成立：\n- 该顾客推荐小安\n- 该顾客是会员，或该顾客推荐 Bob\n则 O1 延误。']],
   // 中文的后半句省掉了主语
@@ -362,6 +362,9 @@ const FINE: [text: string, same: string][] = [
   ['必须有顾客提交 O1。', 'At least 1 customer must place O1.'],
   ['不得有顾客提交 O1。', 'No customer may place O1.'],
   ['如果没有一个订单的状态不是草稿或已付款，则 O1 延误。', "If there is no order whose status is not draft and whose status is not paid, then O1 is late."],
+  // 每一段都有自己的 whose、that，段里的 or 管不到段外
+  ['Refund every order whose status is draft or paid and that is late.', "For every order, if all of these hold:\n- the order's status is draft or the order's status is paid\n- the order is late\nthen refund the order."],
+  ['Refund every order whose age is at most 30 days and whose status is shipped or paid.', "For every order, if all of these hold:\n- the order's age is at most 30 days\n- the order's status is shipped or the order's status is paid\nthen refund the order."],
   // 说了“都”，就是各自的
   ['如果 O1 和 O2 的总额都超过 5 新元，则为 O1 退款。', "If O1's total is more than 5 SGD and O2's total is more than 5 SGD, then refund O1."],
   ['如果某订单的状态是草稿或已付款，且该订单延误，则为该订单退款。', "For every order, if all of these hold:\n- the order's status is draft or the order's status is paid\n- the order is late\nthen refund the order."],
@@ -503,6 +506,9 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['Refund every order whose status is draft and paid.', 'one-thing'],
   ['为 O1 退款，除非 O1 的状态是草稿、已付款。', 'one-thing'],
   ["Ann and Bob are O1's buyer.", 'one-thing'],
+  // 谁对谁
+  ['The buyers of O1 and O2 are Ann and Bob.', 'respectively'],
+  ['O1 和 O2 的买家不是小安和 Bob。', 'respectively'],
   // 谁必须
   ['必须为 O1 退款。', 'who-must'],
   ['Must refund O1.', 'who-must'],

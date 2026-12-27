@@ -22,7 +22,7 @@ export interface Reading {
   hung?: number;
 }
 /** 展开读法时用得到的那一点词典。 */
-type Words = Pick<Lexicon, 'overlap' | 'attrs'>;
+type Words = Pick<Lexicon, 'overlap' | 'attrs' | 'preds' | 'verb'>;
 
 /** 一处改写的结果。 */
 interface V<T> {
@@ -590,6 +590,8 @@ class Expand {
     }
     const many = xs[1];
     if (at === 0 && c.t === 'cmp' && many.t === 'list' && !many.none && many.xs.every(fixed)) {
+      // O1 和 O2 的买家（不）是小安和小博：谁对谁？
+      if (many.op === 'and' && !many.all && op === 'and' && more.all !== '都') throw new Fault('respectively');
       if (c.op === '=' && many.op === 'and') throw new Fault('one-thing');
       if (c.op === '!=' && many.all !== '都') return this.cond({ ...c, b: { ...many, op: 'and', all: '都' } }, pos);
     }
@@ -1000,7 +1002,9 @@ function hung(ast: Ast, lex: Words): Ast[] {
   const over = (x: Extract<Cond, { t: 'or' }>): Cond[] => {
     const last = x.xs.at(-1)!;
     const { xs, loose } = parts(last.t === 'isa' ? last.rel : undefined);
-    if (last.t !== 'isa' || loose[0]?.hangs !== 'after') return [x];
+    // is Ann or a student who …：名字不用定语来说清是哪一个
+    const kindly = (y: Cond) => y.t === 'isa' || (y.t === 'pred' && !!lex.verb(lex.preds.get(y.pred)!, 'en').noun);
+    if (last.t !== 'isa' || loose[0]?.hangs !== 'after' || !x.xs.every(kindly)) return [x];
     const { rel: _, ...bare } = last;
     const rest = join(xs.filter((y) => !loose.includes(y)));
     return [x, { t: 'and', apart: true, xs: [{ ...x, xs: [...x.xs.slice(0, -1), { ...bare, ...(rest && { rel: rest }) }] }, ...loose.map((y) => about(y, last.a)!)] }];

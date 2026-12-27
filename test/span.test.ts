@@ -40,5 +40,5 @@ for (const lang of ['en', 'zh'] as const) {
     const s = `${zh}总额${szh}${more ? '且是损坏' : ''}的订单${whole ? '都' : ''}`;
     return [cell('must', ZH.must(`${s}必须延误`)), cell('if', ZH.if(`${s}延误`)), cell('unless', ZH.unless(`${s}延误`)), cell('ask', ZH.ask(`${s}延误`))];
   })));
-  judge(`${lang}：总额落在哪一段的哪些订单`, cells, MIXED);
+  judge(`${lang}：总额落在哪一段的哪些订单`, cells, MIXED, 0.25, 0.02);
 }

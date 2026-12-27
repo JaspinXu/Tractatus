@@ -215,12 +215,13 @@ Every order that Ann places and Bob places is refundable.
 依次是：正好 1 个还是至少 1 个；每人 2 个还是一共 2 个；每位顾客各数各的，还是只数人人都提交过的；两张订单各自的总额，还是加在一起；没提交的人不得推荐，还是“没有哪个提交了的人不得推荐”；一位顾客提交就算，还是要人人都提交过；每张订单的总额，还是这位顾客的合计；是它的 50%，还是比它多 50%；同一位顾客提交了全部，还是每张都有顾客提交；同样的两位，还是每张订单各有两位；两样都不许，还是不许两样都有；两人都有份的，还是有一人就算；O1 自己算不算在内。
 In order: exactly 1 or at least 1; 2 orders each, or 2 between them; each customer's own count, or only the orders they all share; each order's total, or the two added up; whoever has not placed O1 must not refer Ann, or nobody who has placed it is barred from doing so; an order that one customer places, or one that every customer places; the total of each order, or of all of that customer's; 50% of it, or 50% above it; one customer who places them all, or someone or other for each order; the same two people for both, or two for each; neither of the two, or not both at once; orders they share, or his and hers; whether O1 itself counts.
 
-**3.3** 条件用 `and` / `且` 或 `or` / `或` 连接；`or` 包括两样都有。两种混用时，用括号或逐条列出。
-Conditions are joined by `and` or `or` (which includes both). To mix them, use brackets or a list.
+**3.3** 条件用 `and` / `且` 或 `or` / `或` 连接；`or` 包括两样都有。两种混用时，用括号或逐条列出。英文里每个 `that`、`who`、`whose` 自成一段，段里的 `or` 不会管到段外，可以直接写。
+Conditions are joined by `and` or `or` (which includes both). To mix them, use brackets or a list. In a relative clause, each `that`, `who` or `whose` makes a group of its own, so an `or` inside it stays inside.
 
 ```tractatus
 If an order's status is paid and (the order is damaged or the order's total is less than 5 SGD), then the order is refundable.
 If an order is damaged or the order's total is less than 5 SGD, then the order is refundable.
+Every order whose age is at most 30 days and whose status is shipped or paid is refundable.
 
 对于每个顾客，如果以下任一项成立：
 - 该顾客是会员

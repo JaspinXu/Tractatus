@@ -410,14 +410,16 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       const gap = (x: Cond) => (x.t === 'pred' && !x.neg ? x.args.findIndex((y) => y.t === 'gap') : -1);
       return a?.t === 'pred' && gap(a) > 0 && xs.every((x) => x.t === 'pred' && x.pred === a.pred && gap(x) === gap(a)) ? ({ ...c, either: 'list-both' } as Cond) : c;
     };
+    // 每一段都有自己的 that、whose，段里的 or 就不会和段外的 and 混
+    const unit = (c: Cond): Cond => (c.t === 'and' || c.t === 'or' ? { ...c, joint: true } : c);
     const one = alt<Cond>(
-      seq([who, vp(n)], (_, c) => c),
+      seq([who, vp(n)], (_, c) => unit(c)),
       seq([who, clauseWithout], (_, c) => c),
       seq([kw('whose'), chainOf, vp1('sg')], (_, of, c) => fill(c, of({ t: 'gap' }))),
       // whose total is at least 5 SGD and at most 10 SGD：is 只说一次，后面几项说的都是总额
-      seq([kw('whose'), chainOf, alt(together('sg'), under('sg', 'be'), pairs('sg'))], (_, of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of({ t: 'gap' }))) }) as Cond),
+      seq([kw('whose'), chainOf, alt(together('sg'), under('sg', 'be'), pairs('sg'))], (_, of, c) => unit({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of({ t: 'gap' }))) } as Cond)),
       // whose buyer refers Ann and is late：后半句说的是买家，还是订单？
-      seq([kw('whose'), chainOf, parallel('sg')], (_, of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of({ t: 'gap' }))) }) as Cond),
+      seq([kw('whose'), chainOf, parallel('sg')], (_, of, c) => unit({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of({ t: 'gap' }))) } as Cond)),
       seq([kw('whose'), chainOf, parallel('sg')], (_, of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : fill(x, of({ t: 'gap' })))) }) as Cond),
       passive,
       seq([kw('not'), passive], (_, c): Cond => ({ ...negate(c)!, loose: true })),
@@ -427,7 +429,7 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       seq([who, only(chain(clauseWithout, conj), (c) => c.t === 'and' || c.t === 'or')], (_, c) => both(c)),
     );
     // “every order Ann places”：that 可以不说，但只能说一项，不然接到哪里就看不清了
-    return map(alt(map(chain(one, conj), (c) => tangled(c) ?? c), clauseWithout), both);
+    return map(alt(map(chain(one, conj), (c) => tangled(c, (x) => x.t !== 'cmp') ?? c), clauseWithout), both);
   });
 }
 

@@ -329,6 +329,11 @@ const TEXTS: Record<string, Text> = {
     en: (a) => `One thing at a time has nothing to be added up. For the total of them all, leave the ${q(a.word)} out.`,
     zh: (a) => `一个一个地说，就没有东西可加。要说全部的合计，去掉${q(a.word)}：“${a.rest}”。`,
   },
+  respectively: {
+    ref: '3.1432',
+    en: () => 'Which goes with which? Say it one by one: “O1\'s buyer is Ann and O2\'s buyer is Bob”.',
+    zh: () => '谁对谁？一个一个地说：“O1 的买家是小安，且 O2 的买家是小博”。',
+  },
   'one-thing': {
     ref: '6.3751',
     en: () => 'One thing is never two things at once, so this cannot come true. If either will do, write “or”: “draft or paid”.',
