@@ -150,6 +150,26 @@ const READINGS: [text: string, readings: string[]][] = [
   ['每个担保人推荐小安且是会员的顾客都必须提交 O1。', ['每个担保人推荐小安且担保人是会员的顾客都必须提交 O1。', '如果某顾客的担保人推荐小安，且该顾客是会员，则该顾客必须提交 O1。']],
   ['如果 O1 是损坏的、延误的，则为 O1 退款。', ['如果 O1 是损坏的且延误，则为 O1 退款。', '如果 O1 是损坏的或延误，则为 O1 退款。']],
   ['If the totals of O1 and O2 are more than 5 SGD, then refund O1.', ["If O1's total is more than 5 SGD and O2's total is more than 5 SGD, then refund O1.", "If O1's total + O2's total is more than 5 SGD, then refund O1."]],
+  // 两样东西的总额：后面跟着几个数，照样有“各自”和“加起来”两说
+  ['The totals of O1 and O2 are not 5 SGD or 10 SGD.', ["O1's total is not 5 SGD and is not 10 SGD and O2's total is not 5 SGD and is not 10 SGD.", "O1's total + O2's total is not 5 SGD and is not 10 SGD."]],
+  ['The totals of the orders that Ann places must be at least 5 SGD and at most 10 SGD.', ['The total of every order that Ann places must be at least 5 SGD and be at most 10 SGD.', 'The sum of the totals of the orders that Ann places must be at least 5 SGD and be at most 10 SGD.']],
+  // 推荐小安的，是黄金顾客，还是两种人都要？
+  ['Refund every order whose buyer is a member or a gold customer who refers Ann.', ["For every order, if any of these holds:\n- the order's buyer is a member\n- the order's buyer is a gold customer and the order's buyer refers Ann\nthen refund the order.", "For every order, if all of these hold:\n- the order's buyer is a member or the order's buyer is a gold customer\n- the order's buyer refers Ann\nthen refund the order."]],
+  ['Every order placed by a member or a gold customer who refers Ann is late.', ['Every order that a member places or that a gold customer who refers Ann places is late.', 'Every order that a member who refers Ann places or that a gold customer who refers Ann places is late.']],
+  ['推荐小安的会员或黄金顾客提交的每个订单都延误。', ['推荐小安的会员提交的或黄金顾客提交的每个订单都延误。', '推荐小安的会员提交的或推荐小安的黄金顾客提交的每个订单都延误。']],
+  // “延误的”一直说的是这个订单，不会只管一半
+  ['An order that is late must be placed by Ann or by Bob.', ['If an order is late, then it must hold that Ann places the order or Bob places the order.', 'There must be an order that is late and that Ann or Bob places.']],
+  // 必须有一个：正好一个，还是至少一个？
+  ['必须有一个订单延误。', ['恰好 1 个订单必须延误。', '至少 1 个订单必须延误。']],
+  ['必须有一个延误的订单。', ['必须有恰好 1 个延误的订单。', '必须有至少 1 个延误的订单。']],
+  // 逗号隔在名单里
+  ['如果 O1 的状态是草稿，或已付款且 O1 延误，则为 O1 退款。', ['如果以下任一项成立：\n- O1 的状态是草稿\n- O1 的状态是已付款，且 O1 延误\n则为 O1 退款。', '如果以下各项都成立：\n- O1 的状态是草稿，或 O1 的状态是已付款\n- O1 延误\n则为 O1 退款。']],
+  ['每个总额超过 100 新元且不超过 200 新元或延误的订单都是可退款的。', ['对于每个订单，如果以下任一项成立：\n- 该订单的总额超过 100 新元，且该订单的总额不超过 200 新元\n- 该订单延误\n则该订单是可退款的。', '对于每个订单，如果以下各项都成立：\n- 该订单的总额超过 100 新元\n- 该订单的总额不超过 200 新元，或该订单延误\n则该订单是可退款的。']],
+  // 定语里“且”和“或”混着用，先算哪个？
+  ['Refund every order whose status is draft or paid and that is late.', ["For every order, if any of these holds:\n- the order's status is draft\n- the order's status is paid and the order is late\nthen refund the order.", "For every order, if all of these hold:\n- the order's status is draft or the order's status is paid\n- the order is late\nthen refund the order."]],
+  ['Every customer who is a member or refers Ann and who places O1 is a gold customer.', ['For every customer, if any of these holds:\n- the customer is a member\n- the customer refers Ann and the customer places O1\nthen the customer is a gold customer.', 'For every customer, if all of these hold:\n- the customer is a member or the customer refers Ann\n- the customer places O1\nthen the customer is a gold customer.']],
+  ['为每个状态是草稿或已付款且延误的订单退款。', ['对于每个订单，如果以下任一项成立：\n- 该订单的状态是草稿\n- 该订单的状态是已付款，且该订单延误\n则为该订单退款。', '对于每个订单，如果以下各项都成立：\n- 该订单的状态是草稿，或该订单的状态是已付款\n- 该订单延误\n则为该订单退款。']],
+  ['如果某顾客推荐小安且是会员或推荐 Bob，则 O1 延误。', ['对于每个顾客，如果以下任一项成立：\n- 该顾客推荐小安，且该顾客是会员\n- 该顾客推荐 Bob\n则 O1 延误。', '对于每个顾客，如果以下各项都成立：\n- 该顾客推荐小安\n- 该顾客是会员，或该顾客推荐 Bob\n则 O1 延误。']],
   // 中文的后半句省掉了主语
   ['如果小安推荐某顾客且是会员，则 O1 延误。', ['如果小安推荐某顾客，且小安是会员，则 O1 延误。', '如果小安推荐某顾客，且该顾客是会员，则 O1 延误。']],
   // 各人各的，还是只说人人都有份的
@@ -333,6 +353,18 @@ const FINE: [text: string, same: string][] = [
   ['Every order that a member or Ann places is late.', '会员提交的或小安提交的每个订单都延误。'],
   ["If O1's total is more than SGD 100, then refund O1.", '如果 O1 的总额超过 100 新元，则为 O1 退款。'],
   ['The buyers of O1 and O2 are members.', "O1's buyer is a member and O2's buyer is a member."],
+  ['The buyers of O1 and O2 are not Ann or Bob.', "O1's buyer is not Ann and O1's buyer is not Bob and O2's buyer is not Ann and O2's buyer is not Bob."],
+  ['Every order whose buyer is neither a member nor a gold customer is late.', "If an order's buyer is not a member and is not a gold customer, then the order is late."],
+  ['为每个买家既不是会员也没有推荐小安的订单退款。', 'Refund every order whose buyer is not a member and whose buyer does not refer Ann.'],
+  ['The sponsors of the buyers of O1 and O2 are members.', "O1's buyer's sponsor is a member and O2's buyer's sponsor is a member."],
+  ['O1 是延误的且是损坏的。', 'O1 is late and O1 is damaged.'],
+  ['任何订单都不得是延误的。', 'No order may be late.'],
+  ['必须有顾客提交 O1。', 'At least 1 customer must place O1.'],
+  ['不得有顾客提交 O1。', 'No customer may place O1.'],
+  ['如果没有一个订单的状态不是草稿或已付款，则 O1 延误。', "If there is no order whose status is not draft and whose status is not paid, then O1 is late."],
+  // 说了“都”，就是各自的
+  ['如果 O1 和 O2 的总额都超过 5 新元，则为 O1 退款。', "If O1's total is more than 5 SGD and O2's total is more than 5 SGD, then refund O1."],
+  ['如果某订单的状态是草稿或已付款，且该订单延误，则为该订单退款。', "For every order, if all of these hold:\n- the order's status is draft or the order's status is paid\n- the order is late\nthen refund the order."],
   // 省掉的主语只有一种可能
   ['如果小安提交某订单且延误，则为该订单退款。', '如果小安提交某订单，且该订单延误，则为该订单退款。'],
   ['如果有订单的总额超过 5 新元，则 O1 延误。', "If an order's total is more than 5 SGD, then O1 is late."],
@@ -732,6 +764,9 @@ const SAY: [text: string, code: string, hint: string][] = [
   ['每个顾客都必须有至少 2 个订单。', 'phrase', '写出动词'],
   ['Every buyer of O1 is a member.', 'attr-kind', 'the buyer of every order'],
   ['After you refund O1 and O2, O1 is late.', 'list-apart', 'refund O1 and refund O2'],
+  ['Do not place O1.', 'not-yours', 'You can place'],
+  ['提交 O1。', 'not-yours', '你可以'],
+  ['任何订单的总额之和不得超过 50 新元。', 'sum-each', '订单的总额之和'],
 ];
 for (const [text, code, hint] of SAY) {
   test(`说得出该怎么写：${text}`, () => {

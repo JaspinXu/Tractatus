@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cap, customers, CUSTOMERS, EN, every, is, judge, many, MIXED, ORDERS, orders, PLACED, said, some, ZH, type As, type Cell, type Det, type Holds, type Kind, type Who, type World } from './judge.ts';
+import { allOf, type As, cap, type Cell, customers, CUSTOMERS, type Det, EN, every, heads, type Holds, is, judge, type Kind, many, MIXED, ORDERS, orders, PLACED, said, some, type Who, type World, ZH } from './judge.ts';
 
 // ── 谁 × 提交 × 哪些订单 ──
 
@@ -77,16 +77,6 @@ for (const lang of ['en', 'zh'] as const) {
 
 // ── 谁提交的哪些订单，怎么样 ──
 
-const heads: [en: string, zh: string | null, kind: Kind | 'the', q: (r: Holds, p: Holds) => boolean][] = [
-  ['every order', '每个', 'every', (r, p) => ORDERS.every((o) => !r(o) || p(o))],
-  ['the orders', '', 'the', (r, p) => ORDERS.every((o) => !r(o) || p(o))],
-  ['no order', null, 'no', (r, p) => !ORDERS.some((o) => r(o) && p(o))],
-  ['an order', '某', 'a', (r, p) => ORDERS.some((o) => r(o) && p(o))],
-  ['any order', '任何', 'any', (r, p) => ORDERS.some((o) => r(o) && p(o))],
-  ['at least 2 orders', '至少 2 个', 'count', (r, p) => ORDERS.filter((o) => r(o) && p(o)).length >= 2],
-];
-const all = (r: Holds, p: Holds) => ORDERS.every((o) => !r(o) || p(o));
-
 for (const lang of ['en', 'zh'] as const) {
   const cells = heads.flatMap(([en, zh, kind, q]) => customers[lang].flatMap(([who, k, by]) => [false, true].flatMap((not) => ['', '都'].flatMap((d): Cell[] => {
     if (lang === 'en' ? d : zh === null || k === 'no' || k === 'not every' || (d && !['every', 'any', 'and'].includes(k))) return [];
@@ -94,7 +84,7 @@ for (const lang of ['en', 'zh'] as const) {
     const bare = lang === 'zh' && k === 'a';
     const rel = (w: World): Holds => (o) => (bare && not ? !some((c) => w.place(c, o), CUSTOMERS) : (d && k === 'any' ? every : by)((c) => not !== w.place(c, o), CUSTOMERS));
     const whole = lang === 'zh' ? ['every', 'any', 'the'].includes(kind) : false;
-    const cell = (as: As, text: string): Cell => ({ text, as, want: [(w) => (kind === 'any' && (said(as) || whole) ? all : q)(rel(w), w.late)] });
+    const cell = (as: As, text: string): Cell => ({ text, as, want: [(w) => (kind === 'any' && (said(as) || whole) ? allOf : q)(rel(w), w.late)] });
     if (lang === 'en') {
       const s = `${en} that ${who} ${not ? doesnt(who) : places(who)}`;
       return [cell('fact', EN.fact(`${s} ${is(en)} late`)), cell('must', EN.must(`${s} must be late`)), cell('if', EN.if(`${s} ${is(en)} late`)), cell('unless', EN.unless(`${s} ${is(en)} late`)), cell('ask', `${cap(is(en))} ${s} late?`)];

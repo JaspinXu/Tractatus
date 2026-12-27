@@ -59,7 +59,7 @@ class Show {
   }
   /** 说全了是什么样：某员工批准某订单、你为某订单退款。中文句子的诊断用。 */
   whole(id: Id): string {
-    return this.zh.clause({ t: 'pred', pred: id, args: this.lex.preds.get(id)!.places.map((t): NP => (t.k === 'obj' && t.kind !== 'k:#you' ? { t: 'new', noun: { kind: t.kind } } : { t: 'you' })) });
+    return (this.lang === 'en' ? this.en : this.zh).clause({ t: 'pred', pred: id, args: this.lex.preds.get(id)!.places.map((t): NP => (t.k === 'obj' && t.kind !== 'k:#you' ? { t: 'new', noun: { kind: t.kind } } : { t: 'you' })) });
   }
   verb(id: Id): string {
     const p = this.lex.preds.get(id)!;
@@ -319,6 +319,16 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `“${s.attr(a.attr)}” is something ${s.a({ kind: a.of })} has, not a kind of thing. Write “the ${s.attr(a.attr)} of every ${s.noun({ kind: a.of })} that …”, or name the kind: “every ${s.noun({ kind: a.type.kind })} who …”.`,
     zh: (a, s) => `“${s.attr(a.attr)}”是${s.noun({ kind: a.of })}的一个属性，不是一种事物。写“每个……的${s.noun({ kind: a.of })}的${s.attr(a.attr)}”，或者写明是哪一种：“每个……的${s.noun({ kind: a.type.kind })}”。`,
   },
+  'not-yours': {
+    ref: '4.032',
+    en: (a, s) => `${q(a.word)} is something ${s.a(a.who)} does, not you. Say who: “${s.whole(a.pred)}”; or, if you can do it, define that first: “You can ${s.verb(a.pred)}.”`,
+    zh: (a, s) => `${q(a.word)}是${s.noun(a.who)}做的事，不是你做的。写明是谁：“${s.whole(a.pred)}”；要是你也能做，先定义：“你可以${s.verb(a.pred)}。”`,
+  },
+  'sum-each': {
+    ref: '3.25',
+    en: (a) => `One thing at a time has nothing to be added up. For the total of them all, leave the ${q(a.word)} out.`,
+    zh: (a) => `一个一个地说，就没有东西可加。要说全部的合计，去掉${q(a.word)}：“${a.rest}”。`,
+  },
   'one-thing': {
     ref: '6.3751',
     en: () => 'One thing is never two things at once, so this cannot come true. If either will do, write “or”: “draft or paid”.',
@@ -525,8 +535,8 @@ const TEXTS: Record<string, Text> = {
   },
   'comma-and': {
     ref: '4.002',
-    en: () => 'Does this follow from the same condition? Then write “, and …”. If it stands on its own, start a new sentence.',
-    zh: () => '逗号后面的，也是这个条件下要成立的吗？是就写“，且……”；不是就另起一句。',
+    en: () => 'Another half follows this comma. If the two hold together, write “, and …”. If it stands on its own, start a new sentence.',
+    zh: () => '逗号后面又是半句话。和前面的一起成立，就写“，且……”；不是一回事，就另起一句。',
   },
   'not-asked': {
     ref: '6.5',

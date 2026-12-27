@@ -51,8 +51,8 @@ export function unlessFirst(unless: Cond, then: RuleAst['then']): { all: NP[]; u
   return { all: h.all, unless: h.c };
 }
 
-/** 名词带着的定语从句，记下来：外面还有“……的上级”时，它说的可能是那位上级。 */
-export const hang = <C extends Cond | undefined>(c: C): C => (c ? { ...c, hangs: true } : c);
+/** 名词带着的定语从句，记下来写在前面还是后面：它说的可能是外面那一个，也可能是并列的几个。 */
+export const hang = <C extends Cond | undefined>(c: C, at: 'before' | 'after'): C => (c ? { ...c, hangs: at } : c);
 
 /** 问句里有没有否定。no：“没有一个……”算不算（中文算：“没有提交任何订单吗”；英文的 no 不算）。 */
 export function negative(c: Cond | undefined, no: boolean): boolean {
@@ -181,6 +181,25 @@ export function chain(p: P<Cond>, conj: P<'and' | 'or' | ','>): P<Cond> {
     }
     return out;
   };
+}
+
+/** “是会员或学生且推荐小安”：一行里“且”“或”都有，又没有括号，看不出先算哪个。摊平了记成 mixed；没有混用就返回 null。 */
+export function tangled(c: Cond, pick: (x: Cond) => boolean = () => true): Cond | null {
+  if (c.t !== 'and' && c.t !== 'or' && c.t !== 'mixed') return null;
+  // both … and … 自成一组，不会弄混；带着“不”的那组，“不”管到哪里另外去分。状态是草稿或已付款且延误：“已付款且延误”也连得起来
+  const parts = (x: Cond): { op: 'and' | 'or'; xs: Cond[] } | undefined =>
+    !pick(x) ? undefined
+    : (x.t === 'and' || x.t === 'or') && x.t !== c.t && !x.either && !x.joint && !x.spread ? { op: x.t, xs: x.xs }
+    : x.t === 'cmp' && x.op === '=' && x.b.t === 'list' && x.b.op !== c.t && !x.b.none ? { op: x.b.op, xs: x.b.xs.map((b) => ({ ...x, b })) } : undefined;
+  if (!c.xs.some(parts)) return null;
+  const ops: ('and' | 'or')[] = [];
+  const xs = c.xs.flatMap((x, i) => {
+    if (i) ops.push(c.t === 'mixed' ? c.ops[i - 1] : c.t);
+    const p = parts(x);
+    p?.xs.slice(1).forEach(() => ops.push(p.op));
+    return p?.xs ?? [x];
+  });
+  return { t: 'mixed', xs, ops };
 }
 
 /** 几个名字并列。只用逗号隔开的，跟着最后那个连词走；comma：没有连词时逗号算什么（中文的顿号就是“和”）。 */

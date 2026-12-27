@@ -173,13 +173,24 @@ export const customers = { en: nouns(true, ['customer', 'customers'], ['Ann', 'B
 export const orders = { en: nouns(true, ['order', 'orders'], ['O1', 'O2']), zh: nouns(false, ['订单', '订单'], ['O1', 'O2']) };
 export const is = (s: string) => (many(s) ? 'are' : 'is');
 
+/** 带着定语的那些订单 r，怎么样 p。 */
+export const heads: [en: string, zh: string | null, kind: Kind | 'the', q: (r: Holds, p: Holds) => boolean][] = [
+  ['every order', '每个', 'every', (r, p) => ORDERS.every((o) => !r(o) || p(o))],
+  ['the orders', '', 'the', (r, p) => ORDERS.every((o) => !r(o) || p(o))],
+  ['no order', null, 'no', (r, p) => !ORDERS.some((o) => r(o) && p(o))],
+  ['an order', '某', 'a', (r, p) => ORDERS.some((o) => r(o) && p(o))],
+  ['any order', '任何', 'any', (r, p) => ORDERS.some((o) => r(o) && p(o))],
+  ['at least 2 orders', '至少 2 个', 'count', (r, p) => ORDERS.filter((o) => r(o) && p(o)).length >= 2],
+];
+export const allOf = (r: Holds, p: Holds) => ORDERS.every((o) => !r(o) || p(o));
+
 /** 一张表：每一格都读，两样都查。 */
-export function judge(name: string, cells: Cell[], worlds: World[], few = 0.25) {
+export function judge(name: string, cells: Cell[], worlds: World[], few = 0.25, unclear = 0.1) {
   const got = read(cells.map((x) => x.text));
   test(`${name}：${cells.length} 格，收下的都是照字面读出来的那个意思`, () => {
     const taken = fair(cells, got, worlds);
     assert.ok(taken > cells.length * few, `只收了 ${taken} 句`);
   });
-  test(`${name}：说不清的，列出来的读法里有照字面读出来的那一种`, () => assert.ok(listed(cells, got, worlds) > cells.length / 10));
+  test(`${name}：说不清的，列出来的读法里有照字面读出来的那一种`, () => assert.ok(listed(cells, got, worlds) > cells.length * unclear));
   return got;
 }

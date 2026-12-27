@@ -63,7 +63,7 @@ export type NP =
   /** 前面说过某订单的买家，后面的“该买家”。 */
   | { t: 'role'; attr: Id }
   /** 几个名字并列：Ann and Bob / 草稿或已付款。读法展开之后就没有它了。 */
-  | { t: 'list'; op: 'and' | 'or'; xs: NP[]; /** both Ann and Bob；或者后面写了“都”。 */ all?: 'both' | '都'; /** neither Ann nor Bob */ none?: true }
+  | { t: 'list'; op: 'and' | 'or'; xs: NP[]; /** both Ann and Bob；或者后面写了“都”。 */ all?: 'both' | '都'; /** neither Ann nor Bob */ none?: true; /** 名单里隔着逗号：是草稿，或已付款。 */ wide?: true }
   | { t: 'attr'; attr: Id; of: NP }
   | { t: 'const'; id: Id }
   | { t: 'lit'; v: Lit }
@@ -108,8 +108,11 @@ export type Cond = (
   spread?: number;
   /** 并列的几项是“都”还是“有一个就算”，有两说；值是哪一类分歧。“不是损坏的或延误的”“损坏的、延误的订单”。 */
   either?: 'list-not' | 'list-both';
-  /** 名词带着的定语从句。外面还有“……的上级”时，它说的也可能是那位上级：the boss of an employee who is a manager。 */
-  hangs?: true;
+  /**
+   * 名词带着的定语从句，写在名词前面还是后面。它说的也可能是外面那一个（the boss of an employee who is a manager），
+   * 或者并列的几个（a member or a student who refers Ann）。
+   */
+  hangs?: 'before' | 'after';
   /** “每个顾客提交的……”没有写“都”：可能是顾客各自提交的，也可能是每个顾客都提交过的。 */
   own?: true;
   /** 这一处分歧已经定下来，照字面读，不再展开。 */

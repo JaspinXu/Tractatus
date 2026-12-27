@@ -8,7 +8,7 @@
  * 展开出来的每一种都必须搭得起来。搭不起来的会在后面被当成“读不通”丢掉，剩下的那种就成了偷偷选的。
  * 所以“有这么一个”一律起个字母，用“有……使得……”来说：它放在哪里都放得下。
  */
-import { fill, mapNP, negate, NEGATED, overAll, ownIn, reroot, root } from './build.ts';
+import { fill, mapNP, negate, NEGATED, overAll, ownIn, reroot, root, tangled } from './build.ts';
 import { Fault } from './fault.ts';
 import type { Lexicon } from './lexicon.ts';
 import { Rat } from './rational.ts';
@@ -104,16 +104,6 @@ const none = (n: Full): NP => ({ t: 'none', ...plain(n) });
 /** 至少一个。 */
 const one = (n: Full): NP => ({ t: 'count', op: '>=', n: '1', ...plain(n) });
 const isWhole = (x: NP): boolean => { const r = root(x); return r.t === 'each' && !!r.whole; };
-function shares(x: Extract<NP, { t: 'attr' }>): NP[] {
-  const r = root(x);
-  if (r.t === 'list') {
-    const own = r.xs.map((y) => reroot(x, y));
-    return [{ t: 'list', op: r.op, xs: own }, ...(r.op === 'and' ? [{ t: 'calc', op: '+', xs: own } as NP] : [])];
-  }
-  const n = plain(r as Full);
-  const all = r.t === 'each' && r.whole === 'all';
-  return [reroot(x, { t: 'each', ...n }), ...(x.of === r ? [{ t: 'agg', op: 'sum', attr: x.attr, ...n, ...(all && { per: true }) } as NP] : [])];
-}
 type Full1 = Extract<NP, { noun: Noun; rel?: Cond }>;
 /** 这个名词短语里，带着“每个顾客提交的”这种定语的那一个。“任何顾客提交的”另有办法（any），除非后面写了“都”。 */
 function apiece(x: NP): Full1 | undefined {
@@ -178,10 +168,28 @@ const inSum = (x: NP): NP | undefined =>
 
 class Expand {
   private readonly asking: boolean;
+  private readonly lex: Words;
   private n = 0;
-  constructor(ast: Ast) { this.asking = ast.t === 'ask'; }
+  constructor(ast: Ast, lex: Words) {
+    this.asking = ast.t === 'ask';
+    this.lex = lex;
+  }
   /** 临时的字母，和作者写的不会撞上；呈现时不用它。 */
   private letter(): string { return `~${++this.n}`; }
+
+  /** O1 和 O2 的总额、the total of the orders that Ann places：各自的，或者加在一起的。只有数加得起来。 */
+  private shares(x: Extract<NP, { t: 'attr' }>): NP[] {
+    const r = root(x);
+    const sum = this.lex.attrs.get(x.attr)!.type.k === 'num';
+    if (r.t === 'list') {
+      const own = r.xs.map((y) => reroot(x, y));
+      // 小安和小博的额度都超过……：说了“都”，就是各自的
+      return [{ t: 'list', op: r.op, xs: own, ...(r.all && { all: r.all }) }, ...(sum && r.op === 'and' && r.all !== '都' ? [{ t: 'calc', op: '+', xs: own } as NP] : [])];
+    }
+    const n = plain(r as Full);
+    const all = r.t === 'each' && r.whole === 'all';
+    return [reroot(x, { t: 'each', ...n }), ...(sum && x.of === r ? [{ t: 'agg', op: 'sum', attr: x.attr, ...n, ...(all && { per: true }) } as NP] : [])];
+  }
 
   /** 有这么一个（或这么几个）N，使得 c；c 里第 k 个位置就是它。 */
   private such(n: Full, c: Cond, k: number, how: { all: true } | { op: '>=' | '<=' | '=' | '<' | '>' | '!='; n: string } = { op: '>=', n: '1' }): Cond {
@@ -289,12 +297,20 @@ class Expand {
           if (rivals(c.xs)) return this.cond(overAll(c), pos);
           return again('spread', apart as Cond, overAll(c));
         }
+        // 是草稿，或已付款且 O1 延误：名单里隔着逗号，“且”就不一定管着整个名单
+        const wide = tangled(c, (x) => x.t === 'cmp' && x.b.t === 'list' && !!x.b.wide);
+        if (wide) return this.expand(wide, pos);
         // 一人说一遍展开来的，每一项自成一组，不和别的混着算
         const flat = c.apart ? null : this.crossed(c);
         if (flat) return again('and-or', ...flat);
         return each(product(c.xs.map((x) => this.cond(x, pos))), (xs) => ({ ...c, xs }));
       }
-      case 'such': return each(product<Cond | null>([c.when ? this.cond(c.when, 'fixed') : [{ v: null }], this.cond(c.body, 'fixed')]), ([when, body]) => ({ ...c, ...(when && { when }), body: body! }));
+      case 'such': {
+        const { body } = c;
+        // 定语和主干是这里拼起来的，不会混
+        const core = c.made && body.t === 'and' ? each(product(body.xs.map((x) => this.cond(x, 'fixed'))), (xs): Cond => ({ ...body, xs })) : this.cond(body, 'fixed');
+        return each(product<Cond | null>([c.when ? this.cond(c.when, 'fixed') : [{ v: null }], core]), ([when, body]) => ({ ...c, ...(when && { when }), body: body! }));
+      }
       case 'nor': {
         // 以下各项都不成立：- 小安和小博是会员。两个都不是，还是不全是？
         const k = c.made ? -1 : c.xs.findIndex((x) => !!listed(x));
@@ -313,10 +329,18 @@ class Expand {
     const put = (y: NP): Cond => ({ ...c, subj: reroot(c.subj, y) });
     const mine = apiece(c.subj);
     if (mine) return this.apart(mine, (y) => ({ ...c, subj: swap(c.subj, mine, y) }), pos);
+    // The totals of O1 and O2 are not 5 SGD or 10 SGD：各自的，还是加在一起的？后面几项说的是同一个
+    if (c.subj.t === 'attr' && (r.t === 'list' || isWhole(c.subj))) {
+      const ways = this.shares(c.subj);
+      return ways.flatMap((subj) => this.apply({ ...c, subj }, pos)).map((x) => (ways.length > 1 ? { ...x, code: 'each-or-sum' } : x));
+    }
     // 小安和小博不是会员或学生：先定“不”管到哪里，再一人说一遍
-    if (r.t === 'list' && (c.body.t === 'and' || c.body.t === 'or') && c.body.either) {
-      const { either, xs } = c.body;
-      return (either === 'list-not' && rivals(xs) ? (['and'] as const) : (['and', 'or'] as const)).flatMap((t) => this.apply({ ...c, body: { t, xs } }, pos)).map((x) => ({ ...x, code: either }));
+    if (r.t === 'list' && (c.body.t === 'and' || c.body.t === 'or') && (c.body.either || c.body.spread)) {
+      const { either, spread: _, ...apart } = c.body;
+      const one = rivals(apart.xs);
+      if (one && !either && apart.t === 'and') throw new Fault('one-thing');
+      const ways = (either ? (either === 'list-not' && one ? (['and'] as const) : (['and', 'or'] as const)).map((t): Cond => ({ t, xs: apart.xs })) : [...(one ? [] : [apart as Cond]), overAll(c.body)]);
+      return ways.flatMap((body) => this.apply({ ...c, body }, pos)).map((x) => (ways.length > 1 ? { ...x, code: either ?? 'spread' } : x));
     }
     if (r.t === 'list' && r.none) throw new Fault('list-mixed');
     // 小安和小博是会员，且提交 O1
@@ -367,7 +391,7 @@ class Expand {
     }
     // O1 和 O2 的总额 / the total of the orders that Ann places：各自的，还是加在一起的？
     const sum = xs.findIndex((x) => x.t === 'attr' && (root(x).t === 'list' || isWhole(x)));
-    if (sum >= 0) return again('each-or-sum', ...shares(xs[sum] as Extract<NP, { t: 'attr' }>).map((y) => refill(c, xs.map((x, m) => (m === sum ? y : x)))));
+    if (sum >= 0) return again('each-or-sum', ...this.shares(xs[sum] as Extract<NP, { t: 'attr' }>).map((y) => refill(c, xs.map((x, m) => (m === sum ? y : x)))));
     const whole = xs.findIndex(isWhole);
     if (whole >= 0) {
       const n = plain(root(xs[whole]) as Full);
@@ -555,7 +579,7 @@ class Expand {
     const lone = c.t === 'cmp' && (c.op === '=' || c.op === '!=') && names.every(fixed) && xs[1 - at].t !== 'list';
     if (lone && c.op === '=' && op === 'and') throw new Fault('one-thing');
     // 所以“不是草稿或已付款”只能是两样都不是
-    if (lone && c.op === '!=' && !['none', 'notall'].includes(kindOf(xs[1 - at]) ?? '')) {
+    if (lone && c.op === '!=' && kindOf(xs[1 - at]) !== 'notall') {
       if (at > 0 && c.loose && kindOf(xs[0]) === 'each') {
         const yes = tight(negate(c)!) as Extract<Cond, { t: 'cmp' }>;
         const as = (t: 'none' | 'notall'): Cond => ({ ...yes, a: reroot(xs[0], { t, ...plain(root(xs[0]) as Full) }), b: { t: 'list', op: 'or', xs: names } });
@@ -563,6 +587,11 @@ class Expand {
       }
       const each: Cond[] = names.map((x) => refill(c, xs.map((y, i) => (i === at ? x : opens(xs[1 - at]) ? { t: 'gap' } : y))));
       return this.cond(opens(xs[1 - at]) ? { t: 'apply', subj: xs[1 - at], body: { t: 'and', xs: each } } : { t: 'and', xs: each, apart: true }, pos);
+    }
+    const many = xs[1];
+    if (at === 0 && c.t === 'cmp' && many.t === 'list' && !many.none && many.xs.every(fixed)) {
+      if (c.op === '=' && many.op === 'and') throw new Fault('one-thing');
+      if (c.op === '!=' && many.all !== '都') return this.cond({ ...c, b: { ...many, op: 'and', all: '都' } }, pos);
     }
     if (at === 0) return this.people(c, pos, xs[0] as List, again);
     const put = (x: NP, s: NP = xs[0]) => refill(c, xs.map((y, i) => (i === at ? x : i ? y : s)));
@@ -933,26 +962,48 @@ function listed(c: Cond): [Cond, Cond] | undefined {
 }
 
 /**
- * the boss of an employee who is a manager / 是主管的员工的上级：是主管的，是这位员工，还是他的上级？
+ * 定语说的是谁？
+ *   the boss of an employee who is a manager / 是主管的员工的上级：是主管的，是这位员工，还是他的上级？
+ *   a member or a student who refers Ann / 推荐小安的会员或学生：推荐小安的，是紧挨着的那种人，还是两种都要？
  * 说的是上级时，写成“其上级是主管的员工”。叠着几个定语时，说在外面的才够得着上级。
  */
 function hung(ast: Ast, lex: Words): Ast[] {
-  const text = JSON.stringify(ast);
-  if (!text.includes('"hangs":true') || !text.includes('"t":"attr"')) return [ast];
+  if (!JSON.stringify(ast).includes('"hangs"')) return [ast];
   const mix = <T>(xs: T[][]): T[][] => xs.reduce<T[][]>((out, x) => out.flatMap((a) => x.map((b) => [...a, b])).slice(0, MAX), [[]]);
-  const climb = (n: NP, path: Id[]): NP[] => {
-    const rel = 'rel' in n ? n.rel : undefined;
+  const join = (xs: Cond[]): Cond | undefined => (xs.length > 1 ? { t: 'and', xs } : xs[0]);
+  /** 一个词的定语，分成挂在它身上的从句，和别的。 */
+  const parts = (rel: Cond | undefined) => {
     const xs = !rel ? [] : rel.hangs ? [rel] : rel.t === 'and' ? rel.xs : [];
-    const loose = xs.filter((x) => x.hangs);
+    return { xs, loose: xs.filter((x) => x.hangs) };
+  };
+  const climb = (n: NP, path: Id[]): NP[] => {
+    const { xs, loose } = parts('rel' in n ? n.rel : undefined);
     const out = [n];
     let at: NP = { t: 'gap' };
     for (const attr of path) {
       at = { t: 'attr', attr, of: at };
       if (lex.attrs.get(attr)!.type.k !== 'obj') continue;
       const who = at;
-      loose.forEach((_, k) => out.push({ ...n, rel: all(...xs.map((x) => (loose.indexOf(x) >= 0 && loose.indexOf(x) <= k ? about(x, who) : x))) } as NP));
+      loose.forEach((_, k) => out.push({ ...n, rel: join(xs.map((x) => (loose.slice(0, k + 1).includes(x) ? about(x, who)! : x))) } as NP));
     }
     return out.map((y) => path.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), y));
+  };
+  /** 会员或推荐小安的学生 → 推荐小安的（会员或学生）。 */
+  const spread = (x: List): NP[] => {
+    const news = x.xs.filter((y): y is Extract<NP, { t: 'new' }> => y.t === 'new');
+    const from = news.find((y, i) => parts(y.rel).loose.some((z) => (z.hangs === 'after' ? i === news.length - 1 : i === 0)));
+    if (!from || news.length < 2) return [x];
+    const { loose } = parts(from.rel);
+    return [x, { ...x, xs: x.xs.map((y) => (y.t === 'new' && y !== from ? { ...y, rel: join([...(y.rel ? [y.rel] : []), ...loose]) } : y)) }];
+  };
+  /** is a member or a student who refers Ann */
+  const over = (x: Extract<Cond, { t: 'or' }>): Cond[] => {
+    const last = x.xs.at(-1)!;
+    const { xs, loose } = parts(last.t === 'isa' ? last.rel : undefined);
+    if (last.t !== 'isa' || loose[0]?.hangs !== 'after') return [x];
+    const { rel: _, ...bare } = last;
+    const rest = join(xs.filter((y) => !loose.includes(y)));
+    return [x, { t: 'and', apart: true, xs: [{ ...x, xs: [...x.xs.slice(0, -1), { ...bare, ...(rest && { rel: rest }) }] }, ...loose.map((y) => about(y, last.a)!)] }];
   };
   const go = (x: unknown): unknown[] => {
     if (Array.isArray(x)) return mix(x.map(go));
@@ -962,7 +1013,9 @@ function hung(ast: Ast, lex: Words): Ast[] {
     for (; r.t === 'attr'; r = r.of) path.unshift(r.attr);
     if (path.length) return go(r).flatMap((n) => climb(n as NP, path));
     const keys = Object.keys(x);
-    return mix(keys.map((k) => go((x as Record<string, unknown>)[k]))).map((vs) => Object.fromEntries(keys.map((k, i) => [k, vs[i]])));
+    const same = mix(keys.map((k) => go((x as Record<string, unknown>)[k]))).map((vs) => Object.fromEntries(keys.map((k, i) => [k, vs[i]])));
+    const { t } = x as { t?: string };
+    return t === 'list' ? same.flatMap((y) => spread(y as List)) : t === 'or' ? same.flatMap((y) => over(y as Extract<Cond, { t: 'or' }>)) : same;
   };
   return go(ast) as Ast[];
 }
@@ -993,7 +1046,7 @@ function senses(raw: RuleAst | AskAst, lex: Words): Reading[] {
   if (raw.t === 'rule' && raw.split) throw new Fault('unless-and');
   const ast = recall(raw);
   twice(ast, (a, b) => lex.overlap(a, b));
-  const e = new Expand(ast);
+  const e = new Expand(ast, lex);
   // O1 和 O2 的总额是多少？一次只能问一个数
   if (ast.t === 'ask' && ast.np && (root(ast.np).t === 'list' || isWhole(ast.np) || apiece(ast.np))) throw new Fault('one-value');
   if (ast.t === 'ask' && ast.not) throw new Fault('not-asked');

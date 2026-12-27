@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { ahead, anyOf, ban, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, root, sameScope, spread, unlessFirst, whoAsks, without } from './build.ts';
+import { ahead, anyOf, ban, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, root, sameScope, spread, tangled, unlessFirst, whoAsks, without } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -134,8 +134,8 @@ const adjectives: P<Cond> = alt(
 );
 const both = (a?: Cond, b?: Cond): { rel?: Cond } => (a && b ? { rel: { t: 'and', xs: [a, b] } } : a || b ? { rel: a ?? b } : {});
 const N = (n: 'sg' | 'pl'): P<NounPhrase> => rule(`en.N.${n}`, () => alt<NounPhrase>(
-  seq([opt(adjectives), noun(n), opt(rel(n))], (adj, noun, rel) => ({ noun, ...both(adj, hang(rel)) })),
-  seq([opt(adjectives), non(n), opt(rel(n))], (adj, x, rel) => ({ noun: x.noun, ...both(both(adj, x.rel).rel, hang(rel)) })),
+  seq([opt(adjectives), noun(n), opt(rel(n))], (adj, noun, rel) => ({ noun, ...both(adj, hang(rel, 'after')) })),
+  seq([opt(adjectives), non(n), opt(rel(n))], (adj, x, rel) => ({ noun: x.noun, ...both(both(adj, x.rel).rel, hang(rel, 'after')) })),
 ));
 
 /** 是一个什么样的东西。当名词用的性质（a member who …）也是它的样子。 */
@@ -165,7 +165,7 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   map(kw('you'), () => ({ np: { t: 'you' }, pl: true })),
   seq([THE, noun('sg')], (_, noun) => sg({ t: 'ref', noun })),
   seq([A, N('sg')], (_, n) => sg({ t: 'new', ...n })),
-  seq([opt(A), opt(adjectives), noun('sg'), letter, opt(rel('sg'))], (_, adj, noun, letter, rel) => sg({ t: 'new', noun, letter, ...both(adj, hang(rel)) })),
+  seq([opt(A), opt(adjectives), noun('sg'), letter, opt(rel('sg'))], (_, adj, noun, letter, rel) => sg({ t: 'new', noun, letter, ...both(adj, hang(rel, 'after')) })),
   seq([THE, attrNoun('sg')], (_, attr) => sg({ t: 'role', attr })),
   // the orders that Ann places：说的是那些的全部
   seq([THE, only(N('pl'), (n) => !!n.rel)], (_, n) => ({ np: { t: 'each', whole: true, ...n }, pl: true })),
@@ -186,7 +186,7 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   map(agg, sg),
   seq([THE, attrNoun('sg'), kw('of'), alt(np0, several)], (_, attr, __, of) => sg({ t: 'attr', attr, of: of.np })),
   // the totals of O1 and O2
-  seq([THE, attrNoun('pl'), kw('of'), alt(only(several, (s) => s.pl), only(np0, (s) => s.np.t === 'each' && !!s.np.whole))], (_, attr, __, of) => ({ np: { t: 'attr', attr, of: of.np }, pl: true })),
+  seq([THE, attrNoun('pl'), kw('of'), alt(only(several, (s) => s.pl), only(np0, (s) => s.pl && (s.np.t === 'attr' || (s.np.t === 'each' && !!s.np.whole))))], (_, attr, __, of) => ({ np: { t: 'attr', attr, of: of.np }, pl: true })),
 ));
 
 /** Ann's … 's …，每个长度都算。 */
@@ -381,10 +381,13 @@ const asked = (form: 'be' | 'bes' | 'do'): P<Cond> => alt(
   seq([kw('both'), only(parallel(form), (c) => c.t === 'and')], (_, c): Cond => ({ ...c, joint: true })),
   only(chain(alt(vp1(form), map(only(seq([kw('not'), vp1(form)], (_, c) => negate(c)), Boolean), (c): Cond => c!)), conj), (c) => (c.t === 'and' || c.t === 'or') && !isNeg(c.xs[0]) && c.xs.some(isNeg)),
 );
+/** is a member or a student and refers Ann：先算哪个？ */
+const knotted = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> =>
+  only(map(chain(alt(vp1(form), rule(`en.TOGETHER.${form}`, () => only(together(form), (c) => c.t !== 'mixed'))), conj), tangled), (c) => c !== null) as P<Cond>;
 const vp = (form: VForm): P<Cond> => rule(`en.VP.${form}`, () => alt(
   chain(vp1(form), conj),
   ...(form === 'be' || form === 'bes' || form === 'do' ? [asked(form)] : []),
-  ...(form === 'sg' || form === 'pl' || form === 'base' || form === 'bases' ? [together(form), pairs(form)] : []),
+  ...(form === 'sg' || form === 'pl' || form === 'base' || form === 'bases' ? [together(form), pairs(form), knotted(form)] : []),
   ...(form === 'sg' || form === 'pl' ? [under(form, 'be'), under(form, 'do')] : []),
 ));
 
@@ -412,7 +415,7 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       seq([who, clauseWithout], (_, c) => c),
       seq([kw('whose'), chainOf, vp1('sg')], (_, of, c) => fill(c, of({ t: 'gap' }))),
       // whose total is at least 5 SGD and at most 10 SGD：is 只说一次，后面几项说的都是总额
-      seq([kw('whose'), chainOf, alt(together('sg'), under('sg', 'be'))], (_, of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of({ t: 'gap' }))) }) as Cond),
+      seq([kw('whose'), chainOf, alt(together('sg'), under('sg', 'be'), pairs('sg'))], (_, of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of({ t: 'gap' }))) }) as Cond),
       // whose buyer refers Ann and is late：后半句说的是买家，还是订单？
       seq([kw('whose'), chainOf, parallel('sg')], (_, of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of({ t: 'gap' }))) }) as Cond),
       seq([kw('whose'), chainOf, parallel('sg')], (_, of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : fill(x, of({ t: 'gap' })))) }) as Cond),
@@ -424,7 +427,7 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       seq([who, only(chain(clauseWithout, conj), (c) => c.t === 'and' || c.t === 'or')], (_, c) => both(c)),
     );
     // “every order Ann places”：that 可以不说，但只能说一项，不然接到哪里就看不清了
-    return map(alt(chain(one, conj), clauseWithout), both);
+    return map(alt(map(chain(one, conj), (c) => tangled(c) ?? c), clauseWithout), both);
   });
 }
 

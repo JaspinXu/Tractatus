@@ -79,6 +79,31 @@ const counts: Check = (x) => {
   return undefined;
 };
 
+/** 批准 O1、Do not approve O1：批准是员工做的事，不是你做的。 */
+const notYours: Check = (x) => {
+  let at = 0;
+  for (const w of x.pick(['please', 'do not'], ['请', '不要', '不得', '不可', '禁止'])) at += x.starts(at, w);
+  for (const p of x.verbs()) {
+    const [who] = p.places;
+    const word = x.head(p);
+    if (p.action || p.places.length < 2 || who.k !== 'obj' || !word || !x.has(at, word)) continue;
+    // 补上是谁就读得通，缺的就是“谁”
+    const noun = x.L.noun(x.L.kinds.get(who.kind)!, x.lang).sg;
+    if (x.reach(x.put(0, x.pick(`every ${noun} must`, `每个${noun}必须`), x.toks.slice(at))) === Infinity) return new Fault('not-yours', { word: x.text(at, at + x.starts(at, word)), who: { kind: who.kind }, pred: p.id }, at);
+  }
+  return undefined;
+};
+
+/** 任何订单的总额之和：一张订单只有一个总额，没有东西可加。 */
+const sumEach: Check = (x) => {
+  const sum = x.en ? -1 : x.find('之和');
+  const at = x.toks.findLastIndex((_, i) => i < sum && x.has(i, '每个', '任何', '某'));
+  if (at < 0) return undefined;
+  const n = Math.max(...['每个', '任何', '某个', '某'].map((w) => x.starts(at, w)));
+  // 去掉它就读得下去
+  return x.reach([...x.toks.slice(0, at), ...x.toks.slice(at + n)]) > x.c.far ? new Fault('sum-each', { word: x.text(at, at + n), rest: x.text(at + n, sum + 2) }, at) : undefined;
+};
+
 /** 每个订单的总额与费用之和 */
 const writeSum: Check = (x) => {
   const at = x.en ? -1 : x.toks.findIndex((t, i) => ['和', '与'].includes(t.s) && x.attrs(i + 1).some((h) => x.has(h.i, '之和')));
@@ -417,7 +442,7 @@ const unknownZh: Check = (x) => {
 };
 
 /** 按这个次序去找，头一个找到的就是要说的。 */
-const BOTH: Check[] = [oddNumber, askMust, whoMust, everyLetter, counts, writeSum, eachApart, listStop, notAsked, conduct, idiom, listPlace, mixedSum, oneSentence, sayAnd, nounName, attrKind, ofWhat];
+const BOTH: Check[] = [oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, idiom, listPlace, mixedSum, oneSentence, sayAnd, nounName, attrKind, ofWhat];
 const CHECKS: Record<Lang, Check[]> = {
   en: [...BOTH, forEvery, wordsEn, theOne, missing],
   zh: [...BOTH, wordsZh, byWhom, oneWay, missing, sayIs, unknownZh],
