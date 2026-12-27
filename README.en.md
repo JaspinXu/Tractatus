@@ -92,7 +92,7 @@ Every customer who places at least 3 orders is a member. = 每个提交至少 3 
 
 <!-- cost-en -->Vagueness also costs money: the 3 models that report their usage wrote 7 to 11 times as many tokens per rule on the ordinary wording, all of the difference being hidden thinking.<!-- / -->
 
-<!-- write-en --><!-- / -->
+<!-- write-en -->Most models can write it, too. Given one page of instructions and six policies they had not seen, and correcting themselves from the compiler's messages, they finished 65 of 71 texts; 61 of those decided every test case correctly. Writing it down does not make them judge better: working straight from the policy, the same models got every case right 71 times out of 72. What it buys is one answer whoever judges, clashes found before the rules are used, and a reason for every answer.<!-- / -->
 
 The method, every sentence and every result are in [docs/evidence.md](docs/evidence.md) (in Chinese), and can be run again at any time.
 

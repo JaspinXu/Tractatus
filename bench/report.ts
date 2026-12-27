@@ -100,8 +100,11 @@ export function fragments(): Record<string, string> {
     const d = x.pick('decide', 'held');
     if (a.length) {
       const ok = a.filter((y) => !y.left?.length);
-      out['write-zh'] = `模型也写得来：只看一页说明，把六段没见过的规定写成 Tractatus，编译器报错就照着改，${a.length} 份里写成了 ${ok.length} 份，其中 ${x.whole(ok)} 份在所有案例上都判对。`;
-      out['write-en'] = `Models can write it, too. Given one page of instructions and six policies they had not seen, and correcting themselves from the compiler's messages, they finished ${ok.length} of ${a.length} texts; ${x.whole(ok)} of those decided every test case correctly.`;
+      out['write-zh'] = `模型大多写得来：只看一页说明，把六段没见过的规定写成 Tractatus，编译器报错就照着改，${a.length} 份里写成了 ${ok.length} 份，其中 ${x.whole(ok)} 份在所有案例上都判对。写下来并不会判得更准：同样的模型不写，直接照规定判，${d.length} 份里 ${x.whole(d)} 份全对。写下来，换来的是谁判都一样，打架的规则事先就知道，每个答案都说得出依据。`;
+      out['write-en'] = `Most models can write it, too. Given one page of instructions and six policies they had not seen, and correcting themselves from the compiler's messages, they finished ${ok.length} of ${a.length} texts; ${x.whole(ok)} of those decided every test case correctly. Writing it down does not make them judge better: working straight from the policy, the same models got every case right ${x.whole(d)} times out of ${d.length}. What it buys is one answer whoever judges, clashes found before the rules are used, and a reason for every answer.`;
+      const all = x.pick('write');
+      const every = all.filter((y) => !y.left?.length);
+      out['done-zh'] = `两组合起来，写成的 ${every.length} 份里 ${x.whole(every)} 份全部判对，没写成的 ${all.length - every.length} 份被挡在门外，没有变成悄悄出错的规则。`;
       out['decide-zh'] = `对照：让同样的模型不写 Tractatus，直接读规定判案例，${d.length} 份里有 ${x.whole(d)} 份全对。`;
     }
   }
