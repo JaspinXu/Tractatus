@@ -136,12 +136,14 @@ export function toCond(f: Form, names: Names): Cond {
       throw new Unsayable();
     }
     case 'num': {
-      const items = [...parts(f.when), ...parts(f.f)].filter((x) => !isAuto(x));
+      const items = [...parts(f.when), ...parts(f.f)].filter((x, i, all) => !isAuto(x) && all.findIndex((y) => JSON.stringify(y) === JSON.stringify(x)) === i);
       if (names.style === 'such' && items.length) return lettered(f, { op: f.op, n: f.n }, items.length > 1 ? { t: 'and', fs: items } : items[0], names);
       const make = (r: { rel?: Cond }): NP => (f.op === '<=' && f.n === '0' ? { t: 'none', noun: { kind: f.kind }, ...r } : { t: 'count', op: f.op, n: f.n, noun: { kind: f.kind }, ...r });
       const and = (fs: Form[]): Form => (fs.length === 1 ? fs[0] : { t: 'and', fs });
       // 主干用最后一个能让它落座的条件，其余的写成定语；都不行就说“有……”
-      for (let i = names.style === 'there' ? -1 : items.length - 1; i >= 0; i--) {
+      // “至少 2 个小叶没有批准的订单必须延误”听着像在要求它们延误；说“必须有至少 2 个延误且小叶没有批准的订单”
+      const there = names.style === 'there' || (items.length > 1 && items.at(-1)!.t === 'not');
+      for (let i = there ? -1 : items.length - 1; i >= 0; i--) {
         const x = items[i];
         if (!['pred', 'num', 'all'].includes(x.t) || seat(x, f.v) < 0) continue;
         const others = items.filter((_, k) => k !== i);
