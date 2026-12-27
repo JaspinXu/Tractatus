@@ -7,7 +7,7 @@ import { Rat } from './rational.ts';
 
 const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
 const TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
-const SCALES: Record<string, number> = { hundred: 100, thousand: 1000, million: 1_000_000, billion: 1_000_000_000 };
+const SCALES: [string, number][] = [['billion', 1_000_000_000], ['million', 1_000_000], ['thousand', 1000]];
 /** twelve、thirty、thirty-five。 */
 function small(w: string): number | undefined {
   const [ten, one, ...rest] = w.split('-');
@@ -18,13 +18,36 @@ function small(w: string): number | undefined {
 
 const times = (a: string, b: number) => Rat.of(a).mul(Rat.of(b)).toString();
 
-/** 5、five、5 million。 */
+/**
+ * 5、five、a hundred、two hundred and fifty、five hundred thousand、1.5 million。
+ * 每个说得完整的地方都算一个数，后面接不接得上由文法去看。
+ */
 export const numberEn: P<string> = (c, i) => {
-  const t = c.toks[i];
-  const n = t?.k === 'num' ? t.s : t?.k === 'word' ? small(t.s)?.toString() : undefined;
-  if (n === undefined) return c.miss(i, '‹number›');
-  const scale = c.toks[i + 1]?.k === 'word' ? SCALES[c.toks[i + 1].s] : undefined;
-  return [{ v: n, i: i + 1 }, ...(scale ? [{ v: times(n, scale), i: i + 2 }] : [])];
+  const { toks } = c;
+  const word = (k: number) => (toks[k]?.k === 'word' ? toks[k].s : undefined);
+  /** 从 k 起一个不到 top 的数，写到哪里、是多少。 */
+  const upTo = (k: number, top: number): { v: Rat; i: number }[] => {
+    const scales = SCALES.filter(([, size]) => size < top);
+    const first = toks[k]?.k === 'num' ? Rat.of(toks[k].s) : word(k) === 'a' && ['hundred', ...SCALES.map(([w]) => w)].includes(word(k + 1) ?? '') ? Rat.of(1) : word(k) !== undefined ? small(word(k)!) : undefined;
+    if (first === undefined) return [];
+    const and = (at: number) => (word(at) === 'and' ? at + 1 : at);
+    const base = { v: first instanceof Rat ? first : Rat.of(first), i: k + 1 };
+    const out = word(k) === 'a' ? [] : [base];
+    if (word(base.i) === 'hundred') {
+      const hundreds = { v: base.v.mul(Rat.of(100)), i: base.i + 1 };
+      const rest = word(and(hundreds.i)) !== undefined ? small(word(and(hundreds.i))!) : undefined;
+      out.push(hundreds, ...(rest ? [{ v: hundreds.v.add(Rat.of(rest)), i: and(hundreds.i) + 1 }] : []));
+    }
+    for (const x of [...out, ...(word(k) === 'a' ? [base] : [])]) for (const [w, size] of scales) if (word(x.i) === w) {
+      const big = { v: x.v.mul(Rat.of(size)), i: x.i + 1 };
+      // three thousand five：是 3005 还是 3500？不满一百的，前面要有 and
+      const rest = word(and(big.i)) === undefined ? [] : upTo(and(big.i), size).filter((y) => and(big.i) > big.i || y.v.cmp(Rat.of(100)) >= 0);
+      out.push(big, ...rest.map((y) => ({ v: big.v.add(y.v), i: y.i })));
+    }
+    return out;
+  };
+  const got = upTo(i, Infinity);
+  return got.length ? got.map(({ v, i }) => ({ v: v.toString(), i })) : c.miss(i, '‹number›');
 };
 
 const DIGITS = '零一二三四五六七八九';

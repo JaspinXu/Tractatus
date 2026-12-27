@@ -88,6 +88,10 @@ const TAKEN: [words: string, text: string, en: string, zh: string][] = [
   // 前面说到了 P1，“没有任何护士”听着像是 P1 没有护士
   [WARDS, 'If P1 stays in a ward and there is no nurse, then P1 must not stay in the ward.', 'If P1 stays in a ward and there is no nurse, then P1 must not stay in the ward.', '如果 P1 住在某病房，且不存在任何护士，则 P1 不得住在该病房。'],
   [WARDS, 'If there is no nurse and P1 stays in a ward, then P1 must not stay in the ward.', 'If there is no nurse and P1 stays in a ward, then P1 must not stay in the ward.', '如果没有任何护士，且 P1 住在某病房，则 P1 不得住在该病房。'],
+  // 有人照看了，就不许别人再照看：说的是别人
+  [WARDS, 'If a nurse looks after a patient, then no nurse may look after the patient.', 'If a nurse looks after a patient, then no nurse may look after the patient.', '如果某护士照看某病人，则任何护士都不得照看该病人。'],
+  // “the dose”是前面说的那一剂，连同它的量：两边说的都是它
+  [WARDS, 'If a nurse gives a dose with an amount of more than 5 mg or the nurse witnesses the dose, then the nurse must look after P1.', 'For every dose whose amount is more than 5 mg and every nurse, if the nurse gives the dose or the nurse witnesses the dose, then the nurse must look after P1.', '对于每个 amount 超过 5 mg 的 dose 和每个护士，如果该护士 give 该 dose，或该护士 witness 该 dose，则该护士必须照看 P1。'],
   // 说的是同一剂
   [WARDS, 'No nurse may both give a dose and witness the dose.', 'For every dose and every nurse, it must hold that the nurse does not give the dose or the nurse does not witness the dose.', '对于每个 dose 和每个护士，必须满足：该护士没有 give 该 dose，或该护士没有 witness 该 dose。'],
   // 缩写的单位不加 s

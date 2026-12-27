@@ -5,7 +5,7 @@
 import type { Fault } from './fault.ts';
 import { sameType, type Lexicon } from './lexicon.ts';
 import { TRAPS, type Trap } from './traps.ts';
-import { reroot, root } from './build.ts';
+import { all, reroot, root } from './build.ts';
 import { article, third } from './forms.ts';
 import type { Cond, Id, Lang, Noun, NP, Type } from './types.ts';
 import { pangu, SayZh } from './zh.ts';
@@ -63,7 +63,10 @@ class Show {
     return (this.lang === 'en' ? this.en : this.zh).clause({ t: 'pred', pred: id, args: this.lex.preds.get(id)!.places.map(filler) });
   }
   /** “某顾客是会员，且没有任何订单”：是该顾客没有（mine），还是哪里都没有（world）？各该怎么写。 */
-  whose(c: Cond, who: NP, must = false): { who: string; no: boolean; mine?: string; world?: string } {
+  whose(said: Cond, who: NP, must = false): { who: string; no: boolean; mine?: string; world?: string } {
+    // 不得有超过 5 个订单延误：说回来是“必须存在至多 5 个延误的订单”
+    const top = said.t === 'pred' && said.args[0].t === 'count' ? said.args[0] : undefined;
+    const c: Cond = must && top && (top.op === '<=' || top.op === '<') ? { t: 'there', np: { ...top, rel: all(top.rel, { ...said, args: [{ t: 'gap' }, ...(said as Extract<Cond, { t: 'pred' }>).args.slice(1)] } as Cond) } } : said;
     const { lex, lang } = this;
     const say = lang === 'en' ? this.en : this.zh;
     // 有的话只有整句才说得出来，那就不举例
@@ -158,6 +161,7 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   any: { en: 'every one of them, or some one?', zh: '每一个，还是随便哪一个？' },
   apiece: { en: 'that many each, or that many between them?', zh: '每人这么多，还是一共这么多？' },
   alone: { en: 'one of them alone, or the two between them?', zh: '一个人就做到，还是合起来算？' },
+  between: { en: 'each of them all of it, or all of it between them?', zh: '每人都做全，还是合起来做全？' },
   'not-count': { en: 'does the “not” reach the number after it?', zh: '“不”管不管得到后面的数目？' },
   'not-far': { en: 'how far does the “not” reach?', zh: '“不”管到哪里？' },
   'each-own': { en: 'each one’s own, or only what they all share?', zh: '各算各的，还是只算每个都有份的？' },

@@ -182,7 +182,7 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   seq([ALL, N('pl')], (_, n) => ({ np: { t: 'each', whole: true, all: true, ...n }, pl: true })),
   seq([kw('every'), N('sg')], (_, n) => sg({ t: 'each', ...n })),
   seq([kw('not every'), N('sg')], (_, n) => sg({ t: 'notall', ...n })),
-  seq([kw('not all'), opt(THE), N('pl')], (_, __, n) => ({ np: { t: 'notall', ...n }, pl: true })),
+  seq([words('not all of the', 'not all the', 'not all'), N('pl')], (_, n) => ({ np: { t: 'notall', ...n }, pl: true })),
   seq([kw('no'), N('sg')], (_, n) => sg({ t: 'none', ...n })),
   seq([kw('no'), N('pl')], (_, n) => ({ np: { t: 'none', ...n }, pl: true })),
   seq([kw('any'), N('sg')], (_, n) => sg({ t: 'any', ...n })),
@@ -380,10 +380,15 @@ const copula = (form: VForm): P<Cond> => {
 /** a total of more than 100 SGD：总额超过 100。 */
 const amount: P<Cond> = rule('en.AMOUNT', () => {
   const cmp = (attr: Id, op: Op, b: NP): Cond => ({ t: 'cmp', op, a: { t: 'attr', attr, of: { t: 'gap' } }, b });
-  return bind(seq([A, attrNoun('sg'), kw('of')], (_, attr) => attr), (attr) => alt(
-    map(only(np, (s) => definite(s.np)), (s) => cmp(attr, '=', s.np)),
-    ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, s) => cmp(attr, op, s.np))),
-  ));
+  return bind(seq([A, attrNoun('sg'), kw('of')], (_, attr) => attr), (attr) => {
+    const limits = alt(...COMPARE.map(([w, op]) => seq([kw(w), np], (_, s) => cmp(attr, op, s.np))));
+    return alt(
+      map(only(np, (s) => definite(s.np)), (s) => cmp(attr, '=', s.np)),
+      limits,
+      // a total of at least 5 SGD and at most 10 SGD
+      seq([limits, kw('and'), limits], (a, _, b): Cond => ({ t: 'and', xs: [a, b], joint: true })),
+    );
+  });
 });
 const having = (form: VForm): P<Cond> => {
   if (form === 'be' || form === 'bes') return () => [];
@@ -460,6 +465,8 @@ const vp = (form: VForm): P<Cond> => rule(`en.VP.${form}`, () => alt(
   ...(form === 'be' || form === 'bes' || form === 'do' ? [asked(form)] : []),
   ...(form === 'sg' || form === 'pl' || form === 'base' || form === 'bases' ? [together(form), pairs(form), knotted(form)] : []),
   ...(form === 'sg' || form === 'pl' ? [under(form, 'be'), under(form, 'do')] : []),
+  // checks a patient with an age of …：说的也可能是去检查的那位
+  seq([vp1(form), kw('with'), amount], (a, _, b): Cond => ({ t: 'and', xs: [a, b], joint: true })),
 ));
 
 /** 宾语被挖空的从句：Ann places __。 */
@@ -571,10 +578,7 @@ const must: P<Concl> = alt(
   // No order may be damaged and late：两样都不许，还是不许两样都有？
   seq([only(np2, (s) => { const r = root(s.np); return r.t === 'none' || (r.t === 'list' && !!r.none); }), kw('may'), alt(map(vp('base'), (c): Cond => (c.t === 'and' && !c.joint ? { ...c, either: 'list-not' } : c)))], (s, _, c): Concl => ({ mode: 'must', not: true, may: true, c: fill(c, s.np) })),
   // No more than 5 orders may be late：至多 5 个
-  seq([only(np0, (s) => s.np.t === 'count' && ['<=', '<'].includes(s.np.op)), kw('may'), vp('base')], (s, _, c): Concl => {
-    const np = s.np as Extract<NP, { t: 'count' }>;
-    return { mode: 'must', c: { t: 'there', np: { ...np, rel: np.rel ? { t: 'and', xs: [np.rel, c] } : c } } };
-  }),
+  bind(only(np0, (s) => s.np.t === 'count' && ['<=', '<'].includes(s.np.op)), (s) => seq([kw('may'), vp(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', may: true, c: fill(c, s.np) }))),
   // No customer must …：只是说没有这个要求
   seq([only(np1, (s) => root(s.np).t === 'none'), alt(MUST, MUST_NOT), vp('base')], (s, _, c): Concl => ({ mode: 'must', idle: true, c: fill(c, s.np) })),
   seq([kw('there must be'), only(np0, some)], (_, s): Concl => ({ mode: 'must', c: { t: 'there', np: s.np } })),

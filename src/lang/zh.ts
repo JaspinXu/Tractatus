@@ -322,6 +322,8 @@ function pattern(all: Part[], skip?: number): P<NP[]> {
 /** 至少提交 1 个订单：说数目的副词放在动词前面，管的是后面那个数。 */
 const ADVERB: P<Op> = alt(map(kw('至少'), (): Op => '>='), map(words('至多', '最多'), (): Op => '<='), map(words('恰好', '正好'), (): Op => '='));
 const bare = (x: NP) => x.t === 'count' && !!x.bare;
+/** 至少申请一个假期、必须提交一个订单：这里的“一个”是数目，不是“某个”。 */
+const oneOf = (x: NP): NP => { const r = root(x); return r.t === 'new' && !r.some && !r.letter ? reroot(x, { t: 'count', op: '=', n: '1', bare: true, noun: r.noun, ...(r.rel && { rel: r.rel }) }) : x; };
 const counted = (x: NP, op: Op): NP => {
   const { bare: _, ...n } = x as Extract<NP, { t: 'count' }>;
   return { ...n, op };
@@ -345,7 +347,7 @@ const verb = (skip?: 'one'): P<Cond> => eachPred('zh', (p, v) => {
   return slots.map((k) => alt(
     map(pattern(v.parts, k), (args): Cond => ({ t: 'pred', pred: p.id, args, ...order })),
     seq([isBe(v) ? BU : NOT, pattern(v.parts, k)], (_, args): Cond => ({ t: 'pred', pred: p.id, args, ...order, neg: true })),
-    seq([ADVERB, only(pattern(v.parts, k), (args) => args.filter(bare).length === 1)], (op, args): Cond => ({ t: 'pred', pred: p.id, args: args.map((x) => (bare(x) ? counted(x, op) : x)), ...order })),
+    seq([ADVERB, only(map(pattern(v.parts, k), (args) => args.map(oneOf)), (args) => args.filter(bare).length === 1)], (op, args): Cond => ({ t: 'pred', pred: p.id, args: args.map((x) => (bare(x) ? counted(x, op) : x)), ...order })),
   ));
 });
 /** 只有一个词的性质：在这里写成 say 的样子，读成“它怎么样”。 */
@@ -373,6 +375,15 @@ const gap: NP = { t: 'gap' };
 /** 不超过、不低于是“不”加上一个比较；不到、不足、未满本身就是一个词。 */
 const notWord = (w: string): boolean => /^[不没未]/.test(w) && !['不到', '不足', '不满', '未满'].includes(w);
 
+/** 超过 5 个、是 3 个：说的是有几个。 */
+const tally: P<Cond> = alt<Cond>(
+  ...COMPARE.map(([w, op]) => seq([kw(w), number, CL], (_, n): Cond => ({ t: 'cmp', op, a: gap, b: { t: 'lit', v: { t: 'num', n: exact(n) } }, ...(notWord(w) && { flipped: true }) }))),
+  seq([words('是', '为', '等于', '有'), number, CL], (_, n): Cond => ({ t: 'cmp', op: '=', a: gap, b: { t: 'lit', v: { t: 'num', n: exact(n) } } })),
+  // 至少有 5 个
+  seq([(c: Ctx, i: number) => ADVERB(c, i), kw('有'), number, CL], (op, _, n): Cond => ({ t: 'cmp', op, a: gap, b: { t: 'lit', v: { t: 'num', n: exact(n) } } })),
+);
+/** 小安提交的订单超过 5 个：说的是它们的数量。都：各人各算各的。 */
+const howMany = (n: NounPhrase, all: unknown, c: Cond): Cond => attach({ t: 'agg', op: 'number', ...n }, c, !!all);
 const copula: P<Cond> = alt<Cond>(
   // “不超过任何订单的总额”：否定里的“任何”，就是每一个
   // 超过 O1 的总额或 O2 的总额
@@ -382,6 +393,8 @@ const copula: P<Cond> = alt<Cond>(
     // 不超过 O1 或 O2 的总额：两个都不超过，还是不超过其中一个就行？
     return { t: 'cmp', op, a: gap, b: no ? every(b) : b, ...(no && root(b).t === 'list' && { flipped: true }) };
   })),
+  // 订单的数量超过 5 个
+  tally,
   // 超过 O1 的总额 50%：是它的 50%，还是比它多 50%？
   ...COMPARE.filter(([w]) => /^不?(超过|大于|多于|高于|低于|小于|少于)$/.test(w)).flatMap(([w, op]) => {
     const by = /[低小少]于/.test(w) ? '-' : '+';
@@ -567,6 +580,7 @@ const clauseOf = (ok: (s: NP) => boolean): P<Cond> => alt(
   seq([noneOf('不存在任何', '不存在'), vp], (s, b) => attach(s, b, false)),
   bind(only(np2, ok), (s) => seq([all(s), vp], (all, b) => attach(s, b, all))),
   seq([every1, vp], (s, b) => attach(s, b, true)),
+  seq([Ns, opt(ALL), tally], howMany),
   // 如果有至少 2 个订单延误，则……
   seq([having, opt(ALL), vp], (s, all, b) => led(attach(s, b, !!all))),
   seq([existing, opt(ALL), vp], (s, all, b) => attach(s, b, !!all)),
@@ -629,10 +643,9 @@ const order: P<Concl> = alt(
 );
 /** 必须提交一个订单：正好一个，还是至少一个？和“1 个订单”一样说不清。 */
 const ones = (c: Cond): Cond => {
-  const one = (x: NP): NP => { const r = root(x); return r.t === 'new' && !r.some && !r.letter ? reroot(x, { t: 'count', op: '=', n: '1', bare: true, noun: r.noun, ...(r.rel && { rel: r.rel }) }) : x; };
   if (c.t === 'and' || c.t === 'or') return { ...c, xs: c.xs.map(ones) };
   if (c.t === 'apply') return { ...c, body: ones(c.body) };
-  return c.t === 'pred' && !c.neg ? { ...c, args: c.args.map((x, i) => (i ? one(x) : x)) } : c;
+  return c.t === 'pred' && !c.neg ? { ...c, args: c.args.map((x, i) => (i ? oneOf(x) : x)) } : c;
 };
 const must: P<Concl> = map(alt<Concl>(
   bind(only(np2, subject), (s) => alt<Concl>(
@@ -648,14 +661,14 @@ const must: P<Concl> = map(alt<Concl>(
     ...(['any', 'each'].includes(root(s).t) ? [seq([all(s), MUST_NOT, OPEN, only(chain(vp1, conj), (c) => c.t === 'and' || c.t === 'or'), CLOSE], (_, __, ___, c): Concl => ({ mode: 'must', not: true, c: fill(c, reroot(s, { ...root(s), t: 'none' } as NP)) }))] : []),
   )),
   seq([every1, MUST, vp], (s, _, c): Concl => ({ mode: 'must', c: attach(s, c, true) })),
+  // 小安提交的订单不得超过 5 个
+  seq([Ns, opt(ALL), MUST, tally], (n, a, _, c): Concl => ({ mode: 'must', c: howMany(n, a, c) })),
+  seq([Ns, opt(ALL), MUST_NOT, only(tally, (c) => !!negate(c))], (n, a, _, c): Concl => ({ mode: 'must', not: true, c: howMany(n, a, negate(c)!) })),
   seq([every1, MUST_NOT, only(vp1, (c) => negate(c) !== null)], (s, _, c): Concl => ({ mode: 'must', not: true, c: attach(s, negate(c)!, true) })),
   // 不得有任何延误的订单 / 不得有超过 2 个顾客
   seq([MUST_NOT, alt(has, is), only(np0, (x) => !!without(x))], (_, f, x): Concl => ({ mode: 'must', c: f<Cond>({ t: 'there', np: without(x)! }) })),
   // 不得有超过 5 个订单延误
-  seq([MUST_NOT, alt(has, is), only(np0, (x) => x.t === 'count' && !!without(x)), vp1], (_, f, x, c): Concl => {
-    const n = without(x) as Extract<NP, { t: 'count' }>;
-    return { mode: 'must', c: f<Cond>({ t: 'there', np: { ...n, rel: n.rel ? { t: 'and', xs: [n.rel, c] } : c } }) };
-  }),
+  seq([MUST_NOT, alt(has, is), only(np0, (x) => x.t === 'count' && !!without(x)), vp1], (_, f, x, c): Concl => ({ mode: 'must', may: true, c: f<Cond>(fill(c, without(x)!)) })),
   // 不得有顾客提交 O1、必须有员工批准 O1
   seq([MUST_NOT, alt(has, is), opt(words('任何', '一个')), N, vp1], (_, f, __, n, c): Concl => ({ mode: 'must', not: true, may: true, c: f(fill(c, { t: 'none', ...n })) })),
   seq([MUST, alt(has, is), N, vp], (_, f, n, c): Concl => ({ mode: 'must', c: f(fill(c, { t: 'new', some: 'there', ...n })) })),
@@ -666,7 +679,7 @@ const must: P<Concl> = map(alt<Concl>(
   seq([MUST, having, opt(vp)], (_, x, b) => ({ mode: 'must', c: led<Cond>(b ? attach(x, b, false) : { t: 'there', np: x }) })),
   seq([MUST, existing, opt(vp)], (_, x, b) => ({ mode: 'must', c: b ? attach(x, b, false) : { t: 'there', np: x } })),
   seq([kw('必须满足'), kw(':'), S_], (_, __, c) => ({ mode: 'must', c })),
-), (x) => (x.not ? x : { ...x, c: ones(x.c) }));
+), (x) => (x.not || x.may ? x : { ...x, c: ones(x.c) }));
 
 /** 则对于每个顾客乙，…… */
 const forEvery: P<Concl> = seq(

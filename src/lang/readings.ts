@@ -9,7 +9,7 @@
  * 所以“有这么一个”一律起个字母，用“有……使得……”来说：它放在哪里都放得下。
  */
 import { hung } from './attach.ts';
-import { about, fields, fill, mapNP, negate, NEGATED, overAll, ownIn, refill, reroot, root, tangled } from './build.ts';
+import { about, all, fields, fill, mapNP, negate, NEGATED, overAll, ownIn, refill, reroot, root, tangled } from './build.ts';
 import { Fault } from './fault.ts';
 import type { Lexicon } from './lexicon.ts';
 import { Rat } from './rational.ts';
@@ -105,10 +105,6 @@ const denies = (c: Cond): boolean => 'neg' in c && !!c.neg;
 const tight = (c: Cond): Cond => {
   const { loose: _, ...rest } = c;
   return rest as Cond;
-};
-const all = (...xs: (Cond | undefined)[]): Cond => {
-  const ys = xs.flatMap((x) => (x ? (x.t === 'and' && !x.spread ? x.xs : [x]) : []));
-  return ys.length > 1 ? { t: 'and', xs: ys } : ys[0];
 };
 /** 名字、值：写出来就定了是哪一个。 */
 const fixed = (x: NP): boolean => x.t === 'name' || x.t === 'const' || x.t === 'lit';
@@ -378,7 +374,9 @@ class Expand {
         return again('apiece', every, neg ? { t: 'nor', xs: [total], made: true } : total);
       }
       // The customers who place the late orders：提交了全部的，还是随便哪个都算？
-      return whole > 0 && pos !== 'concl' && !neg && !(root(xs[whole]) as Extract<NP, { t: 'each' }>).all ? again('any', every, put(whole, one(n))) : this.cond(every, pos);
+      // How many patients stay in all the wards：每间都住了的有几位，还是一共住了几位？
+      const all = !!(root(xs[whole]) as Extract<NP, { t: 'each' }>).all && !xs.some((x) => root(x).t === 'howmany');
+      return whole > 0 && pos !== 'concl' && !neg && !all ? again('any', every, put(whole, one(n))) : this.cond(every, pos);
     }
     // 不得超过至少 2 个订单的总额
     if (c.t === 'cmp' && c.flipped) {
@@ -677,7 +675,8 @@ class Expand {
         const as = (y: NP) => this.people(put(xs[0], k, y), pos, xs[0] as List, again);
         return pos === 'concl' && !this.asking ? [...as({ t: 'each', ...plain(r) }), ...as({ t: 'new', some: 'there', ...plain(r) })].map((x) => ({ ...x, code: 'any' })) : as({ t: 'new', ...plain(r) });
       }
-      case 'each': return neg ? not('not-every', (x) => this.such(r, tight(put(x)), k)) : op === 'and' ? this.cond(every('and'), pos) : again('scope', apiece('or'), every('or'));
+      // Eve and Frank review every loan：每人都审全部，还是合起来审完？
+      case 'each': return neg ? not('not-every', (x) => this.such(r, tight(put(x)), k)) : op === 'or' ? again('scope', apiece('or'), every('or')) : said || xs[0].t !== 'list' ? this.cond(every('and'), pos) : again('between', every('and'), every('or'));
       case 'count':
         if (neg) throw new Fault('list-mixed');
         // 小安或小博提交至少 2 个订单：一个人就有 2 个，还是合起来有 2 个？
@@ -788,6 +787,15 @@ class Expand {
     const as = (f: (n: Full) => NP) => refill(c, xs.map((x, i) => { const y = root(x); return i && (y.t === 'new' || y.t === 'any') && !(y as Full).letter ? reroot(x, f(y)) : x; }));
     const yes = negate(as(one));
     return yes ? [as((n) => ({ t: 'any', ...plain(n) })), { t: 'nor', xs: [this.such(r, yes, 0, { op: r.op, n: r.n })], made: true }] : [c];
+  }
+
+  /** No more than 2 patients may stay in a ward：每间病房至多 2 个，还是住了随便哪间的一共至多 2 个？ */
+  atMost(c: Cond): Cond[] {
+    const xs = fields(c);
+    const k = c.t === 'pred' ? xs.findIndex((x, i) => { const r = root(x); return i > 0 && !('letter' in r && r.letter) && (r.t === 'any' || (r.t === 'new' && !r.some)); }) : -1;
+    if (k < 0) return [c];
+    const r = root(xs[k]) as Full;
+    return [this.such(r, c, k, { all: true }), refill(c, xs.map((x, i) => (i === k ? reroot(x, one(r)) : x)))];
   }
 
   /** 对于每个顾客提交的每个订单，……：各人各的，还是只说人人都提交过的？前一种里，那位顾客也引了出来，后面指得到。 */
@@ -979,14 +987,15 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
       if (who?.t === 'notall') throw new Fault('not-must', { noun: who.noun });
       if (x.idle || (who?.t === 'list' && who.none && !x.may)) throw new Fault('not-must', { noun: 'noun' in who! ? who.noun : undefined, none: true });
       // 至多 1 个员工必须批准：不许再多，还是只要求 1 个？
-      if (who?.t === 'count' && (who.op === '<=' || who.op === '<') && x.c.t !== 'there') throw new Fault('most-must', { noun: who.noun, n: who.n });
+      if (who?.t === 'count' && (who.op === '<=' || who.op === '<') && x.c.t !== 'there' && !x.may) throw new Fault('most-must', { noun: who.noun, n: who.n });
+      if (x.may && who?.t === 'count') return e.atMost(x.c).map((c) => ({ ...x, c }));
       if (!x.not) return [x];
       if (who?.t === 'count') return e.tooMany(x.c).map((c) => ({ ...x, c }));
       const { c, all } = e.free(x.c, ast.unless);
       front.push(...all);
       return [{ ...x, c }];
     }).map((xs) => xs.flatMap((x) => each(x.mode === 'do' ? e.commands(x.c) : each(e.cond(x.c, 'concl'), (c): Concl => ({ mode: x.mode, c })), (y): Item => ({ k: 'then', ...y }))
-      .map((y) => (xs.length > 1 ? { ...y, code: 'not-count' } : y)))),
+      .map((y) => (xs.length > 1 ? { ...y, code: xs[0].not ? 'not-count' : 'any' } : y)))),
     ...(ast.unless ? [each(e.cond(ast.unless, 'intro'), (c): Item => ({ k: 'unless', c }))] : []),
   ];
   const fronts = e.heads(ast.all ?? []);

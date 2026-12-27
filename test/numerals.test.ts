@@ -32,6 +32,7 @@ test('万、亿，和写在数字后面的“万”', () => {
 });
 
 test('英文的数', () => {
-  for (const [s, n] of [['one', 1], ['twelve', 12], ['thirty-five', 35], ['five hundred', 500], ['5 million', 5e6], ['1.5 million', 1.5e6]] as const) assert.equal(read(`B1's weight is ${s}.`), String(n), s);
-  for (const s of ['twenty-ten', 'hundred']) assert.equal(read(`B1's weight is ${s}.`), undefined, s);
+  for (const [s, n] of [['one', 1], ['twelve', 12], ['thirty-five', 35], ['five hundred', 500], ['5 million', 5e6], ['1.5 million', 1.5e6], ['a hundred', 100], ['five hundred thousand', 5e5], ['two hundred and fifty', 250], ['three thousand five hundred', 3500], ['one thousand two hundred and fifty', 1250], ['three thousand and five', 3005]] as const) assert.equal(read(`B1's weight is ${s}.`), String(n), s);
+  // three thousand five：3005 还是 3500
+  for (const s of ['twenty-ten', 'hundred', 'three thousand five']) assert.equal(read(`B1's weight is ${s}.`), undefined, s);
 });

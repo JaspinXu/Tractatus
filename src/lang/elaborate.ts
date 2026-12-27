@@ -539,6 +539,9 @@ class Elab {
 
     // “则 A，且 B，除非 C”：C 管两个，还是只管后一个？
     if (r.unless && r.then.length > 1) throw new Fault('unless-two');
+    /** 结论里自己说的“每个、任何、没有”。 */
+    const late: Var[] = [];
+    const lift = (v: string, kind: Id, c: Cond) => { const x = this.lift(v, kind, c); vars.push(x); late.push(x); };
     const concls = r.then.flatMap(({ mode, c }): Claim[] => {
       // Refund an order、Thank the buyer of an order：是哪一个？
       const loose = mode === 'do' && c.t === 'pred' ? c.args.map(root).find((x) => x.t === 'new' && !(x.letter && this.refs.some((y) => y.letter === x.letter))) : undefined;
@@ -550,11 +553,11 @@ class Elab {
       const plain = mode === 'must' && r.then.length > 1 && (f.t === 'all' || f.t === 'num') && f.when.t === 'true' && ['pred', 'not'].includes(f.f.t);
       while (!plain) {
         if (f.t === 'all') {
-          vars.push(this.lift(f.v, f.kind, c));
+          lift(f.v, f.kind, c);
           body.push(f.when);
           f = f.f;
         } else if (f.t === 'num' && f.op === '<=' && f.n === '0' && !(f.when.t === 'true' && f.f.t === 'true')) {
-          vars.push(this.lift(f.v, f.kind, c));
+          lift(f.v, f.kind, c);
           body.push(f.when);
           f = not(f.f);
         } else if (f.t === 'or' && f.fs.some(same)) {
@@ -575,8 +578,9 @@ class Elab {
       }
       return said.map((x, i) => claim(mode, x, apart[i]));
     });
-    // 如果某顾客提交某订单，则该顾客不得提交某订单：连刚说的那个也算，就成了提交了又不许提交；说的是别的订单
-    for (const x of banned) for (const y of vars) {
+    // 如果某顾客提交某订单，则该顾客不得提交某订单：连刚说的那个也算，就成了提交了又不许提交；说的是别的订单。
+    // “则任何顾客都不得提交该订单”也一样，说的是别的顾客
+    for (const x of [...banned, ...late]) for (const y of vars) {
       const as = (f: Form) => JSON.stringify(f).replaceAll(`"v":"${x.v}"`, `"v":"${y.v}"`);
       if (x !== y && concls.some(({ f }) => f.t === 'not' && body.flatMap((b) => (b.t === 'and' ? b.fs : [b])).some((b) => b.t === 'pred' && JSON.stringify(b) === as(f.f)))) body.push({ t: 'cmp', op: '!=', a: { t: 'var', v: x.v }, b: { t: 'var', v: y.v }, auto: true });
     }

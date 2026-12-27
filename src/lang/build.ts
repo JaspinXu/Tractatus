@@ -333,6 +333,12 @@ export function definite(np: NP): boolean {
   }
 }
 
+/** 几句都要成立；空的不算。 */
+export const all = (...xs: (Cond | undefined)[]): Cond => {
+  const ys = xs.flatMap((x) => (x ? (x.t === 'and' && !x.spread ? x.xs : [x]) : []));
+  return ys.length > 1 ? { t: 'and', xs: ys } : ys[0];
+};
+
 /** 一个条件里直接出现的名词短语，按说出来的先后。 */
 export function fields(c: Cond): NP[] {
   switch (c.t) {

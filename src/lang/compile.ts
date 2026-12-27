@@ -274,6 +274,8 @@ export class Program {
               break;
             } catch (e) {
               if (!(e instanceof Fault)) throw e;
+              // 提到句首以后就指得到了，那么要紧的是新的这一处
+              if (i && fault?.code === 'out-of-reach' && e.code !== 'out-of-reach') fault = undefined;
               blame(e);
               ast = e.code === 'out-of-reach' && ast.t === 'rule' ? shared(ast, e.args.noun as Noun | undefined, e.args.letter as string | undefined) : null;
             }

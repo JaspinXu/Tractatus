@@ -69,7 +69,7 @@ const counts: Check = (x) => {
     if (!a) continue;
     const b = [',', 'and', 'but', '且', '但'].includes(toks[a]?.s) ? [a + 1, a + 2].find((j) => limit(x, j)) : undefined;
     const h = b && x.nouns(limit(x, b))[0];
-    if (h && c.far >= a - 1 && c.far <= h.i) return new Fault('two-counts', { first: x.text(i, a), second: x.text(b, limit(x, b)), noun: x.text(limit(x, b), h.i) }, i);
+    if (h && c.far >= a - 1 && c.far <= h.i + 3) return new Fault('two-counts', { first: x.text(i, a), second: x.text(b, limit(x, b)), noun: x.text(limit(x, b), h.i) }, i);
     const n = ['or', 'and', '或', '且', '和'].includes(toks[i - 1]?.s) ? x.nouns(a)[0] : undefined;
     if (!n || c.far < i - 1 || (c.far > a && !x.atEnd)) continue;
     const said = (p: Pred) => toks.findLastIndex((t, k) => k < i && (x.en ? inflections(x.L.verb(p, 'en')).includes(t.s) : !!x.head(p) && x.has(k, x.head(p)!)));

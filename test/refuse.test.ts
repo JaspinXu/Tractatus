@@ -144,6 +144,14 @@ const READINGS: [text: string, readings: string[]][] = [
   // “都不成立”管着的“小安和 Bob”：两个都不，还是不全？
   ['如果以下各项都不成立：\n- 小安和 Bob 是会员\n则为 O1 退款。', ['如果以下各项都不成立：\n- 小安是会员，且 Bob 是会员\n则为 O1 退款。', '如果以下各项都不成立：\n- 小安是会员，或 Bob 是会员\n则为 O1 退款。']],
   ['If none of these holds:\n- Ann places O1 and O2\nthen refund O1.', ['If none of these holds:\n- Ann places O1 and Ann places O2\nthen refund O1.', 'If none of these holds:\n- Ann places O1 or Ann places O2\nthen refund O1.']],
+  // 每人都做全，还是合起来做全
+  ['Ann and Bob place every order.', ['For every order, Ann places the order and Bob places the order.', 'For every order, Ann places the order or Bob places the order.']],
+  ['小安和 Bob 必须提交每个延误的订单。', ['如果某订单延误，则小安必须提交该订单，且 Bob 必须提交该订单。', '如果某订单延误，则必须满足：小安提交该订单，或 Bob 提交该订单。']],
+  // 每张都提交了的有几位，还是一共几位
+  ['How many customers place all orders?', ['How many customers place every order?', 'How many customers place at least 1 order?']],
+  // 上限配上“每个”：始终是那几个，还是各有各的
+  ['No more than 2 customers may place every order.', ['There must be at most 2 customers who place every order.', 'For every order, there must be at most 2 customers who place the order.']],
+  ['不得有超过 2 个顾客提交所有订单。', ['必须有至多 2 个提交每个订单的顾客。', '对于每个订单，必须有至多 2 个提交该订单的顾客。']],
   // 两个、一个：正好这么多，还是至少这么多
   ['If a customer places one order, then refund O1.', ['If a customer places exactly 1 order, then refund O1.', 'If a customer places at least 1 order, then refund O1.']],
   ['如果某顾客提交两个订单，则为 O1 退款。', ['如果某顾客提交恰好 2 个订单，则为 O1 退款。', '如果某顾客提交至少 2 个订单，则为 O1 退款。']],
@@ -333,7 +341,7 @@ const FINE: [text: string, same: string][] = [
   ['If any customer does not place O1, then O2 is late.', '如果有顾客没有提交 O1，则 O2 延误。'],
   // 后面指回了“该顾客”，就只能是同一位提交了每一个
   ['If a customer places every order, then the customer is a member.', '如果某顾客提交每个订单，则该顾客是会员。'],
-  ['Ann and Bob place every order.', '小安和 Bob 都提交每个订单。'],
+  ['Both Ann and Bob place every order.', '小安和 Bob 都提交每个订单。'],
   ['Every customer must place O1 and must not refer Ann.', '每个顾客都必须提交 O1 且不得推荐小安。'],
   ['Ann must not place O1 and must not refer a member.', '小安不得提交 O1 且不得推荐任何会员。'],
   ['Neither Ann nor Bob may place O1.', '小安和 Bob 都不得提交 O1。'],
@@ -925,6 +933,10 @@ const SAY: [text: string, code: string, hint: string][] = [
   ['Whose order is late?', 'of-what', 'order that the customer places'],
   ['谁的订单延误？', 'of-what', '该顾客提交的订单'],
   ['If a customer refers Ann, then place O1.', 'not-yours', 'something a customer does'],
+  // 定语里头又说一个：他就提交了这一张，算不算？
+  ['Every order that a customer who places an order places is late.', 'again-a', 'at least 1 order'],
+  ['任何提交某订单的顾客提交的订单都延误。', 'again-a', '至少 1 个订单'],
+  ['Every customer must refer every customer who refers a customer.', 'again-a', 'at least 1 customer'],
   // 中文的主语可以省：是前面那一位没有，还是哪里都没有？
   ['如果某顾客是会员，且没有任何订单，则该顾客推荐小安。', 'has-whose', '不存在任何订单'],
   ['如果某顾客是会员，且没有任何订单延误，则该顾客推荐小安。', 'has-whose', '任何订单都没有延误'],
