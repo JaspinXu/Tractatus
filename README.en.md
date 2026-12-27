@@ -84,9 +84,9 @@ Every customer who places at least 3 orders is a member. = 每个提交至少 3 
 
 ![How each model read each rule: a jumble on the left, as people normally write it; even rows on the right, in Tractatus](docs/media/readings.en.svg)
 
-<!-- read-en -->Each rule has two readings, and 6 models read it 3 times each. On the left is how people normally write it: 10 of 19 rules in English and 8 of 16 in Chinese were read in more than one way, and when the same model met the same rule in the other language, its reading changed 28 times out of 96. On the right the two meanings are said in Tractatus, with no introduction to the language: 1255 of 1260 readings were right (99.6%).<!-- / -->
+<!-- read-en -->Each rule has two readings, and 6 models read it 3 times each. On the left is how people normally write it: 10 of 19 rules in English and 7 of 16 in Chinese were read in more than one way, and when the same model met the same rule in the other language, its reading changed 27 times out of 96. On the right the two meanings are said in Tractatus, with no introduction to the language: 1254 of 1260 readings were right (99.5%).<!-- / -->
 
-<!-- cost-en -->Vagueness also costs money: the 3 models that report their usage wrote 7 to 10 times as many tokens per rule on the ordinary wording, all of the difference being hidden thinking.<!-- / -->
+<!-- cost-en -->Vagueness also costs money: the 3 models that report their usage wrote 7 to 11 times as many tokens per rule on the ordinary wording, all of the difference being hidden thinking.<!-- / -->
 
 <!-- write-en --><!-- / -->
 
@@ -130,7 +130,7 @@ npm link         # makes the tractatus command available
 - **One meaning, two coats.** English and Chinese have a grammar each and share one logical form. Translation goes from meaning to words.
 - **There is exactly one world.** The rules are stratified Datalog: they always finish, and the answer does not depend on their order.
 - **A clash is only reported after it has happened.** It works backwards to the conditions under which two rules collide, solves the inequalities for concrete numbers, and runs that situation in the engine.
-- **More than ten thousand combinations, checked cell by cell.** Who, does what, to which ones, in which mood: every cell of the table gets its meaning from a small, separately written semantics, and the compiler has to agree. Three hundred thousand sentences and eighty thousand sums were also built in every way they can be bracketed: if a string can mean two things, it is never accepted.
+- **More than ten thousand combinations, checked cell by cell.** Who, does what, to which ones, in which mood: every cell of the table gets its meaning from a small, separately written semantics, and the compiler has to agree. Some 860,000 sentences and 80,000 sums were also built in every way they can be bracketed: if a string can mean two things, it is never accepted.
 - **No model decides what a text means.** The compiler does. Models help people write, and judge where the text says “You can judge whether …”.
 
 What was chosen, what was not, what it costs, and how it relates to earlier work such as ACE, Logical English and GF: [docs/design.md](docs/design.md) (in Chinese).
