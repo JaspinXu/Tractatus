@@ -299,3 +299,50 @@ export function definite(np: NP): boolean {
     default: return false;
   }
 }
+
+/** 一个条件里直接出现的名词短语，按说出来的先后。 */
+export function fields(c: Cond): NP[] {
+  switch (c.t) {
+    case 'pred': return (c.order ?? c.args.map((_, i) => i)).map((i) => c.args[i]);
+    case 'cmp': return [c.a, c.b];
+    case 'isa': return [c.a];
+    case 'has': return [c.of];
+    case 'there': return [c.np];
+    default: return [];
+  }
+}
+export function refill(c: Cond, xs: NP[]): Cond {
+  switch (c.t) {
+    case 'pred': {
+      const args = [...c.args];
+      (c.order ?? xs.map((_, i) => i)).forEach((i, k) => (args[i] = xs[k]));
+      return { ...c, args };
+    }
+    case 'cmp': return { ...c, a: xs[0], b: xs[1] };
+    case 'isa': return { ...c, a: xs[0] };
+    case 'has': return { ...c, of: xs[0] };
+    case 'there': return { ...c, np: xs[0] };
+    default: return c;
+  }
+}
+/** 定语里的空位换成这个称呼：“小安提交的 __” → “小安提交甲”。里面更小的定语有自己的空位，不动。 */
+export function about(rel: Cond | undefined, who: NP): Cond | undefined {
+  const np = (x: NP): NP => {
+    if (x.t === 'gap') return who;
+    if (x.t === 'attr' || x.t === 'part') return { ...x, of: np(x.of) };
+    if (x.t === 'calc') return { ...x, xs: x.xs.map(np) };
+    return x.t === 'agg' && x.such ? { ...x, such: go(x.such) } : x;
+  };
+  const go = (c: Cond): Cond => {
+    switch (c.t) {
+      case 'and':
+      case 'or':
+      case 'nor':
+      case 'mixed': return { ...c, xs: c.xs.map(go) };
+      case 'apply': return { ...c, subj: np(c.subj) };
+      case 'such': return { ...c, ...(c.when && { when: go(c.when) }), body: go(c.body) };
+      default: return refill(c, fields(c).map(np));
+    }
+  };
+  return rel && go(rel);
+}

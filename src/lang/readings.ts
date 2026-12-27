@@ -8,10 +8,12 @@
  * 展开出来的每一种都必须搭得起来。搭不起来的会在后面被当成“读不通”丢掉，剩下的那种就成了偷偷选的。
  * 所以“有这么一个”一律起个字母，用“有……使得……”来说：它放在哪里都放得下。
  */
-import { fill, mapNP, negate, NEGATED, overAll, ownIn, reroot, root, tangled } from './build.ts';
+import { hung } from './attach.ts';
+import { about, fields, fill, mapNP, negate, NEGATED, overAll, ownIn, refill, reroot, root, tangled } from './build.ts';
 import { Fault } from './fault.ts';
 import type { Lexicon } from './lexicon.ts';
 import { Rat } from './rational.ts';
+import { recall, twice } from './refer.ts';
 import type { AskAst, Ast, Cond, Id, Mode, Noun, NP, Op, RuleAst } from './types.ts';
 
 export interface Reading {
@@ -73,32 +75,6 @@ const kindOf = (x: NP) => {
 /** 会引出东西，或者有管辖范围。 */
 const opens = (x: NP) => !!kindOf(x) || ['new', 'which', 'howmany'].includes(root(x).t);
 
-/** 一个条件里直接出现的名词短语，按说出来的先后。 */
-function fields(c: Cond): NP[] {
-  switch (c.t) {
-    case 'pred': return (c.order ?? c.args.map((_, i) => i)).map((i) => c.args[i]);
-    case 'cmp': return [c.a, c.b];
-    case 'isa': return [c.a];
-    case 'has': return [c.of];
-    case 'there': return [c.np];
-    default: return [];
-  }
-}
-function refill(c: Cond, xs: NP[]): Cond {
-  switch (c.t) {
-    case 'pred': {
-      const args = [...c.args];
-      (c.order ?? xs.map((_, i) => i)).forEach((i, k) => (args[i] = xs[k]));
-      return { ...c, args };
-    }
-    case 'cmp': return { ...c, a: xs[0], b: xs[1] };
-    case 'isa': return { ...c, a: xs[0] };
-    case 'has': return { ...c, of: xs[0] };
-    case 'there': return { ...c, np: xs[0] };
-    default: return c;
-  }
-}
-
 const plain = (n: Full): { noun: Noun; rel?: Cond } => ({ noun: n.noun, ...(n.rel && { rel: n.rel }) });
 const none = (n: Full): NP => ({ t: 'none', ...plain(n) });
 /** 至少一个。 */
@@ -133,28 +109,6 @@ const all = (...xs: (Cond | undefined)[]): Cond => {
   const ys = xs.flatMap((x) => (x ? (x.t === 'and' && !x.spread ? x.xs : [x]) : []));
   return ys.length > 1 ? { t: 'and', xs: ys } : ys[0];
 };
-/** 定语里的空位换成这个称呼：“小安提交的 __” → “小安提交甲”。里面更小的定语有自己的空位，不动。 */
-function about(rel: Cond | undefined, who: NP): Cond | undefined {
-  const np = (x: NP): NP => {
-    if (x.t === 'gap') return who;
-    if (x.t === 'attr' || x.t === 'part') return { ...x, of: np(x.of) };
-    if (x.t === 'calc') return { ...x, xs: x.xs.map(np) };
-    return x.t === 'agg' && x.such ? { ...x, such: go(x.such) } : x;
-  };
-  const go = (c: Cond): Cond => {
-    switch (c.t) {
-      case 'and':
-      case 'or':
-      case 'nor':
-      case 'mixed': return { ...c, xs: c.xs.map(go) };
-      case 'apply': return { ...c, subj: np(c.subj) };
-      case 'such': return { ...c, ...(c.when && { when: go(c.when) }), body: go(c.body) };
-      default: return refill(c, fields(c).map(np));
-    }
-  };
-  return rel && go(rel);
-}
-
 /** 名字、值：写出来就定了是哪一个。 */
 const fixed = (x: NP): boolean => x.t === 'name' || x.t === 'const' || x.t === 'lit';
 /** 状态是草稿、状态是已付款：说的是同一样东西，等于不同的值。一样东西不会同时是两样。 */
@@ -861,94 +815,6 @@ function groupings(xs: Cond[], ops: ('and' | 'or')[]): Cond[] {
   return [by('or'), by('and')];
 }
 
-/** “订单甲……订单甲……”：再说一遍，指的还是甲，不是另外一个。 */
-function recall<T extends RuleAst | AskAst>(ast: T): T {
-  const said = new Map<string, string>();
-  const np = (x: NP): NP => {
-    if (x.t === 'attr' || x.t === 'part') return { ...x, of: np(x.of) };
-    if (x.t === 'calc') return { ...x, xs: x.xs.map(np) };
-    if (x.t === 'new' && x.letter) {
-      if (!x.rel && said.get(x.letter) === JSON.stringify(x.noun)) return { t: 'ref', letter: x.letter };
-      if (!said.has(x.letter)) said.set(x.letter, JSON.stringify(x.noun));
-    }
-    if (x.t === 'agg' && x.such) {
-      said.set(x.letter!, JSON.stringify(x.noun));
-      return { ...x, such: cond(x.such) };
-    }
-    return 'rel' in x && x.rel ? { ...x, rel: cond(x.rel) } : x;
-  };
-  const cond = (c: Cond): Cond => {
-    switch (c.t) {
-      case 'and':
-      case 'or':
-      case 'nor':
-      case 'mixed': return { ...c, xs: c.xs.map(cond) };
-      case 'apply': return { ...c, subj: np(c.subj), body: cond(c.body) };
-      case 'such':
-        said.set(c.letter, JSON.stringify(c.noun));
-        return { ...c, ...(c.when && { when: cond(c.when) }), body: cond(c.body) };
-      case 'isa': return { ...c, a: np(c.a), ...(c.rel && { rel: cond(c.rel) }) };
-      default: return refill(c, fields(c).map(np));
-    }
-  };
-  if (ast.t === 'ask') return { ...ast, ...(ast.c && { c: cond(ast.c) }), ...(ast.np && { np: np(ast.np) }) };
-  return {
-    ...ast,
-    ...(ast.all && { all: ast.all.map(np) }),
-    ...(ast.after && { after: ast.after.map(cond) }),
-    ...(ast.if && { if: cond(ast.if) }),
-    then: ast.then.map((x) => ({ ...x, c: cond(x.c) })),
-    ...(ast.unless && { unless: cond(ast.unless) }),
-  };
-}
-
-/**
- * “If an order is late and an order is damaged”：后一个 an order 是另外一个，还是可能就是刚才那个？
- * 在同一个关系里（a customer refers a customer）不同的记号指不同的东西；隔了一句，就有两说。起了字母的，字母不同就是不同。
- */
-function twice(ast: RuleAst | AskAst, overlap: (a: Id, b: Id) => boolean): void {
-  type One = Extract<NP, { t: 'new' }>;
-  const check = (x: One, seen: One[], near: NP[]) => {
-    // 同一个关系里提到了它（a customer refers the customer），就不会是它
-    const by = (y: One) => near.some((z) => z === y || (z.t === 'ref' && (z.letter ? z.letter === y.letter : z.noun?.kind === y.noun.kind && z.noun.prop === y.noun.prop)));
-    const old = seen.find((y) => overlap(x.noun.kind, y.noun.kind) && !(x.letter && y.letter) && !by(y));
-    if (old) throw new Fault('again-a', { noun: x.letter ? old.noun : x.noun });
-  };
-  const inside = (x: NP, owner: One | undefined, seen: One[]): One[] => {
-    const r = root(x);
-    if (r.t !== 'new') return seen;
-    check(r, seen, owner ? [owner] : []);
-    return r.rel ? walk(r.rel, r, [...seen, r]) : [...seen, r];
-  };
-  const walk = (c: Cond, owner: One | undefined, seen: One[]): One[] => {
-    switch (c.t) {
-      case 'and': return c.xs.reduce((s, x) => walk(x, owner, s), seen);
-      case 'or':
-      case 'nor':
-      case 'mixed':
-        c.xs.forEach((x) => walk(x, owner, seen));
-        return seen;
-      case 'such': return seen;
-      case 'apply': {
-        const r = root(c.subj);
-        const next = inside(c.subj, owner, seen);
-        return walk(c.body, r.t === 'new' ? r : owner, next);
-      }
-      default: {
-        // 同一个关系里的几样，彼此不必再问
-        const here = fields(c).map(root);
-        const mine = here.filter((x): x is One => x.t === 'new');
-        mine.forEach((x) => check(x, seen, [...here, ...(owner && here.some((y) => y.t === 'gap') ? [owner] : [])]));
-        return mine.reduce((s, x) => (x.rel ? walk(x.rel, x, s) : s), [...seen, ...mine]);
-      }
-    }
-  };
-  let seen: One[] = [];
-  if (ast.t === 'ask') return void (ast.c && walk(ast.c, undefined, seen));
-  for (const x of ast.all ?? []) if (x.t === 'new') seen = [...seen, x];
-  for (const c of [...(ast.after ?? []), ast.if, ast.unless]) if (c) seen = walk(c, undefined, seen);
-}
-
 /** 这句话里头一处“小安和小博”：都算在内的那种说法，和有一个就算的那种。 */
 function listed(c: Cond): [Cond, Cond] | undefined {
   const one = (x: NP): x is List => x.t === 'list' && x.op === 'and' && !x.all && !x.none;
@@ -961,67 +827,6 @@ function listed(c: Cond): [Cond, Cond] | undefined {
   const xs = fields(c);
   const k = xs.findIndex(one);
   return k < 0 ? undefined : both((x) => refill(c, xs.map((y, i) => (i === k ? x : y))), xs[k] as List);
-}
-
-/**
- * 定语说的是谁？
- *   the boss of an employee who is a manager / 是主管的员工的上级：是主管的，是这位员工，还是他的上级？
- *   a member or a student who refers Ann / 推荐小安的会员或学生：推荐小安的，是紧挨着的那种人，还是两种都要？
- * 说的是上级时，写成“其上级是主管的员工”。叠着几个定语时，说在外面的才够得着上级。
- */
-function hung(ast: Ast, lex: Words): Ast[] {
-  if (!JSON.stringify(ast).includes('"hangs"')) return [ast];
-  const mix = <T>(xs: T[][]): T[][] => xs.reduce<T[][]>((out, x) => out.flatMap((a) => x.map((b) => [...a, b])).slice(0, MAX), [[]]);
-  const join = (xs: Cond[]): Cond | undefined => (xs.length > 1 ? { t: 'and', xs } : xs[0]);
-  /** 一个词的定语，分成挂在它身上的从句，和别的。 */
-  const parts = (rel: Cond | undefined) => {
-    const xs = !rel ? [] : rel.hangs ? [rel] : rel.t === 'and' ? rel.xs : [];
-    return { xs, loose: xs.filter((x) => x.hangs) };
-  };
-  const climb = (n: NP, path: Id[]): NP[] => {
-    const { xs, loose } = parts('rel' in n ? n.rel : undefined);
-    const out = [n];
-    let at: NP = { t: 'gap' };
-    for (const attr of path) {
-      at = { t: 'attr', attr, of: at };
-      if (lex.attrs.get(attr)!.type.k !== 'obj') continue;
-      const who = at;
-      loose.forEach((_, k) => out.push({ ...n, rel: join(xs.map((x) => (loose.slice(0, k + 1).includes(x) ? about(x, who)! : x))) } as NP));
-    }
-    return out.map((y) => path.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), y));
-  };
-  /** 会员或推荐小安的学生 → 推荐小安的（会员或学生）。 */
-  const spread = (x: List): NP[] => {
-    const news = x.xs.filter((y): y is Extract<NP, { t: 'new' }> => y.t === 'new');
-    const from = news.find((y, i) => parts(y.rel).loose.some((z) => (z.hangs === 'after' ? i === news.length - 1 : i === 0)));
-    if (!from || news.length < 2) return [x];
-    const { loose } = parts(from.rel);
-    return [x, { ...x, xs: x.xs.map((y) => (y.t === 'new' && y !== from ? { ...y, rel: join([...(y.rel ? [y.rel] : []), ...loose]) } : y)) }];
-  };
-  /** is a member or a student who refers Ann */
-  const over = (x: Extract<Cond, { t: 'or' }>): Cond[] => {
-    const last = x.xs.at(-1)!;
-    const { xs, loose } = parts(last.t === 'isa' ? last.rel : undefined);
-    // is Ann or a student who …：名字不用定语来说清是哪一个
-    const kindly = (y: Cond) => y.t === 'isa' || (y.t === 'pred' && !!lex.verb(lex.preds.get(y.pred)!, 'en').noun);
-    if (last.t !== 'isa' || loose[0]?.hangs !== 'after' || !x.xs.every(kindly)) return [x];
-    const { rel: _, ...bare } = last;
-    const rest = join(xs.filter((y) => !loose.includes(y)));
-    return [x, { t: 'and', apart: true, xs: [{ ...x, xs: [...x.xs.slice(0, -1), { ...bare, ...(rest && { rel: rest }) }] }, ...loose.map((y) => about(y, last.a)!)] }];
-  };
-  const go = (x: unknown): unknown[] => {
-    if (Array.isArray(x)) return mix(x.map(go));
-    if (!x || typeof x !== 'object') return [x];
-    let r = x as NP;
-    const path: Id[] = [];
-    for (; r.t === 'attr'; r = r.of) path.unshift(r.attr);
-    if (path.length) return go(r).flatMap((n) => climb(n as NP, path));
-    const keys = Object.keys(x);
-    const same = mix(keys.map((k) => go((x as Record<string, unknown>)[k]))).map((vs) => Object.fromEntries(keys.map((k, i) => [k, vs[i]])));
-    const { t } = x as { t?: string };
-    return t === 'list' ? same.flatMap((y) => spread(y as List)) : t === 'or' ? same.flatMap((y) => over(y as Extract<Cond, { t: 'or' }>)) : same;
-  };
-  return go(ast) as Ast[];
 }
 
 /** 除了“后半句说的是谁”，没有别的分歧。 */
@@ -1110,36 +915,4 @@ function tuck(ast: RuleAst): RuleAst {
   const inner = last.t === 'apply' ? { ...last, subj: reroot(last.subj, it) } : refill(last, fields(last).map((x, i) => (i ? x : reroot(x, it))));
   const every: Cond = { t: 'such', all: true, noun: s.noun, letter: '~~0', when: all(about(s.rel, it), not), body: inner, made: true };
   return { ...rest, then: [{ ...first, c: { ...c, body: all(...parts.slice(0, -1), every) } }] };
-}
-
-/**
- * “If an order is damaged or the order is late, then …”：在“或”的一支里引出来的东西，别处又指回它。
- * 只当作这一支里的“有一个”就说不通，能说通的只有一种：整句话都在说它。把它提到句首。
- */
-export function shared(ast: RuleAst, noun: Noun | undefined, letter: string | undefined): RuleAst | null {
-  if (!ast.if) return null;
-  let found: Extract<NP, { t: 'new' }> | undefined;
-  const same = (x: NP) => x.t === 'new' && (letter ? x.letter === letter : !!noun && !x.letter && x.noun.kind === noun.kind && x.noun.prop === noun.prop);
-  const ref = (): NP => (letter ? { t: 'ref', letter } : { t: 'ref', noun: noun! });
-  const go = (c: Cond, inOr: boolean): Cond => {
-    if (c.t === 'or') return { ...c, xs: c.xs.map((x) => go(x, true)) };
-    if (c.t === 'and') return { ...c, xs: c.xs.map((x) => go(x, inOr)) };
-    if (!inOr || found || c.t === 'such' || c.t === 'nor' || c.t === 'mixed') return c;
-    const extra: Cond[] = [];
-    const out = mapNP(c, (x) => {
-      if (found || !same(x)) return undefined;
-      found = x as Extract<NP, { t: 'new' }>;
-      if (found.rel) extra.push(about(found.rel, ref())!);
-      return ref();
-    });
-    return extra.length ? { t: 'and', xs: [...extra, out] } : out;
-  };
-  const cond = go(ast.if, false);
-  if (!found) return null;
-  // “如果小安提交某订单，或 O1 延误，则为该订单退款”：另一支没有说到它，“该订单”就没有着落
-  const it1 = JSON.stringify(ref());
-  const missing = (c: Cond): boolean => (c.t === 'or' ? c.xs.some((x) => JSON.stringify(x).includes(it1)) && !c.xs.every((x) => JSON.stringify(x).includes(it1)) : c.t === 'and' ? c.xs.some(missing) : false);
-  if (missing(cond)) return null;
-  const it: NP = letter ? { t: 'new', noun: found.noun, letter } : { t: 'each', noun: found.noun };
-  return { ...ast, all: [...(ast.all ?? []), it], if: cond };
 }

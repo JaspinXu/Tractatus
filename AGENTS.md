@@ -46,6 +46,7 @@ src/lang/   语言（只有 compile.ts 用到 logic/rules.ts）
   build.ts       两种文法共用的小工具：否定、并列、名词短语
   en.ts zh.ts    两种表层：文法（文字→AST）、定义句、呈现（AST→文字）；surfaces.ts 把它们放在一起
   readings.ts    结构歧义：把一句话的每种读法展开成 AST；any/任何、并列的名字也在这里定意思
+  attach.ts      定语说的是谁；refer.ts 指代
   elaborate.ts   AST→逻辑式：类型、指代、辖域、“不同的记号，不同的东西”
   canon.ts       逻辑式→最直白的 AST（列读法、写证明、翻译兜底）
   identity.ts    规范形和指纹；bones.ts 逻辑记号

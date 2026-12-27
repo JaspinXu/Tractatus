@@ -1,0 +1,127 @@
+/**
+ * 指代：同一个字母再说一遍，还是那一个；隔了一句又说“某订单”，说不清是不是同一个；
+ * 在“或”的一支里引出来的东西，别处又指回它。
+ */
+import { about, fields, mapNP, refill, root } from './build.ts';
+import { Fault } from './fault.ts';
+import type { AskAst, Cond, Id, Noun, NP, RuleAst } from './types.ts';
+
+/** “订单甲……订单甲……”：再说一遍，指的还是甲，不是另外一个。 */
+export function recall<T extends RuleAst | AskAst>(ast: T): T {
+  const said = new Map<string, string>();
+  const np = (x: NP): NP => {
+    if (x.t === 'attr' || x.t === 'part') return { ...x, of: np(x.of) };
+    if (x.t === 'calc') return { ...x, xs: x.xs.map(np) };
+    if (x.t === 'new' && x.letter) {
+      if (!x.rel && said.get(x.letter) === JSON.stringify(x.noun)) return { t: 'ref', letter: x.letter };
+      if (!said.has(x.letter)) said.set(x.letter, JSON.stringify(x.noun));
+    }
+    if (x.t === 'agg' && x.such) {
+      said.set(x.letter!, JSON.stringify(x.noun));
+      return { ...x, such: cond(x.such) };
+    }
+    return 'rel' in x && x.rel ? { ...x, rel: cond(x.rel) } : x;
+  };
+  const cond = (c: Cond): Cond => {
+    switch (c.t) {
+      case 'and':
+      case 'or':
+      case 'nor':
+      case 'mixed': return { ...c, xs: c.xs.map(cond) };
+      case 'apply': return { ...c, subj: np(c.subj), body: cond(c.body) };
+      case 'such':
+        said.set(c.letter, JSON.stringify(c.noun));
+        return { ...c, ...(c.when && { when: cond(c.when) }), body: cond(c.body) };
+      case 'isa': return { ...c, a: np(c.a), ...(c.rel && { rel: cond(c.rel) }) };
+      default: return refill(c, fields(c).map(np));
+    }
+  };
+  if (ast.t === 'ask') return { ...ast, ...(ast.c && { c: cond(ast.c) }), ...(ast.np && { np: np(ast.np) }) };
+  return {
+    ...ast,
+    ...(ast.all && { all: ast.all.map(np) }),
+    ...(ast.after && { after: ast.after.map(cond) }),
+    ...(ast.if && { if: cond(ast.if) }),
+    then: ast.then.map((x) => ({ ...x, c: cond(x.c) })),
+    ...(ast.unless && { unless: cond(ast.unless) }),
+  };
+}
+
+/**
+ * “If an order is late and an order is damaged”：后一个 an order 是另外一个，还是可能就是刚才那个？
+ * 在同一个关系里（a customer refers a customer）不同的记号指不同的东西；隔了一句，就有两说。起了字母的，字母不同就是不同。
+ */
+export function twice(ast: RuleAst | AskAst, overlap: (a: Id, b: Id) => boolean): void {
+  type One = Extract<NP, { t: 'new' }>;
+  const check = (x: One, seen: One[], near: NP[]) => {
+    // 同一个关系里提到了它（a customer refers the customer），就不会是它
+    const by = (y: One) => near.some((z) => z === y || (z.t === 'ref' && (z.letter ? z.letter === y.letter : z.noun?.kind === y.noun.kind && z.noun.prop === y.noun.prop)));
+    const old = seen.find((y) => overlap(x.noun.kind, y.noun.kind) && !(x.letter && y.letter) && !by(y));
+    if (old) throw new Fault('again-a', { noun: x.letter ? old.noun : x.noun });
+  };
+  const inside = (x: NP, owner: One | undefined, seen: One[]): One[] => {
+    const r = root(x);
+    if (r.t !== 'new') return seen;
+    check(r, seen, owner ? [owner] : []);
+    return r.rel ? walk(r.rel, r, [...seen, r]) : [...seen, r];
+  };
+  const walk = (c: Cond, owner: One | undefined, seen: One[]): One[] => {
+    switch (c.t) {
+      case 'and': return c.xs.reduce((s, x) => walk(x, owner, s), seen);
+      case 'or':
+      case 'nor':
+      case 'mixed':
+        c.xs.forEach((x) => walk(x, owner, seen));
+        return seen;
+      case 'such': return seen;
+      case 'apply': {
+        const r = root(c.subj);
+        const next = inside(c.subj, owner, seen);
+        return walk(c.body, r.t === 'new' ? r : owner, next);
+      }
+      default: {
+        // 同一个关系里的几样，彼此不必再问
+        const here = fields(c).map(root);
+        const mine = here.filter((x): x is One => x.t === 'new');
+        mine.forEach((x) => check(x, seen, [...here, ...(owner && here.some((y) => y.t === 'gap') ? [owner] : [])]));
+        return mine.reduce((s, x) => (x.rel ? walk(x.rel, x, s) : s), [...seen, ...mine]);
+      }
+    }
+  };
+  let seen: One[] = [];
+  if (ast.t === 'ask') return void (ast.c && walk(ast.c, undefined, seen));
+  for (const x of ast.all ?? []) if (x.t === 'new') seen = [...seen, x];
+  for (const c of [...(ast.after ?? []), ast.if, ast.unless]) if (c) seen = walk(c, undefined, seen);
+}
+
+/**
+ * “If an order is damaged or the order is late, then …”：在“或”的一支里引出来的东西，别处又指回它。
+ * 只当作这一支里的“有一个”就说不通，能说通的只有一种：整句话都在说它。把它提到句首。
+ */
+export function shared(ast: RuleAst, noun: Noun | undefined, letter: string | undefined): RuleAst | null {
+  if (!ast.if) return null;
+  let found: Extract<NP, { t: 'new' }> | undefined;
+  const same = (x: NP) => x.t === 'new' && (letter ? x.letter === letter : !!noun && !x.letter && x.noun.kind === noun.kind && x.noun.prop === noun.prop);
+  const ref = (): NP => (letter ? { t: 'ref', letter } : { t: 'ref', noun: noun! });
+  const go = (c: Cond, inOr: boolean): Cond => {
+    if (c.t === 'or') return { ...c, xs: c.xs.map((x) => go(x, true)) };
+    if (c.t === 'and') return { ...c, xs: c.xs.map((x) => go(x, inOr)) };
+    if (!inOr || found || c.t === 'such' || c.t === 'nor' || c.t === 'mixed') return c;
+    const extra: Cond[] = [];
+    const out = mapNP(c, (x) => {
+      if (found || !same(x)) return undefined;
+      found = x as Extract<NP, { t: 'new' }>;
+      if (found.rel) extra.push(about(found.rel, ref())!);
+      return ref();
+    });
+    return extra.length ? { t: 'and', xs: [...extra, out] } : out;
+  };
+  const cond = go(ast.if, false);
+  if (!found) return null;
+  // “如果小安提交某订单，或 O1 延误，则为该订单退款”：另一支没有说到它，“该订单”就没有着落
+  const it1 = JSON.stringify(ref());
+  const missing = (c: Cond): boolean => (c.t === 'or' ? c.xs.some((x) => JSON.stringify(x).includes(it1)) && !c.xs.every((x) => JSON.stringify(x).includes(it1)) : c.t === 'and' ? c.xs.some(missing) : false);
+  if (missing(cond)) return null;
+  const it: NP = letter ? { t: 'new', noun: found.noun, letter } : { t: 'each', noun: found.noun };
+  return { ...ast, all: [...(ast.all ?? []), it], if: cond };
+}
