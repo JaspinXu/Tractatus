@@ -47,3 +47,31 @@ No order whose total is less than 5 is free.`);
   const [way] = settle(p, conflicts(p)[0]);
   assert.equal(way.text.en, "Every order that is late is free, unless the order is damaged or the order's total is less than 5.");
 });
+
+test('改完以后，赢的那条得真的说了算', () => {
+  // 第二条要先有罚金才定得出罚金：根本不收，就不会有“改了反而算不出来”的办法
+  const cap = compile(`A loan is a kind of thing. SGD is a unit. A loan has a value in SGD. A loan has a fine in SGD. A loan has an age in days.
+For every loan, the loan's fine is 1 SGD per day × the loan's age.
+If a loan's fine is more than the loan's value, then the loan's fine is the loan's value.`);
+  assert.deepEqual(cap.problems.map((x) => x.code), ['needs-itself']);
+});
+
+test('让步的条件里引出了别的东西，用“某……该……”说', () => {
+  const p = compile(`理赔是一种事物。保单是一种事物。元是一种单位。理赔可以针对保单。理赔可以是欺诈的。理赔有损失额，以元计。保单有免赔额，以元计。理赔有赔付额，以元计。
+如果某理赔针对某保单，且该理赔的损失额超过该保单的免赔额，则该理赔的赔付额是 100 元。
+如果某理赔是欺诈的，则该理赔的赔付额是 0 元。`);
+  assert.deepEqual(conflicts(p).flatMap((c) => settle(p, c)).map((w) => w.text.zh), [
+    '如果某理赔针对某保单，且该理赔的损失额超过该保单的免赔额，则该理赔的赔付额是 100 元，除非该理赔是欺诈的。',
+    '如果某理赔是欺诈的，则该理赔的赔付额是 0 元，除非该理赔针对某保单且该理赔的损失额超过该保单的免赔额。',
+  ]);
+});
+
+test('两条要求谁让谁', () => {
+  const p = compile(`A deploy is a kind of thing. An engineer is a kind of thing. An engineer can approve a deploy. A deploy can be frozen. A deploy can be risky.
+Every deploy that is risky must be approved by at least 1 engineer.
+No engineer may approve a deploy that is frozen.`);
+  assert.deepEqual(settle(p, conflicts(p)[0]).map((w) => w.text.en), [
+    'If a deploy is risky and the deploy is not frozen, then at least 1 engineer must approve the deploy.',
+    'For every deploy and every engineer, if the deploy is frozen and the deploy is not risky, then the engineer must not approve the deploy.',
+  ]);
+});

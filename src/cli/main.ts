@@ -74,6 +74,11 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
   const nos = (items: number[]) => [...items].sort((a, b) => a - b).map((i) => p.items[i].no);
   const and = (xs: string[]) => (lang === 'en' ? xs.join(' and ') : xs.join('、'));
 
+  const heading = (c: Conflict) => {
+    const who = and(nos(c.items));
+    if (c.sides && c.sides[0] === c.sides[1]) return say(lang, `${nos([c.sides[0]])[0]} clashes with itself`, `第 ${nos([c.sides[0]])[0]} 句会和自己撞上`);
+    return c.kind === 'torn' ? say(lang, `${who} cannot both be met`, `第 ${who} 句没法同时做到`) : say(lang, `${who} clash`, `第 ${who} 句会撞上`);
+  };
   for (const x of r.problems) {
     const at = src.at(x.a);
     const it = p.items[x.item];
@@ -86,10 +91,11 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
       continue;
     }
     out.push([
-      `${red('⚡')} ${say(lang, `${and(nos(c.items))} clash`, `第 ${and(nos(c.items))} 句会撞上`)}`,
+      `${red('⚡')} ${heading(c)}`,
       quote(c.items),
       `     ${dim(say(lang, 'When ', '情形 '))} ${c.scene}`,
       `     ${dim(say(lang, 'Then ', '结果 '))} ${red(c.text)}`,
+      ...(c.advice ? [`     ${c.advice}`] : []),
       ...settle(p, c).map((w, i) => `${i ? '' : `     ${dim(say(lang, 'To settle it, say which one wins:', '谁让谁，由你定：'))}\n`}       ${bold(say(lang, `${p.items[w.wins].no} wins`, `以 ${p.items[w.wins].no} 为准`))}   ${p.items[w.item].no.padEnd(5)} ${indent(w.text[p.items[w.item].lang], '             ')}`),
     ].join('\n'));
   }
@@ -107,7 +113,9 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
     out.push(rows.join('\n'));
   }
   if (r.needs.length) out.push(`${say(lang, 'To find out first', '要先弄清楚')}\n${r.needs.map((n) => `  · ${n.text}`).join('\n')}`);
-  if (r.todo.length) out.push(`${say(lang, 'To do', '要做的')}\n${r.todo.map((t) => `  → ${t.text}  ${dim(`(${p.items[t.item].no})`)}`).join('\n')}`);
+  // 还有没理清的，就一件也不做；列出来只是告诉人理清之后会怎样
+  const go = r.sound && !cs.some((c) => c.kind !== 'never');
+  if (r.todo.length) out.push(`${go ? say(lang, 'To do', '要做的') : say(lang, 'Nothing is done until this is settled. After that:', '理清之前，一件也不做。理清之后要做的：')}\n${r.todo.map((t) => `  → ${t.text}  ${dim(`(${p.items[t.item].no})`)}`).join('\n')}`);
 
   const said = p.items.filter((x) => x.id).length;
   const rules = new Set(lawsOf(p).filter((l) => l.rule.vars.length).map((l) => l.item)).size;

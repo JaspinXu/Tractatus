@@ -124,8 +124,8 @@ const listStop: Check = (x) => {
   return cut ? new Fault('list-stop', {}, toks.length - 1) : undefined;
 };
 
-/** Is O1 not late or damaged? */
-const notAsked: Check = (x) => (x.en && x.end === '?' && x.find('not') >= 0 ? new Fault('not-asked', {}, x.find('not')) : undefined);
+/** Is O1 not late or damaged? 问哪些、问多少的，带“不”没关系。 */
+const notAsked: Check = (x) => (x.en && x.end === '?' && !['which', 'how', 'what', 'who', 'why'].includes(x.toks[0].s) && x.find('not') >= 0 ? new Fault('not-asked', {}, x.find('not')) : undefined);
 
 /** Refund O1 if O2 is late and thank Ann、则感谢小安或为 O1 退款：后面这半句吩咐归谁管？ */
 const conduct: Check = (x) => {
@@ -166,7 +166,7 @@ const hasWho: Check = (x) => {
 /** Ann must not work a shift：定义里说的是 work a shift on a date，还差一截。 */
 const needsMore: Check = (x) => {
   // 半句话在哪里收尾
-  const ends = !x.en ? [] : [...x.toks.keys(), x.toks.length].filter((i) => i > 1 && i <= (x.atEnd ? Infinity : x.far + 1) && (i === x.toks.length || [',', 'then', 'unless', 'and', 'or'].includes(x.toks[i].s)));
+  const ends = !x.en ? [] : [...x.toks.keys(), x.toks.length].filter((i) => i > 1 && i <= (x.atEnd ? Infinity : x.far + 1) && (i === x.toks.length || [',', 'then', 'unless', 'and', 'or', 'may', 'must', 'is', 'are'].includes(x.toks[i].s)));
   for (const p of ends.length ? x.verbs() : []) {
     if (p.places.length < 3) continue;
     const [first, , ...rest] = x.L.verb(p, 'en').parts;
@@ -429,7 +429,8 @@ const wordsEn: Check = (x) => {
     // placed by Ann 里的 by 说的是谁做的；by 2026-03-31 才说不清那天算不算
     // users who … 里的 who 也一样
     const plain = (t.s === 'that' && (!L.nouns('en', 'sg', toks, i + 1).length || !!x.nounBefore(i))) || (['who', 'whom', 'which', 'whose'].includes(t.s) && (!!x.nounBefore(i) || !!pluralBefore(x, i))) || (t.s === 'by' && !['num', 'date'].includes(toks[i + 1]?.k) && !L.constWords('en', toks, i + 1).some((h) => L.consts.get(h.v)!.type.k === 'date'));
-    const trap = plain ? undefined : x.trap(i);
+    // No nurse may …：may 在这里没有毛病，毛病在后面
+    const trap = plain || (t.s === 'may' && ['no', 'neither'].includes(toks[0].s)) ? undefined : x.trap(i);
     if (trap && (!known || t.s === 'by' || (i >= far - 1 && i <= far + 1 && !x.known(i)))) return new Fault('trap', { word: x.text(i, i + trap.n), trap: trap.trap }, i);
     if (known) continue;
     const pred = verbOf(t.s, x);

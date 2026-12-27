@@ -40,12 +40,14 @@ export interface Report {
   answers: Answer[];
   /** 写在问题后面的答案，和算出来的不一样。 */
   failed: Finding[];
-  /** 该做的事。还有不知道的事时是空的：没弄清楚之前不动手。 */
+  /** 该做的事。还有不知道的事时是空的：没弄清楚之前不动手。sound 才能真的去做。 */
   todo: Todo[];
   /** 还需要知道什么：文字里写明“你可以查询 / 判断”的那些，而且确实用得着。 */
   needs: { need: Need; text: string }[];
   /** 读不懂的句子，和自己否定自己的规则。 */
   problems: Problem[];
+  /** 都读得懂，没有又是又不是，要求也都做到了：这样才动手。 */
+  sound: boolean;
   ok: boolean;
 }
 
@@ -129,15 +131,16 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
 
   const names = new Map([...p.lex.names.keys()].map((id, i) => [id, i]));
   const todo = [...p.lex.preds.values()].filter((a) => a.action).flatMap((a) => world.rel(a.id).all.map((t) => ({ a, t })))
-    .filter(({ a, t }) => !world.tuple(a.id, t.xs, true))
+    // 做过的不再做；又说要做又说不要做的，等理清了再说
+    .filter(({ a, t }) => !world.tuple(a.id, t.xs, true) && !world.denial(a.id, t.xs))
     .map(({ a, t }): Todo => ({ act: a.id, args: t.xs, text: at(t.why.law!.item).order(a.id, t.xs), item: t.why.law!.item }))
     .sort((a, b) => a.item - b.item || a.args.map((x, i) => (names.get(x) ?? 0) - (names.get(b.args[i]) ?? 0)).find((d) => d) || 0);
 
   const ui = at(Math.max(0, p.items.findIndex((x) => x.sense)));
   const needs = [...world.needs.values()].map((need) => ({ need, text: ui.question(need) }));
   if (needs.length) todo.length = 0;
-  const ok = !problems.length && !clashes.length && !broken.length && !failed.length;
-  return { program: p, world, clashes, broken, missing, answers, failed, todo, needs, problems, ok };
+  const sound = !problems.length && !clashes.length && !broken.length;
+  return { program: p, world, clashes, broken, missing, answers, failed, todo, needs, problems, sound, ok: sound && !failed.length };
 }
 
 const lower = (s: string, p: Program) => ([...p.lex.names.values()].some((n) => Object.values(n.forms).some((f) => s.startsWith(f))) ? s : s[0].toLowerCase() + s.slice(1));
@@ -157,7 +160,8 @@ function reply(w: World, t: Teller, s: Extract<Sense, { t: 'ask' }>): Omit<Answe
   const none = t.lang === 'en' ? 'None.' : '没有。';
   if (s.x) {
     const v = w.term(s.x, new Map());
-    return { values: v === undefined ? [] : [v], text: v === undefined ? none : `${t.value(v, s.x)}${t.stop}` };
+    const lost = v === undefined ? t.lacks(s.x, new Map()) : undefined;
+    return { values: v === undefined ? [] : [v], text: v === undefined ? (lost ? `${lost}${t.stop}` : none) : `${t.value(v, s.x)}${t.stop}` };
   }
   const f = s.f!;
   if (s.free) {
@@ -176,7 +180,9 @@ function reply(w: World, t: Teller, s: Extract<Sense, { t: 'ask' }>): Omit<Answe
     w.asking = true;
     return { yes: !!env, text };
   }
-  return { yes: !!env, text: env ? (t.lang === 'en' ? 'Yes.' : '是。') : t.lang === 'en' ? 'No.' : '不是。' };
+  // 比不出来的，说清是因为缺了什么
+  const lost = !env && f.t === 'cmp' ? t.lacks(f.a, new Map()) ?? t.lacks(f.b, new Map()) : undefined;
+  return { yes: !!env, text: env ? (t.lang === 'en' ? 'Yes.' : '是。') : `${t.lang === 'en' ? 'No.' : '不是。'}${lost ? `${t.lang === 'en' ? ' ' : ''}${lost}${t.stop}` : ''}` };
 }
 /** 问句里顺带引入的东西，只要有就行。 */
 const locals = (s: Extract<Sense, { t: 'ask' }>): Form[] => s.vars.map((x): Form => ({ t: 'cmp', op: '=', a: { t: 'var', v: x.v }, b: { t: 'var', v: x.v } }));

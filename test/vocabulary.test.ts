@@ -47,6 +47,15 @@ A test can cover a file. = 测试可以覆盖文件。
 You can edit a file. = 你可以编辑文件。
 You can run a test. = 你可以运行测试。`;
 
+const WARDS = `A ward is a kind of thing. = 病房是一种事物。
+A patient is a kind of thing. = 病人是一种事物。
+A nurse is a kind of thing. = 护士是一种事物。
+A patient can stay in a ward. = 病人可以住在病房。
+A nurse can look after a patient. = 护士可以照看病人。
+A dose is a kind of thing. A nurse can give a dose. A nurse can witness a dose.
+mg is a unit. A dose has an amount in mg.
+P1 is a patient. D1 is a dose.`;
+
 const last = (words: string, text: string) => {
   const p = compile(`${words}\n${text}`);
   const bad = p.problems.find((x) => x.item !== p.items.length - 1);
@@ -70,6 +79,13 @@ const TAKEN: [words: string, text: string, en: string, zh: string][] = [
   [LAW, '对于每个公司，该公司的负债 + 该公司的或有负债必须低于 100 新元。', 'For every 公司, the 公司\'s 负债 + the 公司\'s 或有负债 must be less than 100 新元.', '对于每个公司，该公司的负债 + 该公司的或有负债必须低于 100 新元。'],
   [LAW, '小王是有权限的。', '小王 is 有权限.', '小王是有权限的。'],
   [LAW, '核销每个不良贷款。', '核销 every 不良贷款.', '核销每个不良贷款。'],
+  // “有”是什么关系，定语里说了
+  [WARDS, '任何病房都不得有超过 2 个住在该病房的病人。', 'For every ward, there must be at most 2 patients who stay in the ward.', '对于每个病房，必须有至多 2 个住在该病房的病人。'],
+  [WARDS, 'If a ward has no patient who stays in the ward, then P1 stays in the ward.', 'For every ward, if no patient stays in the ward, then P1 stays in the ward.', '对于每个病房，如果任何病人都不住在该病房，则 P1 住在该病房。'],
+  // 说的是同一剂
+  [WARDS, 'No nurse may both give a dose and witness the dose.', 'For every dose and every nurse, it must hold that the nurse does not give the dose or the nurse does not witness the dose.', '对于每个 dose 和每个护士，必须满足：该护士没有 give 该 dose，或该护士没有 witness 该 dose。'],
+  // 缩写的单位不加 s
+  [WARDS, "D1's amount is 90 mg.", "D1's amount is 90 mg.", 'D1 的 amount 是 90 mg。'],
 ];
 for (const [words, text, en, zh] of TAKEN) {
   test(`收下：${text}`, () => {
@@ -104,6 +120,9 @@ const WHY: [words: string, text: string, code: string, hint: string][] = [
   [LAW, '任何当事人都不得签署和解协议。', 'bare-noun', '任何和解协议'],
   [LAW, '每个公司的负债 + 该公司的或有负债都必须低于 100 新元。', 'quantified-sum', '对于每个公司'],
   [LAW, '小王有权限。', 'say-is', '是有权限的'],
+  [WARDS, 'Every ward must have at most 2 patients.', 'phrase', 'how are the two related'],
+  [WARDS, 'If a nurse gives a dose and every ward has at least 1 patient that the nurse looks after, then P1 stays in every ward.', 'has-what', 'who stay in the ward'],
+  [WARDS, 'No nurse who is not trained may run a ward.', 'undefined', 'trained'],
 ];
 for (const [words, text, code, hint] of WHY) {
   test(`说得出缘故：${text}`, () => {

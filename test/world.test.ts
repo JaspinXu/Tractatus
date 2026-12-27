@@ -104,7 +104,7 @@ Ann, Bob and Cat are people.`;
 });
 
 test('可能没有的属性', () => {
-  assert.deepEqual(answers(`${SHOP} O1's coupon is "X10". Which orders have a coupon? Is O1's coupon "X10"? Is O2's coupon "X10"? What is O2's coupon?`), ['O1.', 'Yes.', 'No.', 'None.']);
+  assert.deepEqual(answers(`${SHOP} O1's coupon is "X10". Which orders have a coupon? Is O1's coupon "X10"? Is O2's coupon "X10"? What is O2's coupon?`), ['O1.', 'Yes.', 'No. O2 has no coupon.', 'O2 has no coupon.']);
 });
 
 test('要做的事：按句子的先后，不重复；做完一件才轮到下一件', () => {
@@ -267,4 +267,33 @@ If every order is late and O1 is damaged, then Ann is a member.`.replace('Ann is
     '(∀o:order ✓refund(o)) → !thank(Ann)',
     '(∀o:order late(o)) ∧ damaged(O1) → member(Ann)',
   ]);
+});
+
+test('合计里缺了一个数，就算不出来：不当它是 0，也不照着去做', () => {
+  const r = run(`员工是一种事物。部门是一种事物。元是一种单位。员工有月薪，以元计。员工有部门。员工可以有奖金，以元计。部门有预算，以元计。你可以为部门拨款。
+对于每个部门，如果部门是该部门的员工的月薪之和不超过该部门的预算，则为该部门拨款。
+研发部是部门。研发部的预算是 25000 元。
+张三、李四是员工。张三的部门是研发部。李四的部门是研发部。张三的月薪是 20000 元。张三的奖金是 100 元。
+部门是研发部的员工的月薪之和是多少？
+部门是研发部的员工的月薪之和超过 30000 元吗？
+部门是研发部的员工的月薪之和不超过 30000 元吗？
+部门是研发部的员工的奖金之和是多少？`);
+  assert.deepEqual(r.answers.map((a) => a.text), ['没有给出李四的月薪。', '不是。没有给出李四的月薪。', '不是。没有给出李四的月薪。', '100 元。']);
+  assert.deepEqual(r.todo, []);
+});
+
+test('负数，和百分比相加', () => {
+  assert.deepEqual(answers(`A freezer is a kind of thing. degree is a unit. A freezer has a temperature in degrees. A freezer can be safe. The base rate is 4%.
+B1 is a freezer. B1's temperature is -80 degrees.
+If a freezer's temperature is at most -60 degrees, then the freezer is safe.
+Is B1 safe? What is B1's temperature + 5 degrees? What is the base rate + 1%?`), ['Yes.', '-75 degrees.', '5%.']);
+});
+
+test('同一件事几句话都说不行，每一句都指出来', () => {
+  const r = run(`A loan is a kind of thing. A loan can be flagged. A loan can be a mortgage. A loan can be old. You can freeze a loan.
+If a loan is flagged, then freeze the loan.
+Do not freeze any loan that is a mortgage. Do not freeze any loan that is old.
+A1 and A2 are loans. A1 is flagged. A2 is flagged. A2 is a mortgage. A2 is old.`);
+  assert.deepEqual(r.clashes.map((c) => c.items.map((i) => r.program.items[i].no).join('×')), ['6×7', '6×8']);
+  assert.deepEqual([r.sound, r.todo.map((t) => t.text)], [false, ['Freeze A1.']], '又说做又说不做的，不列进要做的');
 });

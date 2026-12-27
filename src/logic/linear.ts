@@ -35,8 +35,8 @@ interface Bound {
   strict: boolean;
 }
 
-/** 解出每个未知数；无解返回 null。 */
-export function solve(cons: Con[], xs: string[]): Map<string, Rat> | null {
+/** 解出每个未知数；无解返回 null。whole：哪些只能是整数（日期）。 */
+export function solve(cons: Con[], xs: string[], whole: ReadonlySet<string> = new Set()): Map<string, Rat> | null {
   let open = cons;
   const back: { x: string; eq?: Lin; low: Bound[]; high: Bound[] }[] = [];
   for (const x of xs) {
@@ -84,13 +84,19 @@ export function solve(cons: Con[], xs: string[]): Map<string, Rat> | null {
       const c = m ? v.cmp(m.v) * dir : 1;
       return c > 0 || (c === 0 && b.strict) ? { v, strict: b.strict } : m;
     }, undefined);
-    out.set(x, nice(pick(low, 1), pick(high, -1)));
+    out.set(x, nice(pick(low, 1), pick(high, -1), whole.has(x)));
   }
   return out;
 }
 
 /** 区间里最“整”的数：给人看的例子，200 比 100.5 好懂。 */
-function nice(low?: { v: Rat; strict: boolean }, high?: { v: Rat; strict: boolean }): Rat {
+function nice(low?: { v: Rat; strict: boolean }, high?: { v: Rat; strict: boolean }, whole = false): Rat {
+  // 日期就取最早的那一天
+  if (whole) {
+    const [a, b] = [low?.v.floor(), high?.v.floor()];
+    if (a !== undefined) return new Rat(low!.strict || !low!.v.isInt ? a + 1n : a);
+    return b === undefined ? ZERO : new Rat(high!.strict && high!.v.isInt ? b - 1n : b);
+  }
   const inside = (r: Rat) => {
     const a = low ? r.cmp(low.v) : 1;
     const b = high ? high.v.cmp(r) : 1;

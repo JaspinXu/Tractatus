@@ -1,9 +1,9 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { ahead, anyOf, ban, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, reroot, root, sameScope, spread, tangled, unlessFirst, whoAsks, without } from './build.ts';
+import { ahead, anyOf, ban, beyond, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, pointing, reroot, root, sameScope, signed, spread, tangled, unlessFirst, whoAsks, without } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
-import { article, past, plural, third } from './forms.ts';
+import { article, past, plural, third, unitPlural } from './forms.ts';
 import { Rat } from './rational.ts';
 import { overheard } from './refer.ts';
 import { join, pieces, type Tok } from './text.ts';
@@ -85,7 +85,7 @@ const PER = kw('per');
 const MUST = kw('must');
 const MUST_NOT = kw('must not');
 export const literal: P<Lit> = alt<Lit>(
-  bind(number, (n) => alt<Lit>(
+  bind(signed(number), (n) => alt<Lit>(
     (_c, i) => [{ v: { t: 'num', n: exact(n) }, i }],
     map(PERCENT, () => ({ t: 'num', n: Rat.of(n).div(Rat.of(100)).toString(), pct: true })),
     (c, i) => {
@@ -101,6 +101,8 @@ export const literal: P<Lit> = alt<Lit>(
   tok('‹date›', (t) => (t.k === 'date' ? { t: 'date', d: t.s } : undefined)),
 );
 
+const LIMIT = alt(map(words('at least', 'no less than'), () => '>=' as const), map(words('at most', 'no more than'), () => '<=' as const), map(kw('exactly'), () => '=' as const));
+const MORE = alt(map(words('more', 'higher', 'greater', 'larger', 'later', 'longer', 'older'), () => true), map(words('less', 'fewer', 'lower', 'smaller', 'earlier', 'shorter', 'younger'), () => false));
 const quantity: P<{ op: Op; n: string }> = seq(
   [
     alt(
@@ -212,10 +214,11 @@ const np1: P<Sub> = rule('en.NP1', () => (c, i) => {
 
 /** 10% of (O1's total + 5 SGD) */
 const whole1: P<NP> = alt(map(np1, (s) => s.np), seq([kw('('), (c: Ctx, i: number) => calc(c, i), kw(')')], (_, x) => x));
-const share: P<NP> = alt<NP>(
-  seq([number, kw('%'), kw('of'), whole1], (n, _, __, of) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of })),
-  seq([kw('half of'), whole1], (_, of) => ({ t: 'part', n: '1/2', of })),
-);
+const share: P<NP> = rule('en.SHARE', () => alt<NP>(
+  // half of 10% of O1's total
+  seq([number, kw('%'), kw('of'), alt(whole1, share)], (n, _, __, of) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of })),
+  seq([kw('half of'), alt(whole1, share)], (_, of) => ({ t: 'part', n: '1/2', of })),
+));
 const part: P<NP> = alt<NP>(
   share,
   seq([kw('twice'), np1], (_, of) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: '2' } }, of.np] })),
@@ -223,16 +226,19 @@ const part: P<NP> = alt<NP>(
 
 const SIGNS = { '+': words('+', 'plus'), '-': words('-', 'minus'), '*': words('*', 'times'), '/': words('/', 'divided by') };
 /**
- * 算式只能一种运算连着写；要混用就加括号，不靠“先乘除后加减”。
- * 5 SGD plus 1% of O1's total：几成写在最后，只有一种算法；写在前面（1% of O1's total plus 5 SGD）就有两种了。
+ * 几种运算要混用就加括号，不靠“先乘除后加减”；只有一种算法的不用加：
+ * 先加后减（A + B - C）；几成写在最后（5 SGD plus 1% of O1's total；写在前面，1% of O1's total plus 5 SGD，就有两种了）。
  */
-const calc: P<NP> = rule('en.CALC', () => (c, i) => {
+const calc: P<NP> = rule('en.CALC', () => {
   const operand: P<NP> = alt(map(np1, (s) => s.np), seq([kw('('), alt(calc, part), kw(')')], (_, x) => x));
-  return (['+', '-', '*', '/'] as const).flatMap((op) => {
-    const chain = only(many(operand, SIGNS[op]), (xs) => xs.length > 1 && (op !== '/' || xs.length === 2));
-    const last = seq([many(operand, SIGNS[op]), SIGNS[op], share], (xs, _, x) => [...xs, x]);
-    return (op === '+' || op === '-' ? alt(chain, last) : chain)(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i }));
-  });
+  const [plus, minus] = [SIGNS['+'], SIGNS['-']];
+  const sum = (xs: NP[]): NP => (xs.length > 1 ? { t: 'calc', op: '+', xs } : xs[0]);
+  const chain = (op: '*' | '/') => map(only(many(operand, SIGNS[op]), (xs) => xs.length > 1 && (op === '*' || xs.length === 2)), (xs): NP => ({ t: 'calc', op, xs }));
+  return alt<NP>(
+    map(only(alt(many(operand, plus), seq([many(operand, plus), plus, share], (xs, _, x) => [...xs, x])), (xs) => xs.length > 1), sum),
+    seq([many(operand, plus), minus, alt(many(operand, minus), map(share, (x) => [x]), seq([many(operand, minus), minus, share], (xs, _, x) => [...xs, x]))], (a, _, b) => ({ t: 'calc', op: '-', xs: [sum(a), ...b] })),
+    chain('*'), chain('/'),
+  );
 });
 
 const np: P<Sub> = rule('en.NP', () => alt(np1, map(calc, sg), map(part, sg)));
@@ -344,6 +350,10 @@ const copula = (form: VForm): P<Cond> => {
     ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b: b.np }))),
     // is more than O1's total and O2's total
     ...COMPARE.map(([w, op]) => seq([kw(w), names(map(np1, (s) => s.np), conj)], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b }))),
+    // is at least 10 SGD more than O2's total。
+    // at least 10 SGD less than O2's total：至少少 10，还是不低于“比它少 10”的那个数？
+    ...([(limit, more, by, x) => beyond(limit, more, by, x), (limit, more, by, x) => { const c = more || limit === '=' ? null : beyond('=', false, by, x); return c && { ...c, op: limit } as Cond; }] as ((...a: Parameters<typeof beyond>) => Cond | null)[]).map((f) =>
+      only(seq([LIMIT, literal, MORE, kw('than'), map(np1, (s) => s.np)], (limit, by, more, _, x) => f(limit, more, by, x)), (c) => c !== null) as P<Cond>),
     map(only(np2, (s) => definite(s.np)), (b): Cond => ({ t: 'cmp', op: '=', a: { t: 'gap' }, b: b.np })),
     isPlural(form)
       ? map(only(noun('pl'), (n) => !n.prop), (n): Cond => ({ t: 'isa', a: { t: 'gap' }, kind: n.kind }))
@@ -364,6 +374,8 @@ const having = (form: VForm): P<Cond> => {
   return alt(
     seq([kw(have), A, attrNoun('sg')], (_, __, a) => has(a)),
     seq([kw(`${have} no`), attrNoun('sg')], (_, a) => has(a, true)),
+    // has at most 2 patients who stay in the ward：两者是什么关系，后面说了
+    seq([kw(have), only(np0, (s) => ['count', 'none', 'new'].includes(s.np.t) && pointing(s.np))], (_, s): Cond => ({ t: 'there', np: s.np, own: true })),
     ...(form === 'sg' || form === 'pl' ? [seq([kw(`${NOT[form].do} have`), A, attrNoun('sg')], (_, __, a): Cond => ({ ...has(a, true), loose: true }))] : []),
   );
 };
@@ -731,13 +743,13 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   const unitAt = find('is a unit');
   if (unitAt > 0 && unitAt + 3 === t.length) {
     const w = fresh(isArt ? 1 : 0, unitAt);
-    return { d: 'unit', form: { sg: w, pl: /^[A-Z0-9]+$/.test(w) ? w : plural(w) } };
+    return { d: 'unit', form: { sg: w, pl: unitPlural(w) } };
   }
   if (t[0].k === 'num' && t[0].s === '1' && t[1]?.k === 'word') {
     const isAt = find('is');
     if (isAt > 1 && t[isAt + 1]?.k === 'num') {
       const w = fresh(1, isAt);
-      return { d: 'unit', form: { sg: w, pl: /^[A-Z0-9]+$/.test(w) ? w : plural(w) }, n: exact(t[isAt + 1].s), base: unitTo(isAt + 2, t.length) };
+      return { d: 'unit', form: { sg: w, pl: unitPlural(w) }, n: exact(t[isAt + 1].s), base: unitTo(isAt + 2, t.length) };
     }
   }
 
@@ -787,7 +799,8 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
       if (kind && named.length) return { d: 'name', names: named, kind: kind.v.kind };
       if (kind || !plain) return null;
       const v = literal(new Ctx(t, lex), isAt + 1).find((h) => h.i === t.length);
-      if (v && !pl) return { d: 'const', form: (t[0].s === 'the' ? 'the ' : '') + fresh(t[0].s === 'the' ? 1 : 0, isAt), v: v.v };
+      // Today 只是因为在句首才大写
+      if (v && !pl) return { d: 'const', form: (t[0].s === 'the' ? 'the ' : '') + fresh(t[0].s === 'the' ? 1 : 0, isAt).replace(/^(?:Today|Tomorrow|Yesterday)$/, (w) => w.toLowerCase()), v: v.v };
     }
   }
   return null;
@@ -923,7 +936,11 @@ export class Say {
         if (x.none || (x.op === 'and' && (!x.all || x.xs.length > 2))) throw new Unsayable();
         return `${x.op === 'and' ? 'both ' : ''}${x.xs.map((y) => this.np(y)).join(` ${x.op} `)}`;
       }
-      case 'calc': return x.xs.map((y) => (y.t === 'calc' || y.t === 'part' ? `(${this.np(y)})` : this.np(y))).join(` ${x.op === '*' ? '×' : x.op} `);
+      case 'calc': {
+        // 先加后减、几成写在最后，不用括号也只有一种算法
+        const bare = (y: NP, i: number) => (x.op === '-' && !i && y.t === 'calc' && y.op === '+') || ((x.op === '+' || x.op === '-') && i === x.xs.length - 1 && y.t === 'part');
+        return x.xs.map((y, i) => ((y.t === 'calc' || y.t === 'part') && !bare(y, i) ? `(${this.np(y)})` : this.np(y))).join(` ${x.op === '*' ? '×' : x.op} `);
+      }
       case 'part': return `${Rat.of(x.n).mul(Rat.of(100)).show()}% of ${this.np(x.of)}`;
       case 'agg': {
         const more = (n: { noun: Noun; rel?: Cond }, num: 'sg' | 'pl') => (x.such ? `${this.noun(x.noun, 'pl')} ${x.letter} such that (${this.inline(x.such)})` : full(n, num));

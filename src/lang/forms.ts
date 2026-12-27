@@ -21,6 +21,9 @@ function pluralWord(w: string): string {
   return `${w}s`;
 }
 
+/** 单位的缩写不加 s：90 mg、8 km、100 SGD。 */
+export const unitPlural = (w: string): string => (/^[A-Z0-9]+$/.test(w) || /[A-Z]/.test(w.slice(1)) || /^[^aeiou\s]{1,3}$/.test(w) || ['oz', 'min', 'sec', 'ha', 'bpm'].includes(w) ? w : plural(w));
+
 /** “member of staff”“ancestor of” 变的是介词前面的词，其余变最后一个词。 */
 export function plural(noun: string): string {
   const [head, ...tail] = noun.split(/ (?=(?:of|for|to|in|on|at|with|from|by|against)\b)/);
@@ -46,10 +49,14 @@ export function article(word: string): string {
 }
 
 const PEOPLE = new Set(
-  'person customer user member employee manager student teacher patient doctor guest client tenant visitor driver admin administrator reviewer author candidate applicant buyer seller agent child parent friend engineer operator borrower lender owner colleague passenger traveller resident citizen reader borrower judge nurse lawyer officer supervisor boss leader staff worker partner vendor supplier'.split(' '),
+  ('person customer user member employee manager student teacher patient doctor guest client tenant visitor driver admin administrator reviewer author candidate applicant buyer seller agent child parent friend engineer operator borrower lender owner colleague passenger traveller resident citizen reader borrower judge nurse lawyer officer supervisor boss leader staff worker partner vendor supplier '
+  + 'scientist auditor trainee pilot coach cashier analyst accountant technician landlord trustee guarantor contractor claimant insurer chef clerk secretary director president coordinator consultant founder intern volunteer '
+  + 'pupil learner instructor professor lecturer tutor researcher developer designer editor writer speaker winner voter mother father brother sister husband wife son daughter subscriber courier dispatcher mechanic electrician farmer '
+  + 'inspector surveyor assessor underwriter dealer trader investor shareholder creditor debtor payee payer sponsor donor recipient sender approver requester assignee maintainer contributor athlete artist musician librarian pharmacist '
+  + 'dentist surgeon midwife paramedic therapist physician specialist caregiver landlady policyholder cardholder beneficiary').split(' '),
 );
 /** 说的是人吗：用 who 还是 that，能不能问“谁”。 */
-export const isPerson = (word: string): boolean => PEOPLE.has(word.toLowerCase().split(' ').at(-1)!) || /(人|员|者|客|师|生|长|手|工|民|友|户|家|商|方|经理|主管|司机|孩子|父母)$/.test(word);
+export const isPerson = (word: string): boolean => PEOPLE.has(word.toLowerCase().split(' ').at(-1)!) || (/(人|员|者|客|师|生|长|手|工|民|友|户|家|商|方|经理|主管|司机|孩子|父母)$/.test(word) && !/(账户|帐户|门户|窗户|博客|花生|时长|施工|手工|国家|地方|配方|处方)$/.test(word));
 
 const PAST = table({
   send: 'sent', pay: 'paid', make: 'made', give: 'given gave', buy: 'bought', sell: 'sold', take: 'taken took', write: 'written wrote', show: 'shown showed', keep: 'kept', hold: 'held', lend: 'lent',

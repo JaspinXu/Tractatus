@@ -1,7 +1,8 @@
 /** 两种语言的文法共用的 AST 小工具。 */
 import type { Ctx, Hit, P } from './grammar.ts';
 import type { Part } from './lexicon.ts';
-import type { AskAst, Cond, NP, Op, RuleAst } from './types.ts';
+import { Rat } from './rational.ts';
+import type { AskAst, Cond, Lit, NP, Op, RuleAst } from './types.ts';
 
 export const NEGATED: Record<Op, Op> = { '=': '!=', '!=': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
 
@@ -50,6 +51,28 @@ export function unlessFirst(unless: Cond, then: RuleAst['then']): { all: NP[]; u
   const h = ahead(unless, back);
   return { all: h.all, unless: h.c };
 }
+
+/** 数，可以是负的：-5。减号要紧挨着数，前面隔开；“10-5”是减法。 */
+export const signed = (number: P<string>): P<string> => (c, i) => {
+  const [before, sign, next] = [c.toks[i - 1], c.toks[i], c.toks[i + 1]];
+  const minus = sign?.s === '-' && next?.k === 'num' && sign.b === next.a && !(before && before.b === sign.a && ['num', 'word'].includes(before.k));
+  return minus ? number(c, i + 1).map((h) => ({ v: `-${h.v}`, i: h.i })) : number(c, i);
+};
+
+/**
+ * 至少比 X 多 10 新元：≥ X + 10；至少比 X 少 10：≤ X − 10。说了“至少、至多、正好”，就只有一种意思。
+ * 多 10% 是 X 的 110%。
+ */
+export function beyond(limit: '>=' | '<=' | '=', more: boolean, by: Lit, x: NP): Cond | null {
+  if (by.t !== 'num') return null;
+  const op = more || limit === '=' ? limit : limit === '>=' ? '<=' : '>=';
+  const share = by.pct && Rat.of(1).add(more ? Rat.of(by.n) : Rat.of(by.n).neg());
+  if (share && share.sign <= 0) return null;
+  return { t: 'cmp', op, a: { t: 'gap' }, b: share ? { t: 'part', n: share.toString(), of: x } : { t: 'calc', op: more ? '+' : '-', xs: [x, { t: 'lit', v: by }] } };
+}
+
+/** 定语里指着前面说过的东西：住在该病房的病人。 */
+export const pointing = (x: NP): boolean => 'rel' in x && !!x.rel && /"t":"ref","noun"/.test(JSON.stringify(x.rel));
 
 /** 名词带着的定语从句，记下来写在前面还是后面：它说的可能是外面那一个，也可能是并列的几个。 */
 export const hang = <C extends Cond | undefined>(c: C, at: 'before' | 'after'): C => (c ? { ...c, hangs: at } : c);
@@ -104,6 +127,10 @@ export function negate(c: Cond): Cond | null {
       // “不超过 O1 或 O2 的总额”：“不”只管“超过”，还是整个都管？只指着一样东西时，两种说法一样
       const deep = ['count', 'each', 'none', 'notall'].includes(r.t) || (r.t === 'new' && !r.letter) || (r.t === 'list' && op !== '!=');
       return { ...rest, op, b: every(c.b), ...(!flipped && deep && { flipped: true }) };
+    }
+    case 'there': {
+      const np = c.own ? without(c.np) : null;
+      return np && { ...c, np };
     }
     default: return null;
   }

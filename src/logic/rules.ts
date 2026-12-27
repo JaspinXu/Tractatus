@@ -60,6 +60,8 @@ export function toRules(s: Extract<Sense, { t: 'rule' }>): Rule[] {
     if (mode === 'must') return [{ vars, body, head: { t: 'need', f }, mode }];
     return heads(f, true).map((p) => {
       if (mode === 'do' && p.head.t !== 'pred') throw new Fault('not-doable');
+      // 如果某贷款的罚金超过……，则该贷款的罚金是……：要先有罚金，才定得出罚金（3.333）
+      if (p.head.t === 'attr' && !p.head.neg && JSON.stringify([body, p.when, p.head.val]).includes(JSON.stringify({ t: 'attr', f: p.head.f, x: p.head.x }))) throw new Fault('needs-itself', { attr: p.head.f });
       return { vars: [...vars, ...p.vars], body: and(body, ...p.when), head: p.head, mode };
     });
   });

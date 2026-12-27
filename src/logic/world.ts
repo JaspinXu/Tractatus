@@ -238,6 +238,8 @@ export class World {
         for (const x of xs) {
           const v = this.under(env, t.v, x, () => this.term(t.of!, env));
           if (v !== undefined) vals.push(v);
+          // 李四的月薪没有给出：合计就算不出来，不能当他是 0。本来就可能没有的（can have），没有就不算
+          else if (t.of!.t !== 'attr' || this.lex.attrs.get(t.of!.f)!.total) return undefined;
         }
         if (t.op === 'sum') return `#${vals.reduce((s, v) => s.add(ratOf(v)), Rat.of(0))}`;
         return vals.reduce<V | undefined>((m, v) => (m === undefined || (t.op === 'max' ? order(v, m) > 0 : order(v, m) < 0) ? v : m), undefined);
@@ -531,7 +533,8 @@ export class World {
         if (!xs) return;
         const yes = this.tuple(head.p, xs, head.done);
         const key = [nodeOf(head.p, head.done), ...xs].join('\u0000');
-        if (yes && !this.denied.has(key)) this.clashes.push({ yes, no: why });
+        // 几句话都说不行，就是几处矛盾，都得了结
+        if (yes && !this.clashes.some((c) => c.yes === yes && c.no.law === law)) this.clashes.push({ yes, no: why });
         if (!this.denied.has(key)) this.denied.set(key, why);
         return;
       }

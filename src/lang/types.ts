@@ -89,7 +89,7 @@ export type Cond = (
    */
   | { t: 'isa'; a: NP; kind: Id; neg?: boolean; rel?: Cond; soft?: true }
   | { t: 'has'; attr: Id; of: NP; neg?: boolean }
-  | { t: 'there'; np: NP }
+  | { t: 'there'; np: NP; /** 病房有至多 2 个住在该病房的病人：“有”是主语有，定语里得指回主语。 */ own?: true }
   /** 对于每个商店甲，…… / 有至少 n 个商店甲使得……：别的句式放不下时，它总放得下。 */
   | { t: 'such'; all?: true; ask?: 'which' | 'howmany'; op?: Op; n?: string; noun: Noun; letter: string; when?: Cond; body: Cond }
   /** 一个主语，几个谓语：“某顾客是会员且提交某订单”。 */

@@ -578,6 +578,11 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `“${a.word}” says when it happened. Sentences here only say what is the case: “${s.example(a.pred)}”. If the time matters, make it an attribute, such as a date or an age.`,
     zh: (a, s) => `“${a.word}”说的是什么时候的事。这里的句子只说事情是什么样，用现在时：“${s.example(a.pred)}”。时间要紧的话，写成属性，例如日期、天数。`,
   },
+  'has-what': {
+    ref: '3.24',
+    en: () => '“has” does not say how the two are related. Write the verb (“places at least 3 orders”), or say it in the clause: “has at most 2 patients who stay in the ward”.',
+    zh: () => '“有”没有说清两者是什么关系。写出动词（“提交至少 3 个订单”），或者在定语里说清：“有至多 2 个住在该病房的病人”。',
+  },
   'has-who': {
     ref: '3.24',
     en: (a, s) => `Say first that there is one, then what it is like: “… has ${/^[aeiou]/i.test(s.attr(a.attr)) ? 'an' : 'a'} ${s.attr(a.attr)}”, and “the ${s.noun({ kind: a.of })}'s ${s.attr(a.attr)} is …”.`,
@@ -681,6 +686,11 @@ const TEXTS: Record<string, Text> = {
   },
 
   // 整篇
+  'needs-itself': {
+    ref: '3.333',
+    en: (a, s) => `This rule needs the ${s.attr(a.attr)} before it can say what the ${s.attr(a.attr)} is. Start from what the ${s.attr(a.attr)} is worked out from, one rule for each case: “If … is at most …, then …”, “If … is more than …, then …”.`,
+    zh: (a, s) => `要先知道${s.attr(a.attr)}，这条规则才定得出${s.attr(a.attr)}。从算出${s.attr(a.attr)}的那些数说起，每种情形写一条：“如果……不超过……，则……”，“如果……超过……，则……”。`,
+  },
   paradox: {
     ref: '3.332',
     en: (a) => `${q(a.word)} rests on its own denial (sentences ${a.nos}). A sentence cannot speak about itself.`,

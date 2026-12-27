@@ -292,8 +292,8 @@ If an order's status is not draft or paid, then the order's fee is 2 SGD. = 如�
 If an order's total is more than every order's total, then the order's fee is 0 SGD. = 如果某订单的总额超过每个订单的总额，则该订单的费用是 0 新元。
 ```
 
-**3.51** 算式用 `+ - × /`，也可以写成字（`plus`、`minus`、`3 times …`、`half of …` / 加、减、……的 3 倍、……的一半），比例写 `5% of …` / `……的 5%`。数是精确的分数，没有误差。几种运算写在一起必须加括号；只有一种算法的可以不加：英文把几成写在最后，中文把几成写在最前。日期相减得天数；每天多少钱，乘上天数就是钱。
-Sums use `+ - × /`, in signs or in words (`plus`, `minus`, `3 times …`, `half of …`), and `5% of …`. Numbers are exact fractions. Different operations in one sum need brackets, unless there is only one way to work it out: in English when the percentage comes last, in Chinese when it comes first. The difference of two dates is a number of days; so much a day, times a number of days, is an amount.
+**3.51** 算式用 `+ - × /`，也可以写成字（`plus`、`minus`、`3 times …`、`half of …` / 加、减、……的 3 倍、……的一半），比例写 `5% of …` / `……的 5%`。数是精确的分数，没有误差。几种运算写在一起必须加括号；只有一种算法的可以不加：先加后减，或者英文把几成写在最后、中文把几成写在最前。日期相减得天数；每天多少钱，乘上天数就是钱。
+Sums use `+ - × /`, in signs or in words (`plus`, `minus`, `3 times …`, `half of …`), and `5% of …`. Numbers are exact fractions. Different operations in one sum need brackets, unless there is only one way to work it out: plus first and then minus, or a percentage that comes last in English and first in Chinese. The difference of two dates is a number of days; so much a day, times a number of days, is an amount.
 
 ```tractatus
 If an order's status is shipped, then the order's fee is (5% of the order's total) + 2 SGD.
@@ -408,8 +408,17 @@ Refund an order that is damaged.
 **5.1** 还没有任何事实，就检查每两条规则会不会撞上。报出来的每一处都给出一个情形，并且真的在引擎里撞过一次：不会误报。没报出来不等于证明了没有。
 Before there are any facts, every pair of rules is checked for a clash. Each clash comes with a situation that was really run and really clashed, so there are no false alarms. Silence is not a proof that there is none.
 
+**5.11** 两条要求也会打架：一条要，一条不许；一条至少 3 个，一条至多 2 个；一条不低于租金的两倍，一条不超过 3000。只要有一种情形怎么做都做不到两条，就报出来。
+Two requirements can also be at odds: one demands what the other forbids, one wants at least 3 and the other at most 2, one at least twice the rent and the other at most 3000. If there is a situation in which nothing would satisfy both, it is reported.
+
+**5.12** 属性的值不能由它自己来定（3.333）：“如果某订单的费用超过 10 新元，则该订单的费用是 10 新元”不收。从算出费用的那些数说起，每种情形写一条。
+An attribute cannot settle itself (3.333): “If an order's fee is more than 10 SGD, then the order's fee is 10 SGD” is refused. Start from what the fee is worked out from, and write one rule for each case.
+
 **5.2** 事实里又是又不是，一个属性有两个值，要求没有做到，都会指出是哪几句话。文字有矛盾时，什么动作也不做：从矛盾里可以推出任何事。
 A thing that is and is not so, an attribute with two values, a requirement not met: each is reported with the sentences behind it. While the text contradicts itself nothing is carried out, because anything follows from a contradiction.
+
+**5.21** 缺了数就比不出来：员工的月薪少给一个，“月薪之和超过 30000 元吗”和“不超过 30000 元吗”都答“不是”，并说出缺的是谁的。
+What is missing cannot be compared. With one salary not given, “is the sum more than 30000?” and “is the sum at most 30000?” are both answered “No”, with whose salary is missing.
 
 **5.3** 靠自己不成立才成立的规则不是话（3.332）。条件互相打架、永远用不上的规则，会被指出来（4.461）。
 A rule that rests on its own denial says nothing (3.332). A rule whose conditions can never all hold is pointed out (4.461).

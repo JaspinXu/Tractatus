@@ -633,7 +633,11 @@ class Elab {
           const k = new Set([...known, ...has(f)]);
           return f.fs.forEach((x) => form(x, k, strict));
         }
-        case 'or': return f.fs.forEach((x) => form(x, known, strict));
+        case 'or': {
+          // 除非该订单有优惠码，且该优惠码是……：“没有优惠码，或者优惠码不是……”，说到后一样时已经有了
+          const k = new Set([...known, ...f.fs.flatMap((x) => (x.t === 'not' ? has(x.f) : []))]);
+          return f.fs.forEach((x) => form(x, k, strict));
+        }
         case 'all': {
           const k = new Set([...known, ...has(f.when)]);
           form(f.when, known, true);

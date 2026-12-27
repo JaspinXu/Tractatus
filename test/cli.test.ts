@@ -83,6 +83,17 @@ test('run：矛盾没了结就不动手，试运行也一样', () => {
   assert.equal(json.report.conflicts.length, 3);
 });
 
+test('有矛盾时，不把明令禁止的事列成要做的', () => {
+  const text = `A loan is a kind of thing. A loan can be flagged. A loan can be a mortgage. You can freeze a loan.
+If a loan is flagged, then freeze the loan. Do not freeze any loan that is a mortgage.
+A1 and A2 are loans. A1 is flagged. A2 is flagged. A2 is a mortgage.`;
+  const said = cli(['run', '-', '--dry'], text).out;
+  assert.match(said, /Nothing is done until this is settled\. After that:\n  → Freeze A1\./);
+  assert.doesNotMatch(said, /→ Freeze A2/);
+  const json = JSON.parse(cli(['check', '-', '--json'], text).out);
+  assert.deepEqual([json.todo, json.held], [[], [{ do: 'Freeze A1.', because: '5' }]]);
+});
+
 test('几个文件连起来读，行号还是各自的', () => {
   const r = cli(['check', 'examples/refund.tract', '-'], '\nIs O9 late?');
   assert.equal(r.code, 1);

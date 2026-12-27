@@ -155,7 +155,7 @@ export async function run(p: Program, tools: Tools, opts: RunOptions = {}): Prom
   for (;;) {
     const report = judge(p, { told, no });
     const end = (more: Partial<Run> = {}): Run => ({ report, done, learned, ...more });
-    if (report.problems.length || report.clashes.length || report.broken.length) return end({ stopped: 'unsound' });
+    if (!report.sound) return end({ stopped: 'unsound' });
 
     if (report.needs.length) {
       for (const { need, text } of report.needs) {

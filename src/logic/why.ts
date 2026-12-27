@@ -19,6 +19,7 @@ export interface Line {
   kids: Line[];
 }
 
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const parts = (f: Form): Form[] => (f.t === 'and' ? f.fs : f.t === 'true' ? [] : [f]);
 
 export class Teller {
@@ -58,7 +59,8 @@ export class Teller {
         // 每天 2 新元 × 3 天是新元；新元 ÷ 天是每天多少新元；新元 ÷ 新元只是一个数
         if (t.op === '*' && ((a.per && b.unit) || (b.per && a.unit))) return { unit: a.per ? a.unit : b.unit };
         if (t.op === '/' && a.unit && b.unit) return dim(a.unit) === dim(b.unit) ? {} : { unit: a.unit, per: b.unit };
-        return a.unit ? a : b.unit ? b : {};
+        // 4% + 1% 还是百分比
+        return a.unit ? a : b.unit ? b : a.pct && b.pct && (t.op === '+' || t.op === '-') ? { pct: true } : {};
       }
       default: return {};
     }
@@ -140,10 +142,30 @@ export class Teller {
       return true;
     }
   }
-  clause(c: Cond): string {
-    if (c.t === 'and' || c.t === 'or') return c.xs.map((x) => this.clause(x)).join(c.t === 'and' ? this.t(' and ', '，且') : this.t(' or ', '，或'));
-    const s = SURFACES[this.lang].phrase(c, this.p.lex);
-    return s[0].toUpperCase() + s.slice(1);
+  /** 半句话，头一个字母大写。 */
+  clause(c: Cond): string { return cap(this.said(c)); }
+  /** 半句话，接在别的话后面。 */
+  said(c: Cond): string {
+    if (c.t === 'and' || c.t === 'or') return c.xs.map((x) => this.said(x)).join(c.t === 'and' ? this.t(' and ', '，且') : this.t(' or ', '，或'));
+    return SURFACES[this.lang].phrase(c, this.p.lex);
+  }
+  /** 要求，说成半句话：该学生必须选至少 1 个课程。 */
+  private must(f: Form, env: Env): string {
+    for (const style of ['in', 'there', 'such'] as Style[]) {
+      try {
+        const c = toCond(f, { of: (v) => this.known(v, env), style, letters: [...'ABCDEFGH'], raw: (v) => this.np(v) });
+        const s = SURFACES[this.lang].say({ t: 'rule', then: [{ mode: 'must', c }] }, this.p.lex).replace(/[.。]$/, '');
+        return cap(s);
+      } catch (e) {
+        if (!(e instanceof Unsayable)) throw e;
+      }
+    }
+    return this.phrase(f, env);
+  }
+  /** 两条要求没法同时做到。 */
+  unmet(a: Form, b: Form, env: Env): string {
+    const [x, y] = [this.must(a, env), this.must(b, env)];
+    return this.t(`${x}, and ${y[0].toLowerCase()}${y.slice(1)}. Both cannot be met.`, `${x}，可是又说${y}。没法同时做到。`);
   }
   /** 吩咐：Refund O1 / 为 O1 退款。 */
   order(p: Id, xs: V[]): string {
@@ -162,9 +184,8 @@ export class Teller {
     }
     return this.clause({ t: 'pred', pred: t.node, args: t.xs.map((x) => this.np(x)) });
   }
-  slotText(s: Slot): string {
-    return this.clause({ t: 'cmp', op: '=', a: { t: 'attr', attr: s.f, of: this.np(s.x) }, b: this.np(s.val, { t: 'attr', f: s.f, x: { t: 'you' } }) });
-  }
+  slotCond(s: Slot): Cond { return { t: 'cmp', op: '=', a: { t: 'attr', attr: s.f, of: this.np(s.x) }, b: this.np(s.val, { t: 'attr', f: s.f, x: { t: 'you' } }) }; }
+  slotText(s: Slot): string { return this.clause(this.slotCond(s)); }
 
   // ── 为什么 ──
 
@@ -268,9 +289,8 @@ export class Teller {
       case 'and': return this.state(f.fs.find((x) => !w.holds(x, env)) ?? f.fs[0], env);
       case 'or': return f.fs.map((x) => this.state(x, env)).filter(Boolean).join(this.t(', and ', '，且'));
       case 'cmp': {
-        for (const t of [f.a, f.b]) {
-          if (w.term(t, env) === undefined && t.t === 'attr') return this.absent(t.f, w.term(t.x, env));
-        }
+        const lost = this.lacks(f.a, env) ?? this.lacks(f.b, env);
+        if (lost) return lost;
         const [a, b] = f.a.t === 'attr' || f.a.t === 'agg' || f.a.t === 'calc' ? [f.a, f.b] : [f.b, f.a];
         const v = w.term(a, env);
         if (v === undefined) return '';
@@ -278,7 +298,7 @@ export class Teller {
         // 另一边也是算出来的，把它的值也说出来
         const u = b.t === 'attr' || b.t === 'calc' || b.t === 'agg' || b.t === 'const' ? w.term(b, env) : undefined;
         if (u === undefined || f.op === '=') return one;
-        const two = this.clause(this.valued(b, u, env));
+        const two = this.said(this.valued(b, u, env));
         return `${one}${this.t(', and ', '，')}${two}`;
       }
       case 'num': {
@@ -296,6 +316,24 @@ export class Teller {
   private valued(a: Term, v: V, env: Env): Cond {
     const c = toCondSafe({ t: 'cmp', op: '=', a, b: { t: 'raw', v } }, (x) => this.known(x, env), (x) => this.np(x, a));
     return c ?? { t: 'cmp', op: '=', a: this.np(v, a), b: this.np(v, a) };
+  }
+  /** 算不出来，是因为缺了哪一样。 */
+  lacks(t: Term, env: Env): string | undefined {
+    const { w } = this;
+    if (w.term(t, env) !== undefined) return undefined;
+    switch (t.t) {
+      case 'attr': {
+        const x = w.term(t.x, env);
+        // 本来就可能没有的，没说就是没有
+        return this.lacks(t.x, env) ?? (x === undefined || this.p.lex.attrs.get(t.f)!.total ? this.absent(t.f, x) : this.clause({ t: 'has', attr: t.f, of: this.np(x), neg: true }));
+      }
+      case 'calc': return this.lacks(t.a, env) ?? this.lacks(t.b, env);
+      case 'agg': {
+        const x = w.each(t.v, t.kind, [t.f], env).find((y) => w.term(t.of!, new Map([...env, [t.v, y]])) === undefined);
+        return x === undefined ? undefined : this.lacks(t.of!, new Map([...env, [t.v, x]]));
+      }
+      default: return undefined;
+    }
   }
   absent(f: Id, x?: V): string {
     const what = this.phraseNP({ t: 'attr', attr: f, of: x === undefined ? { t: 'new', noun: { kind: this.p.lex.attrs.get(f)!.of } } : this.np(x) });

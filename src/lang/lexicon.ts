@@ -3,7 +3,7 @@
  * 每个词条可以有英文、中文两种词形；缺一种时退回另一种的原词，意思仍然准确，只是读起来夹着外文。
  */
 import { Fault } from './fault.ts';
-import { article, isPerson, plural } from './forms.ts';
+import { article, isPerson, plural, unitPlural } from './forms.ts';
 import { match, type Hit } from './grammar.ts';
 import { Rat } from './rational.ts';
 import { lex, pieces, type Tok } from './text.ts';
@@ -148,7 +148,7 @@ export class Lexicon {
     if (own) return own;
     const o = e.forms[other(lang)]!;
     // SGD 这样的货币代号不分单复数
-    return { sg: o.sg, pl: 'dim' in e && /^[A-Z0-9]+$/.test(o.sg) ? o.sg : plural(o.sg) };
+    return { sg: o.sg, pl: 'dim' in e ? unitPlural(o.sg) : plural(o.sg) };
   }
   /** 没写对照的词，从另一种语言借过来的样子。 */
   private borrowed = new WeakMap<VerbForm, VerbForm>();

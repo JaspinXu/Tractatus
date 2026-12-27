@@ -380,6 +380,12 @@ const FINE: [text: string, same: string][] = [
   // 三样里有一样就行
   ['如果 O1 延误、O1 是损坏的或 O1 是可退款的，则 O2 延误。', 'If O1 is late or O1 is damaged or O1 is refundable, then O2 is late.'],
   ['如果 O1 延误，O1 是损坏的，或 O1 是可退款的，则 O2 延误。', 'If O1 is late or O1 is damaged or O1 is refundable, then O2 is late.'],
+  // 先加后减，怎么算都一样
+  ["O1's total is O2's total plus 5 SGD minus 2 SGD.", "O1's total is (O2's total + 5 SGD) - 2 SGD."],
+  ['O1 的总额是 O2 的总额 + 5 新元 - 2 新元。', "O1's total is (O2's total + 5 SGD) - 2 SGD."],
+  // 说了“至少”“正好”，多多少就清楚了
+  ["If O1's total is at least 10 SGD more than O2's total, then O1 is late.", "If O1's total is at least O2's total + 10 SGD, then O1 is late."],
+  ['如果 O1 的总额至少比 O2 的总额少 10%，则 O1 延误。', "If O1's total is at most 90% of O2's total, then O1 is late."],
   // 几成写在英文的最后、中文的最前，只有一种算法
   ["O1's total is 5 SGD plus 1% of O2's total.", "O1's total is 5 SGD + (1% of O2's total)."],
   ["If O1's total minus half of O2's total is more than 5 SGD, then O1 is late.", "If O1's total - (50% of O2's total) is more than 5 SGD, then O1 is late."],
@@ -524,9 +530,9 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ["If an order is late, then the order's total is 5 SGD for every week of the order's age.", 'for-every', '5 SGD for every week'],
   ["If an order is late, then the order's total is 1 SGD for each day of the order's age.", 'for-every', '1 SGD for each day'],
   ["If an order is late, then the order's total is 1 SGD for every late order.", 'for-every', '1 SGD for every'],
-  ["If an order is late, then the order's total is O1's total plus 1 SGD minus 2 SGD.", 'mixed-sum'],
+  ["If an order is late, then the order's total is O1's total minus 1 SGD plus 2 SGD.", 'mixed-sum'],
   ["If an order is late, then the order's total is 10% of O1's total plus 2 SGD.", 'mixed-sum'],
-  ['如果某订单延误，则该订单的总额是 O1 的总额加 1 新元减 2 新元。', 'mixed-sum'],
+  ['如果某订单延误，则该订单的总额是 O1 的总额减 1 新元加 2 新元。', 'mixed-sum'],
   ['Not every customer must place an order.', 'not-must'],
   ['If an order is late and the damaged order is refundable, then refund the order.', 'the-which', 'the damaged order'],
   // the order that …：只有一个吗
@@ -713,7 +719,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   // 订单不是数
   ['每个超过 100 新元的订单都延误。', 'not-comparable'],
   ['任何顾客都不得提交超过 100 新元的订单。', 'bare-noun', '超过 100 新元的订单'],
-  ['如果某订单的总额比 O1 的总额多 10 新元，则该订单延误。', 'trap', '比'],
+  ['如果某订单的总额比 O1 的总额多 10 新元，则该订单延误。', 'phrase', '比'],
   ['如果某订单的总额低于 O1 的总额 3 倍，则该订单延误。', 'cannot-read'],
   ['Orders placed by Ann are refundable.', 'bare-noun', 'Orders'],
   ['Non-member customers must place O1.', 'bare-noun', 'Non-member customers'],

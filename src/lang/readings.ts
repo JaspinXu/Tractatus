@@ -436,7 +436,9 @@ class Expand {
     const i = q.findIndex((x) => x === 'count');
     // offers at least 2 orders to no customer：有 2 个谁也没给，还是没有谁拿到 2 个？
     const j = q.findIndex((x, k) => k > i && (x === 'each' || x === 'count' || (i > 0 && x === 'none')));
-    if (i >= 0 && j > i && !q.slice(0, i).some(Boolean)) {
+    // 两个都只是“有这么一个”，先说谁都一样
+    const some1 = (x: NP) => { const r = root(x); return r.t === 'count' && r.op === '>=' && r.n === '1'; };
+    if (i >= 0 && j > i && !q.slice(0, i).some(Boolean) && !(some1(xs[i]) && some1(xs[j]) && !q.slice(j + 1).some(Boolean))) {
       const x = root(xs[i]) as Extract<NP, { t: 'count' }>;
       const y = root(xs[j]) as Full1;
       // “不”已经定下来管着后面两个：先把话说全，再说“不是这样”。主语在“不”的外面
@@ -706,8 +708,17 @@ class Expand {
       out.push({ t: 'new', noun: r.noun, letter, banned: true, ...(r.rel && { rel: r.rel }) });
       return reroot(x, { t: 'ref', letter });
     };
-    // 不得批准某订单且是主管：谓语里的“某订单”也是随便哪一个
-    const low = (x: Cond): Cond => (x.t === 'and' || x.t === 'or' ? { ...x, xs: x.xs.map(low) } : ['pred', 'cmp', 'isa', 'has'].includes(x.t) ? refill(x, fields(x).map((y) => { const r = root(y); return r.t === 'new' && !r.letter && !r.some ? reroot(y, { t: 'any', ...plain(r) }) : y; })) : x);
+    // 不得批准某订单且是主管：谓语里的“某订单”也是随便哪一个。
+    // must not both give a dose and witness the dose：后面还指回它，就把它提到句首
+    const low = (x: Cond, later: Cond[] = []): Cond => {
+      if (x.t === 'and' || x.t === 'or') return { ...x, xs: x.xs.map((y, i) => low(y, x.xs.slice(i + 1))) };
+      if (!['pred', 'cmp', 'isa', 'has'].includes(x.t)) return x;
+      return refill(x, fields(x).map((y, k) => {
+        const r = root(y);
+        if (r.t !== 'new' || r.letter || r.some) return y;
+        return JSON.stringify(later).includes(`{"t":"ref","noun":${JSON.stringify(r.noun)}}`) ? up(y, k) : reroot(y, { t: 'any', ...plain(r) });
+      }));
+    };
     const done: Cond = c.t === 'apply' ? { ...c, subj: up(c.subj, 0), body: low(c.body) } : ['pred', 'cmp', 'isa', 'has'].includes(c.t) ? refill(c, fields(c).map(up)) : c;
     // 提到句首以后就是指着一样东西说的，“不”管到哪里都一样
     if (done.t === 'cmp' && root(done.b).t === 'ref') delete done.flipped;
@@ -864,6 +875,7 @@ function listed(c: Cond): [Cond, Cond] | undefined {
 function beside(ast: Ast, lex: Words): void {
   // O1 和 O2 的买家是小安：都等于同一位，是不是共同的一位也就没有分别
   const settled = new Set<unknown>();
+  const told = new Set<unknown>();
   const alike = (xs: NP[]) => { const ks = xs.map((y) => kindBy(y, lex)); return ks.every((k) => k && ks[0] && lex.overlap(k, ks[0])); };
   JSON.stringify(ast, (_, x) => {
     // 学生或小安推荐的顾客：学生本人也算，还是学生推荐的？
@@ -873,6 +885,16 @@ function beside(ast: Ast, lex: Words): void {
       const who = c.t === 'pred' && c.args.length > 1 ? c.args[0] : undefined;
       if (who?.t === 'list' && who.op === 'or' && who.xs.slice(0, -1).some((y) => y.t === 'new' && y.some === 'bare' && lex.overlap(y.noun.kind, kind))) throw new Fault('or-noun', { noun: (who.xs.find((y) => y.t === 'new') as Full).noun });
     }
+    // 病房有至多 2 个该护士照看的病人：“该护士”不是病房，病房和病人是什么关系还是没说
+    if (x?.t === 'apply') for (const c of (x.body.t === 'and' || x.body.t === 'or' ? x.body.xs : [x.body]) as Cond[]) {
+      if (c.t !== 'there' || !c.own) continue;
+      const own = kindBy(x.subj, lex);
+      const back = [...JSON.stringify(c.np).matchAll(/"t":"ref","noun":\{"kind":("[^"]+")/g)].map((m) => JSON.parse(m[1]) as Id);
+      if (!own || !back.some((k) => lex.isa(own, k))) throw new Fault('has-what');
+      told.add(c);
+    }
+    // 在定语里指不回正在说的那一样：“有 2 个主人是该旅客的行李、且……的行李”
+    if (x?.t === 'there' && x.own && !told.has(x)) throw new Fault('has-what');
     // the sponsor of Ann and Bob：同一位担保人，还是各有各的？
     if (x?.t === 'attr' && x.one && !settled.has(x) && lex.attrs.get(x.attr)!.type.k === 'obj' && x.of.xs.every((y: NP) => { const k = kindBy(y, lex); return k && lex.isa(k, lex.attrs.get(x.attr)!.of); })) throw new Fault('one-of-both', { attr: x.attr });
     if (x?.t !== 'list' || !x.also) return x;

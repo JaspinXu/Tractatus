@@ -1,5 +1,5 @@
 /** 中文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { anyOf, ban, bullets, chain, definite, every, fill, hang, isNeg, mention, names, negate, negative, openGap, ownIn, reroot, root, sameScope, scoped, spread, tangled, unlessFirst, whoAsks, without } from './build.ts';
+import { anyOf, ban, beyond, bullets, chain, definite, every, fill, hang, isNeg, mention, names, negate, negative, openGap, ownIn, pointing, reroot, root, sameScope, scoped, signed, spread, tangled, unlessFirst, whoAsks, without } from './build.ts';
 import { Unsayable } from './en.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type Hit, type P } from './grammar.ts';
@@ -65,7 +65,7 @@ const MUST_NOT = words('不得', '不可');
 const OPEN = kw('(');
 const CLOSE = kw(')');
 export const literal: P<Lit> = alt<Lit>(
-  bind(number, (n) => alt<Lit>(
+  bind(alt(signed(number), seq([kw('负'), number], (_, n) => `-${n}`)), (n) => alt<Lit>(
     (_c, i) => [{ v: { t: 'num', n: exact(n) }, i }],
     map(PERCENT, () => ({ t: 'num', n: Rat.of(n).div(Rat.of(100)).toString(), pct: true })),
     (c, i) => {
@@ -80,6 +80,9 @@ export const literal: P<Lit> = alt<Lit>(
   tok('‹日期›', (t) => (t.k === 'date' ? { t: 'date', d: t.s } : undefined)),
 );
 
+const LIMIT = alt(map(words('至少', '不少于'), () => '>=' as const), map(words('至多', '最多', '不超过'), () => '<=' as const), map(words('正好', '恰好', '刚好'), () => '=' as const));
+/** 多、少。不登记成文法用的词：“小红”“大山”里的“小”“大”不是。 */
+const FURTHER = tok('多', (t) => (/^[多高大晚长]$/.test(t.s) ? true : /^[少低小早短]$/.test(t.s) ? false : undefined));
 const quantity: P<{ op: Op; n: string }> = seq(
   [
     alt(
@@ -195,23 +198,29 @@ const np1: P<NP> = rule('zh.NP1', () => (c, i) => {
 });
 /** (O2 的总额 + 5 新元) 的 10% */
 const whole1: P<NP> = alt(np1, seq([kw('('), (c: Ctx, i: number) => calc(c, i), kw(')')], (_, x) => x), (c: Ctx, i: number) => alt(sumOf, sumOf2)(c, i));
-const part: P<NP> = alt<NP>(
-  seq([whole1, kw('的'), number, kw('%')], (of, _, n) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of })),
-  seq([whole1, kw('的一半')], (of) => ({ t: 'part', n: '1/2', of })),
+const part: P<NP> = rule('zh.PART', () => alt<NP>(
+  // O1 的总额的 10% 的一半
+  seq([alt(whole1, part), kw('的'), number, kw('%')], (of, _, n) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of })),
+  seq([alt(whole1, part), kw('的一半')], (of) => ({ t: 'part', n: '1/2', of })),
   seq([np1, kw('的'), number, kw('倍')], (of, _, n) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: exact(n) } }, of] })),
-);
+));
 const SIGNS = { '+': words('+', '加', '加上'), '-': words('-', '减', '减去'), '*': words('*', '乘以'), '/': words('/', '除以') };
 /**
- * O1 的总额的 1% 加 5 新元：几成写在最前，只有一种算法；写在后面（5 新元加 O1 的总额的 1%）就有两种了。
+ * 几种运算要混用就加括号；只有一种算法的不用加：
+ * 先加后减（甲 + 乙 - 丙）；几成写在最前（O1 的总额的 1% 加 5 新元；写在后面，5 新元加 O1 的总额的 1%，就有两种了）。
  * “……之和”也一样：“O3 的总额减 O1 的总额和 O2 的总额之和”，O2 的总额是减去，还是加上？
  */
-const calc: P<NP> = rule('zh.CALC', () => (c, i) => {
+const calc: P<NP> = rule('zh.CALC', () => {
   const operand: P<NP> = alt<NP>(np1, sumOf, seq([kw('('), alt(calc, part), kw(')')], (_, x) => x));
-  return (['+', '-', '*', '/'] as const).flatMap((op) => {
-    const first = alt(operand, sumOf2, op === '+' || op === '-' ? part : () => []);
-    const rest = many(op === '+' ? alt(operand, sumOf2) : operand, SIGNS[op]);
-    return seq([first, SIGNS[op], only(rest, (xs) => op !== '/' || xs.length === 1)], (x, _, xs): NP => ({ t: 'calc', op, xs: [x, ...xs] }))(c, i);
-  });
+  const [plus, minus] = [SIGNS['+'], SIGNS['-']];
+  const sum = (xs: NP[]): NP => (xs.length > 1 ? { t: 'calc', op: '+', xs } : xs[0]);
+  const added = seq([alt(operand, sumOf2, part), opt(seq([plus, many(alt(operand, sumOf2), plus)], (_, xs) => xs))], (x, xs) => [x, ...(xs ?? [])]);
+  const chain = (op: '*' | '/') => seq([alt(operand, sumOf2), SIGNS[op], only(many(operand, SIGNS[op]), (xs) => op === '*' || xs.length === 1)], (x, _, xs): NP => ({ t: 'calc', op, xs: [x, ...xs] }));
+  return alt<NP>(
+    map(only(added, (xs) => xs.length > 1), sum),
+    seq([added, minus, many(operand, minus)], (a, _, b) => ({ t: 'calc', op: '-', xs: [sum(a), ...b] })),
+    chain('*'), chain('/'),
+  );
 });
 /** 小叶和小丁的上级 */
 const named: P<NP> = seq([(c: Ctx, i: number) => several(c, i), kw('的'), many(attrNoun, kw('的'))], (s, _, as): NP => {
@@ -366,12 +375,20 @@ const copula: P<Cond> = alt<Cond>(
     // “低 3 倍”是多少，谁也说不准，不认
     return [beyond('%', Rat.of('1/100')), ...(by === '+' ? [beyond('倍', Rat.of(1))] : [])];
   }),
+  // 至少比 O2 的总额多 10 新元 / 比 O2 的总额至少多 10 新元
+  only(alt(
+    seq([LIMIT, kw('比'), np1, FURTHER, literal], (limit, _, x, more, by) => beyond(limit, more, by, x)),
+    seq([kw('比'), np1, LIMIT, FURTHER, literal], (_, x, limit, more, by) => beyond(limit, more, by, x)),
+  ), (c) => c !== null) as P<Cond>,
   seq([words('是', '等于', '为'), only(np2, definite)], (_, b) => ({ t: 'cmp', op: '=', a: gap, b })),
   seq([words('不是', '不等于', '不为'), only(np2, definite)], (_, b) => negate({ t: 'cmp', op: '=', a: gap, b })!),
   seq([kw('是'), only(noun, (n) => !n.prop)], (_, n) => ({ t: 'isa', a: gap, kind: n.kind })),
   seq([kw('不是'), only(noun, (n) => !n.prop)], (_, n) => ({ t: 'isa', a: gap, kind: n.kind, neg: true })),
   seq([kw('有'), attrNoun], (_, attr) => ({ t: 'has', attr, of: gap })),
   seq([kw('没有'), attrNoun], (_, attr) => ({ t: 'has', attr, of: gap, neg: true })),
+  // 有超过 2 个住在该病房的病人：两者是什么关系，后面说了
+  seq([kw('有'), only(np0, (x) => (x.t === 'count' || (x.t === 'new' && !x.letter)) && pointing(x))], (_, x) => ({ t: 'there', np: x, own: true })),
+  seq([words('没有任何', '没有'), only(N, (n) => !!n.rel && pointing({ t: 'none', ...n }))], (_, n) => ({ t: 'there', np: { t: 'none', ...n }, own: true })),
 );
 
 /** 是会员或学生 / 不是损坏的或延误的：“是”说一次就够。 */
@@ -880,9 +897,9 @@ const COUNT: Record<Op, string> = { '=': '恰好', '!=': '', '<': '少于', '<='
 /** 说的是状态而不是发生过的事，否定用“不”；其余用“没有”。读的时候两种都认。 */
 const STATIVE = /^(喜欢|爱|信任|属于|包含|包括|需要|知道|认识|允许|支持|依赖|相信|同意|想|能|会|可|愿|免|在|住|归|适用|符合|满足|影响)/;
 
-/** 汉字和拉丁字母、数字之间留一个空格。 */
+/** 汉字和拉丁字母、数字（负数连着负号）之间留一个空格。 */
 export const pangu = (s: string) =>
-  s.replace(/(\p{Script=Han})([A-Za-z0-9])/gu, '$1 $2').replace(/([A-Za-z0-9%])(\p{Script=Han})/gu, '$1 $2');
+  s.replace(/(\p{Script=Han})(-?[A-Za-z0-9])/gu, '$1 $2').replace(/([A-Za-z0-9%])(\p{Script=Han})/gu, '$1 $2');
 
 export class SayZh {
   readonly lex: Lexicon;
@@ -940,7 +957,11 @@ export class SayZh {
         if (x.none) throw new Unsayable();
         return x.xs.map((y) => this.np(y)).reduce((a, b) => glue(glue(a, x.op === 'and' ? '和' : '或'), b));
       }
-      case 'calc': return x.xs.map((y) => (y.t === 'calc' || y.t === 'part' ? `(${this.np(y)})` : this.np(y))).join(` ${x.op === '*' ? '×' : x.op} `);
+      case 'calc': {
+        // 先加后减、几成写在最前，不用括号也只有一种算法
+        const bare = (y: NP, i: number) => !i && ((x.op === '-' && y.t === 'calc' && y.op === '+') || ((x.op === '+' || x.op === '-') && y.t === 'part'));
+        return x.xs.map((y, i) => ((y.t === 'calc' || y.t === 'part') && !bare(y, i) ? `(${this.np(y)})` : this.np(y))).join(` ${x.op === '*' ? '×' : x.op} `);
+      }
       case 'part': return `${this.np(x.of)}的 ${Rat.of(x.n).mul(Rat.of(100)).show()}%`;
       case 'agg': {
         // 数个数的时候，“顾客提交的”可能是一位一位地数，得说“至少 1 个顾客提交的”
