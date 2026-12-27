@@ -130,6 +130,7 @@ npm link         # makes the tractatus command available
 - **One meaning, two coats.** English and Chinese have a grammar each and share one logical form. Translation goes from meaning to words.
 - **There is exactly one world.** The rules are stratified Datalog: they always finish, and the answer does not depend on their order.
 - **A clash is only reported after it has happened.** It works backwards to the conditions under which two rules collide, solves the inequalities for concrete numbers, and runs that situation in the engine.
+- **More than ten thousand combinations, checked cell by cell.** Who, does what, to which ones, in which mood: every cell of the table gets its meaning from a small, separately written semantics, and the compiler has to agree.
 - **No model decides what a text means.** The compiler does. Models help people write, and judge where the text says “You can judge whether …”.
 
 What was chosen, what was not, what it costs, and how it relates to earlier work such as ACE, Logical English and GF: [docs/design.md](docs/design.md) (in Chinese).
@@ -137,6 +138,7 @@ What was chosen, what was not, what it costs, and how it relates to earlier work
 ## What it cannot do yet
 
 - It reads easily, but writing it takes learning. It has been tried on models, not yet on people.
+- “One meaning per sentence” is the result of checking and of being attacked, not a proof. The longer the combination, the harder it is to cover. A sentence that is accepted and can still be read two ways is a bug; please report it.
 - It does not say tense and process, likelihood, belief or tone, and it cannot assert that “there is one” or that “one of the two is so”.
 - Logic cannot settle the most basic words, such as what counts as *damaged*. Facts and judgement have to. `tractatus words` lists them: whatever vagueness is left is on that list, not in the sentences.
 - Every clash it reports is real; silence does not prove there is none.

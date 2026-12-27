@@ -137,6 +137,14 @@ If an order's buyer is a member and the buyer refers Ann, then thank the buyer. 
 **3.11** 同一句话里引出的几样东西是不同的东西；同一个关系里，不同的记号也指不同的东西（5.53）。所以“顾客甲推荐顾客乙”不会是自己推荐自己，“小安没有推荐的顾客”也不把小安算进去。
 Things introduced in one sentence are different things, and within one relation different signs stand for different things (5.53). “Customer A refers customer B” is never someone referring themselves, and “a customer that Ann does not refer” is never Ann.
 
+说的是自己，就两处写同一个记号；“每个顾客推荐该顾客”里，“该顾客”是前面说过的另一位。
+To say “themselves”, use the same words twice. In “every customer refers the customer”, *the customer* is somebody else, mentioned before.
+
+```tractatus
+For every customer, the customer must not refer the customer. = 对于每个顾客，该顾客不得推荐该顾客。
+Every customer that a customer refers refers the customer. = 每个顾客推荐的每个顾客都推荐该顾客。
+```
+
 隔了一句又说“某订单”，听不出是另外一张，还是可能就是刚才那张，所以不收。两张不同的写“订单甲……订单乙”，同一张写“该订单”，是不是同一张都行就写“至少 1 个订单”。
 When “an order” comes up a second time further on, it could be another one or possibly the same, so it is not accepted. Write “order A … order B”, “the order”, or “at least 1 order”.
 
@@ -200,11 +208,12 @@ If the total of O1 and O2 is more than 100 SGD, then refund O1.
 If a customer places every order, then O1 is refundable.
 At least 2 customers must place O1 and O2.
 No order may be damaged and refundable.
+Every order that Ann places and Bob places is refundable.
 每个总额不低于 O1 的总额的订单都是可退款的。
 ```
 
-依次是：正好 1 个还是至少 1 个；每人 2 个还是一共 2 个；每位顾客各数各的，还是只数人人都提交过的；两张订单各自的总额，还是加在一起；没提交的人不得推荐，还是“没有哪个提交了的人不得推荐”；一位顾客提交就算，还是要人人都提交过；每张订单的总额，还是这位顾客的合计；是它的 50%，还是比它多 50%；同一位顾客提交了全部，还是每张都有顾客提交；同样的两位，还是每张订单各有两位；两样都不许，还是不许两样都有；O1 自己算不算在内。
-In order: exactly 1 or at least 1; 2 orders each, or 2 between them; each customer's own count, or only the orders they all share; each order's total, or the two added up; whoever has not placed O1 must not refer Ann, or nobody who has placed it is barred from doing so; an order that one customer places, or one that every customer places; the total of each order, or of all of that customer's; 50% of it, or 50% above it; one customer who places them all, or someone or other for each order; the same two people for both, or two for each; neither of the two, or not both at once; whether O1 itself counts.
+依次是：正好 1 个还是至少 1 个；每人 2 个还是一共 2 个；每位顾客各数各的，还是只数人人都提交过的；两张订单各自的总额，还是加在一起；没提交的人不得推荐，还是“没有哪个提交了的人不得推荐”；一位顾客提交就算，还是要人人都提交过；每张订单的总额，还是这位顾客的合计；是它的 50%，还是比它多 50%；同一位顾客提交了全部，还是每张都有顾客提交；同样的两位，还是每张订单各有两位；两样都不许，还是不许两样都有；两人都有份的，还是有一人就算；O1 自己算不算在内。
+In order: exactly 1 or at least 1; 2 orders each, or 2 between them; each customer's own count, or only the orders they all share; each order's total, or the two added up; whoever has not placed O1 must not refer Ann, or nobody who has placed it is barred from doing so; an order that one customer places, or one that every customer places; the total of each order, or of all of that customer's; 50% of it, or 50% above it; one customer who places them all, or someone or other for each order; the same two people for both, or two for each; neither of the two, or not both at once; orders they share, or his and hers; whether O1 itself counts.
 
 **3.3** 条件用 `and` / `且` 或 `or` / `或` 连接；`or` 包括两样都有。两种混用时，用括号或逐条列出。
 Conditions are joined by `and` or `or` (which includes both). To mix them, use brackets or a list.
@@ -313,6 +322,13 @@ If an order's age is at most 30 days, then the order is refundable, unless the o
 除非 O1 是损坏的，否则小博是会员。 = Unless O1 is damaged, Bob is a member.
 ```
 
+“除非甲，且乙”里的乙，听着也可以是另一个结论，不收。跟着“除非”的，去掉逗号；另一个结论，另写一句。
+In “unless A, and B” the B could also be a second conclusion, so it is not accepted. Leave out the comma, or write two sentences.
+
+```tractatus
+Bob is a member, unless O1 is damaged and O1's status is draft. = 小博是会员，除非 O1 是损坏的且 O1 的状态是草稿。
+```
+
 英文的 `if` 也可以放在句尾，同样，前面有两个结论时不行。
 `if` may also come last, again not after two conclusions.
 
@@ -342,7 +358,11 @@ Commands start with the verb. `After you …` puts them in order.
 If an order is refundable, then refund the order.
 在你为某订单退款之后，感谢该订单的买家。
 Do not refund any order that has a coupon.
+Thank Ann and do not refund O1. = 感谢小安，且不要为 O1 退款。
 ```
+
+`Do not A and B`“不要甲且乙”听不出“不要”管到哪里，不收；要做的先说，不要做的后说。
+In `do not A and B` it is unclear how far the “not” reaches; say first what to do, then what not to do.
 
 **4.5** 没说死的话不能断言：有那么一个、两样里有一样、不超过某数。作为条件和要求都可以。
 What leaves something open cannot be asserted: that there is some order, that one of two things is so, that a value is below a bound. As a condition or a requirement it is fine.

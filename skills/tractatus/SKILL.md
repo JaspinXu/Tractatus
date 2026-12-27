@@ -103,6 +103,7 @@ Why is O1 refundable?
 | Every X is not Y | `No X is Y` or `Not every X is Y` |
 | Every customer places an order | `Every customer places at least 1 order` |
 | Do X and do Y if Z | `If Z, then do X and do Y.` |
+| Do not X and Y | `Do Y and do not X.` |
 | A and B or C on one line | brackets, or the lists `all of these hold:` / `any of these holds:` |
 | is not A or B | `is neither A nor B`, or `is not A or is not B` |
 | two of them, somebody else | `at least 2 teachers who are not the exam's author check the exam` |
@@ -114,7 +115,7 @@ Why is O1 refundable?
 | has placed, placed, was late | the present tense: `places`, `is late` |
 | when | `If …, then …` for a condition, `After you …, …` for something you have done |
 
-`placed by Ann`, `exceeds`, `greater than`, `both … and …` and `the orders that Ann places are …` all work. `unless` goes at the end or right before the conclusion.
+`placed by Ann`, `exceeds`, `greater than`, `both … and …` and `the orders that Ann places are …` all work. `unless` goes at the end or right before the conclusion; inside it write `unless A and B`, with no comma before the `and`.
 
 A statement cannot say that *some* order exists, that *one of* two things is so, or that a value is *at most* something: name it, or make it a requirement with `must`.
 
