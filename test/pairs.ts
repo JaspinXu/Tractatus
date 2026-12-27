@@ -317,6 +317,9 @@ then the order is refundable.`,
   ['Every order with a total of more than 100 SGD is late.', '每个总额超过 100 新元的订单都延误。'],
   ['No order may have a total of more than 100 SGD.', '任何订单的总额都不得超过 100 新元。'],
   ['Every order that Ann places with a total of at least 5 SGD is late.', '小安提交的每个总额不低于 5 新元的订单都延误。'],
+  // 零不分单位
+  ["If O1's total is 0 SGD, then refund O1.", '如果 O1 的总额是 0，则为 O1 退款。'],
+  ['Every order must have a total of zero.', '每个订单的总额都必须是零。'],
   // 数可以用字写，比较可以用记号写
   ['If a customer places at least one order, then the customer is a member.', '如果某顾客提交至少一个订单，则该顾客是会员。'],
   ['If a customer places more than twelve orders, then the customer is a member.', '如果某顾客提交超过十二个订单，则该顾客是会员。'],

@@ -546,7 +546,9 @@ const wordsZh: Check = (x) => {
     // 被小安提交：说了是谁，“被”没有毛病；既……又……里的“又”也没有
     const plain = toks[i].s === '被' || (['又', '也'].includes(toks[i].s) && toks.slice(0, i).some((t) => t.s === '既'))
       // 5 本旧书：“本”数的是书，不认得的是“旧”；定义过的“今天”“元”也没有毛病
-      || (toks[i - 1]?.k === 'num' && x.phrase(i) >= (x.trap(i)?.n ?? 0)) || x.known(i) >= (x.trap(i)?.n ?? 0);
+      || (toks[i - 1]?.k === 'num' && x.phrase(i) >= (x.trap(i)?.n ?? 0)) || x.known(i) >= (x.trap(i)?.n ?? 0)
+      // 二手、三好、零件：那个数字是词的一部分
+      || (/^[零一二两三四五六七八九十百千万亿]$/.test(toks[i].s) && x.isStrange(i + 1));
     const trap = i >= far - 2 && !plain ? x.trap(i) : undefined;
     // “经过审批”是个没定义的词，不能怪里面的“过”
     if (trap && trap.n >= n && (!n || i >= far - 1) && !(lost && trap.n < 2)) return new Fault('trap', { word: x.text(i, i + trap.n), trap: trap.trap }, i);

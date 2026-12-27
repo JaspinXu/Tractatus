@@ -911,6 +911,9 @@ const SAY: [text: string, code: string, hint: string][] = [
   ['小安是会员，Bob 不是。', 'phrase', '小博不是会员'],
   ['Every order from Ann is late.', 'of-what', 'order that the customer places'],
   ['Every order worth more than 100 SGD is late.', 'phrase', 'whose total'],
+  // 二手、零售：那个数字是词的一部分
+  ['每个二手订单都延误。', 'undefined', '“订单可以是二手的。”'],
+  ['每个零售订单都延误。', 'undefined', '“订单可以是零售的。”'],
   // 真正不认得的是“旧”，不怪“本”
   ['任何顾客都不得提交超过 5 本旧订单。', 'undefined', '“订单可以是旧的。”'],
   ['O1 的总额与 O2 的总额的差是多少？', 'phrase', '减法'],

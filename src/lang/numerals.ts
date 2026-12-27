@@ -43,6 +43,7 @@ function read(n: number): string {
 /** 三十、一百零五、一万五千。念法不规矩的返回 undefined。 */
 function han(s: string): number | undefined {
   const plain = s.replace(/两/g, '二').replace(/〇/g, '零').replace(/^十/, '一十');
+  if (plain === '零') return 0;
   for (const [w, size] of [['亿', BIG.亿], ['万', BIG.万]] as const) {
     const at = plain.indexOf(w);
     if (at < 0) continue;
@@ -63,6 +64,8 @@ function han(s: string): number | undefined {
 }
 
 const NUMERAL = /^[零〇一二两三四五六七八九十百千万亿]$/;
+/** 数后面接得上的字：量词、倍，和用来接着说下去的几个。不然那个字多半是词的一部分：二手、三好、零件。 */
+const AFTER = /^[个位名张件份条本台只家笔次项倍的且或则和与并吗]$/;
 /** 5、三十、5 万、9.5 亿。 */
 export const numberZh: P<string> = (c, i) => {
   const { toks } = c;
@@ -74,6 +77,7 @@ export const numberZh: P<string> = (c, i) => {
   while (toks[end]?.k === 'han' && NUMERAL.test(toks[end].s)) end++;
   // “五万元”里，“万元”也可以是自己定义的单位；“三千克”里的“千”也一样
   const ends = [end, ...(end - i > 1 && /[千万亿]/.test(toks[end - 1].s) ? [end - 1] : [])];
-  const out = ends.flatMap((j) => { const n = j > i ? han(toks.slice(i, j).map((t) => t.s).join('')) : undefined; return n === undefined ? [] : [{ v: String(n), i: j }]; });
+  const counts = (j: number) => toks[j]?.k !== 'han' || c.lex.unitWords('zh', toks, j).length > 0 || (AFTER.test(toks[j].s) && !(toks[i].s === '零' && toks[j].s !== '个'));
+  const out = ends.filter((j) => j > i && counts(j)).flatMap((j) => { const n = j > i ? han(toks.slice(i, j).map((t) => t.s).join('')) : undefined; return n === undefined ? [] : [{ v: String(n), i: j }]; });
   return out.length ? out : c.miss(i, '‹数字›');
 };

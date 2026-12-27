@@ -55,6 +55,11 @@ export function not(f: Form): Form {
     default: return { t: 'not', f };
   }
 }
+/** 不带单位的零，跟着另一边的单位走。 */
+function nil(x: Out, other: Type): Out {
+  const zero = x.x.t === 'val' && x.x.v.t === 'num' && x.x.v.n === '0' && !x.x.v.unit && !x.x.v.pct;
+  return zero && other.k === 'num' && other.dim ? { ...x, x: { t: 'val', v: { t: 'num', n: '0', unit: other.dim, ...(other.per && { per: other.per }) } }, type: other } : x;
+}
 /** 不相同的那两样东西，是不是在这半句话的同一个关系里碰面。 */
 function meets(x: Form, apart: Form): boolean {
   if (apart.t !== 'cmp') return false;
@@ -421,10 +426,12 @@ class Elab {
         return and(...order.flatMap((i) => args[i].pre), ...apart, f);
       }
       case 'cmp': {
-        const a = this.np(c.a, cx);
+        let a = this.np(c.a, cx);
         // “每个顾客的额度不超过该顾客的额度”：和自己比没有意思，“该顾客”是前面说过的另一位
         const twin = c.a.t === 'attr' && c.b.t === 'attr' && c.a.attr === c.b.attr && c.b.of.t === 'ref' && !c.b.of.letter && !['ref', 'attr'].includes(c.a.of.t) && a.base?.x.t === 'var' ? a.base.x.v : undefined;
-        const b = this.np(c.b, twin ? { ...cx, beside: new Set([twin]) } : cx);
+        let b = this.np(c.b, twin ? { ...cx, beside: new Set([twin]) } : cx);
+        // 余额是 0：零不分单位
+        [a, b] = [nil(a, b.type), nil(b, a.type)];
         this.comparable(c.op, a.type, b.type);
         // 借款人是该借款人的贷款：“该借款人”要是说这笔贷款自己的借款人，这话就等于没说。
         // 两边都是名字的不管：“O1 的总额不低于 O1 和 O2 的总额”，一个一个地比，头一个就是和自己比
