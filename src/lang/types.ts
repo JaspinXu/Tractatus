@@ -129,6 +129,8 @@ export interface RuleAst {
   unless?: Cond;
   /** if 写在最后：Refund O1 and refund O2 if … */
   tail?: true;
+  /** 除非……，且……：后面这半句也可以当作另一个结论。 */
+  split?: true;
 }
 
 export type AskForm = 'whether' | 'which' | 'howmany' | 'value' | 'why';

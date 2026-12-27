@@ -30,6 +30,8 @@ const PUNCT: Record<string, string> = {
 
 const HAN = /\p{Script=Han}|[〇々]/u;
 const NUM = /\d+(?:\.\d+)?/y;
+/** 有的国家用点来分千位。1.125 当小数读，1.500 说不准。 */
+export const ODD = /^[1-9]\d{0,2}\.\d\d0$/;
 const DATE = /\d{4}-\d{2}-\d{2}(?![\d-])/y;
 const WORD = /[\p{L}_](?:[\p{L}\p{M}\d_]|[-'’](?=[\p{L}\d]))*/uy;
 const QUOTES: Record<string, string> = { '"': '"', '“': '”', '「': '」', '『': '』' };
@@ -77,7 +79,8 @@ function lexLine(src: string, from: number, to: number, out: Tok[]): void {
     }
     const num = at(NUM, src, i);
     if (num) {
-      push('num', num, i, i + num.length);
+      // 1.000：是一，还是一千？末尾的零没有别的用处，不当小数读
+      push(ODD.test(num) ? 'word' : 'num', num, i, i + num.length);
       i += num.length;
       continue;
     }

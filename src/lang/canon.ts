@@ -57,8 +57,30 @@ const parts = (f: Form): Form[] => (f.t === 'and' ? f.fs : f.t === 'true' ? [] :
 
 /** 关于 v 的几个条件 → 定语。 */
 function rel(f: Form, v: string, names: Names): { rel?: Cond } {
-  const xs = parts(f).filter((x) => !isAuto(x)).map((x) => toCond(x, { ...names, hole: v, seated: [], style: 'in' }));
+  const xs = gather(parts(f).filter((x) => !isAuto(x)).map((x) => toCond(x, { ...names, hole: v, seated: [], style: 'in' })).map((x) => (x.t === 'or' ? one('or', gather(x.xs, 'or')) : x)), 'and');
   return xs.length ? { rel: xs.length > 1 ? { t: 'and', xs } : xs[0] } : {};
+}
+
+const one = (t: 'and' | 'or', xs: Cond[]): Cond => (xs.length > 1 ? { t, xs } : xs[0]);
+/** 小安提交的、小博提交的 → 小安和小博都提交的。同一件事，只有做的人不同。 */
+function gather(xs: Cond[], op: 'and' | 'or'): Cond[] {
+  type Pred = Extract<Cond, { t: 'pred' }>;
+  const out: Cond[] = [];
+  const met = new Map<string, Pred & { args: NP[] }>();
+  for (const x of xs) {
+    const who = x.t === 'pred' && !x.neg && x.args.length > 1 && x.args[0].t === 'name' && x.args.some((y) => y.t === 'gap') ? x.args[0] : undefined;
+    const key = who && JSON.stringify({ ...x, args: (x as Pred).args.slice(1) });
+    const old = key && met.get(key);
+    if (old) {
+      const [a, ...rest] = old.args;
+      old.args = [a.t === 'list' ? { ...a, xs: [...a.xs, who!] } : { t: 'list', op, xs: [a, who!], ...(op === 'and' && { all: 'both' }) } as NP, ...rest];
+      continue;
+    }
+    const copy = who ? ({ ...x, args: [...(x as Pred).args] } as Pred) : x;
+    if (who) met.set(key!, copy as Pred);
+    out.push(copy);
+  }
+  return out;
 }
 
 const mentions = (x: unknown, v: string): boolean => JSON.stringify(x).includes(`{"t":"var","v":"${v}"}`);
@@ -159,7 +181,10 @@ const together = (cs: Claim[], late: boolean): { mode: Claim['mode']; fs: Form[]
   late && cs.every((c) => c.mode === 'must') ? [{ mode: 'must', fs: cs.map((c) => c.f) }] : cs.map((c) => ({ mode: c.mode, fs: [c.f] }));
 
 /** “必须满足：……”后面的话都会被它包进去，所以合成一个，放在最后说。 */
-function tail(then: RuleAst['then']): RuleAst['then'] {
+function tail(all: RuleAst['then']): RuleAst['then'] {
+  // “不要为 O1 退款，且感谢小安”听不出“不要”管到哪里；要做的先说
+  const not = (x: RuleAst['then'][number]) => x.mode === 'do' && 'neg' in x.c && !!x.c.neg;
+  const then = [...all.filter((x) => !not(x)), ...all.filter(not)];
   // “小安是会员或小安提交 O1，且小安提交 O2”写在一行里，看不出先算哪个
   if (then.length > 1 && then.every((x) => x.mode === 'is') && then.some((x) => ['or', 'nor', 'such'].includes(x.c.t))) return [{ mode: 'is', c: { t: 'and', list: true, xs: then.map((x) => x.c) } }];
   const wide = then.filter((x) => x.mode === 'must' && ['and', 'or', 'nor', 'such'].includes(x.c.t));

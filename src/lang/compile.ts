@@ -87,7 +87,9 @@ function unsaid(ast: Ast): Weak | undefined {
   JSON.stringify(ast, (_, x) => { if (x?.unsaid) out = x; return x; });
   return out;
 }
-const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind']);
+/** 说得通、只是还没说清的：指着两样东西，或者一个词组归谁有两说。 */
+const DOUBT = new Set(['two-referents', 'unless-and', 'not-and']);
+const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind', 'not-itself']);
 const hasHan = (toks: Tok[]) => toks.some((t) => t.k === 'han');
 export class Program {
   readonly src: string;
@@ -194,7 +196,7 @@ export class Program {
     if (found.length === 1 && found[0].weak) throw this.bare(toks, found[0].weak);
     if (found.length === 1) return found[0];
     if (found.length > 1) throw this.many(found, found[0].lang);
-    throw first ?? fault ?? diagnose(ctx, this.lex, this.src, order[0]);
+    throw first ?? fault ?? diagnose(ctx, this.lex, this.src, order[0], end);
   }
 
   /** 说得通的只有“没有员工批准的订单”当主语这一种，那就还是老问题：没写明是哪些。 */
@@ -208,7 +210,15 @@ export class Program {
   private many(found: Found[], lang: Lang): Fault {
     const most = 4;
     const codes = new Set(found.map((f) => f.code));
-    return new Fault('many-senses', { n: found.length, more: found.length > most, ...(codes.size === 1 && { split: found[0].code }), readings: found.slice(0, most).map((f) => this.reading(f, lang)) });
+    // 只写得成逻辑记号的，放到最后，有别的可列就不列它
+    const said: ReturnType<Program['reading']>[] = [];
+    const raw: typeof said = [];
+    for (const f of found) {
+      if (said.length === most) break;
+      const r = this.reading(f, lang);
+      (/[∀∃¬□]/.test(r.text) ? raw : said).push(r);
+    }
+    return new Fault('many-senses', { n: found.length, more: found.length > most, ...(codes.size === 1 && { split: found[0].code }), readings: [...said, ...raw].slice(0, most) });
   }
 
   /** 所有读得通的意思，意思相同的只留一个。 */
@@ -217,7 +227,11 @@ export class Program {
     let fault: Fault | undefined;
     let main: Ctx | undefined;
     // 词和词对不上的，多半是断句断错了；别的断法说得出更要紧的毛病，就报那一个
-    const blame = (e: Fault) => { if (!fault || (MISFIT.has(fault.code) && !MISFIT.has(e.code))) fault = e; };
+    let doubt: Fault | undefined;
+    const blame = (e: Fault) => {
+      if (!fault || (MISFIT.has(fault.code) && !MISFIT.has(e.code))) fault = e;
+      if (DOUBT.has(e.code)) doubt ??= e;
+    };
     const afterAsk = this.items.at(-2)?.ast?.t === 'ask';
     for (const lang of order) {
       const ctx = new Ctx(toks, this.lex);
@@ -249,6 +263,8 @@ export class Program {
         }
       }
     }
+    // 这种读法说得通，只是里面还有一处说不清：不能当它读不通，拿剩下的那一种交差
+    if (found.size === 1 && doubt) return { found: [], fault: doubt, ctx: main! };
     return { found: [...found.values()], fault, ctx: main! };
   }
 
@@ -269,7 +285,7 @@ export class Program {
         this.lex.link(item.ast, d, lang);
       } else {
         const got = this.senses(toks, end, [lang]);
-        if (!got.found.length) throw got.fault ?? diagnose(got.ctx, this.lex, this.src, lang);
+        if (!got.found.length) throw got.fault ?? diagnose(got.ctx, this.lex, this.src, lang, end);
         const same = got.found.find((f) => f.key === identify(item.sense!, this.lex).key);
         if (!same) throw new Fault('link-differs');
         if (got.found.length > 1) throw this.many(got.found, lang);

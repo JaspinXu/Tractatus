@@ -10,7 +10,7 @@ import { past } from './forms.ts';
 import { Ctx, keywords, match } from './grammar.ts';
 import type { Lexicon, Pred } from './lexicon.ts';
 import { SURFACES } from './surfaces.ts';
-import { join, lex as lexWords, pieces, type Tok } from './text.ts';
+import { join, lex as lexWords, ODD, pieces, type Tok } from './text.ts';
 import { TRAPS } from './traps.ts';
 import type { Id, Lang } from './types.ts';
 
@@ -28,7 +28,7 @@ const counts = (toks: Tok[], i: number) => COUNTS.some((w) => {
 });
 
 /** 接不下去的时候，找出是哪个词的缘故：易歧义的词、没定义的词，或者就是句式不对。 */
-export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault {
+export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang, end: string): Fault {
   const { toks } = c;
   const text = (a: number, b: number) => src.slice(toks[a].a, toks[b - 1].b);
   const starts = (i: number, w: string) => {
@@ -42,6 +42,13 @@ export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault {
     while (toks[j + 1]?.raw === mark && toks[j + 1].a === toks[j].b && toks[j + 2]?.k === 'num' && toks[j + 2].a === toks[j + 1].b) j += 2;
     if (j > i) return new Fault(mark === '/' ? 'odd-date' : 'odd-number', { word: text(i, j + 1) }, i);
   }
+  const odd = toks.findIndex((t) => ODD.test(t.raw));
+  if (odd >= 0) return new Fault('odd-number', { word: toks[odd].raw, dot: true }, odd);
+  // 必须……吗？为什么不得……？
+  if (end === '?' && toks.some((_, i) => (lang === 'en' ? starts(i, 'must') : starts(i, '必须') || starts(i, '不得')) > 0)) return new Fault('ask-must');
+  // 每个满足以下任一项的订单：分条的条件不能塞进定语里
+  const list = toks.findIndex((_, i) => (lang === 'en' ? ['any of these', 'all of these', 'none of these'] : ['以下任', '以下各', '以下条件', '以下几']).some((w) => starts(i, w) > 0));
+  if (list > 0 && c.far <= list + 3 && !['if', 'unless', 'that', '如果', '果', '非', ',', ':', '则'].includes(toks[list - 1].s)) return new Fault('list-place', {}, list);
   const trapAt = (i: number) => {
     let best: { n: number; word: string; trap: unknown } | undefined;
     for (const trap of TRAPS[lang]) for (const w of trap.words) {
@@ -72,8 +79,8 @@ export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault {
   // 每个订单的总额与费用之和
   const add = lang === 'zh' ? toks.findIndex((t, i) => ['和', '与'].includes(t.s) && L.attrNouns('zh', 'sg', toks, i + 1).some((h) => starts(h.i, '之和') > 0)) : -1;
   if (add >= 0 && far >= add - 1) return new Fault('write-sum', { word: toks[add].raw }, add);
-  const odd = ofWhat(c, L, lang, far, reach);
-  if (odd) return odd;
+  const whose = ofWhat(c, L, lang, far, reach);
+  if (whose) return whose;
   if (lang === 'en') {
     // 5 SGD for every week：满一周才算，还是按比例？
     const each = toks.findIndex((t, i) => t.k === 'num' && L.unitWords('en', toks, i + 1).some((h) => toks[h.i]?.s === 'for' && ['every', 'each'].includes(toks[h.i + 1]?.s)));

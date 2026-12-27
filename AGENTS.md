@@ -21,7 +21,7 @@
 
 ```bash
 npm install                      # 顺带构建
-npm test                         # 全部测试（约 30 秒）
+npm test                         # 全部测试（约 45 秒）
 npm run typecheck
 npm run build                    # dist/cli.js、dist/index.js、dist/tractatus.html（网页版，单个文件，双击就能开）
 npm run figures                  # 重画 docs/media/*.svg
@@ -68,6 +68,7 @@ bench/    模型实验：材料、跑法、结果、报告     scripts/  构建�
 要改什么去哪里：
 - 加一种说法 → `en.ts` 和 `zh.ts` 同时改（文法和呈现都要），再往 `test/pairs.ts` 加一对，`docs/language.md` 加一句。
 - 加一种结构歧义 → `readings.ts` + `test/refuse.test.ts`。另一种读法用“有……使得……”搭（`such`），放在哪里都放得下。
+- 加一种句式，或者改了量词、否定、并列 → 先在 `test/grid.test.ts` / `compare.test.ts` 的大表里加上它，再改实现。裁判是 `test/judge.ts` 里另写的小语义，和编译器互不相干；它比人找茬管用得多。
 - 加一个易歧义的词 → `traps.ts`；改诊断文字 → `messages.ts`。
 
 ## 4. 约定

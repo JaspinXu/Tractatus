@@ -558,11 +558,13 @@ const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond; unless?: Cond; early?: bo
   });
 })();
 const unless = seq([opt(kw(',')), kw('除非'), S], (_, __, c) => c);
-const statement: P<RuleAst> = map(only(seq([lead, concls, opt(unless)], (l, then, u) => ({ l, then, u })), (x) => !(x.l.unless && x.u)), ({ l: { early, ...l }, then, u }): RuleAst => {
+/** 除非 O1 延误，且小丁是主管：后半句也可以是另一个结论。这棵树只用来说明它说不清。 */
+const split: P<RuleAst> = seq([lead, concls, unless, kw(','), words('且', '并且', '同时'), concls], (l, a, u, _, __, b): RuleAst => ({ t: 'rule', ...(l.if && { if: l.if }), then: [...a, ...b], unless: u, split: true }));
+const statement: P<RuleAst> = alt(split, map(only(seq([lead, concls, opt(unless)], (l, then, u) => ({ l, then, u })), (x) => !(x.l.unless && x.u)), ({ l: { early, ...l }, then, u }): RuleAst => {
   // 除非某订单是损坏的，否则该订单……
   const h = early ? unlessFirst(l.unless!, then) : undefined;
   return { t: 'rule', ...l, ...(h?.all.length && { all: [...(l.all ?? []), ...h.all] }), then, ...(u ? { unless: u } : h && { unless: h.unless }) };
-});
+}));
 
 const contains = (c: Cond, t: 'which' | 'howmany'): boolean => JSON.stringify(c).includes(`"t":"${t}"`);
 const question: P<AskAst> = (() => {
@@ -841,6 +843,10 @@ export class SayZh {
         return this.which(`${COUNT[x.op]} ${x.n} 个`, x);
       }
       case 'attr': return `${this.np(x.of)}的${this.attr(x.attr)}`;
+      case 'list': {
+        if (x.none) throw new Unsayable();
+        return x.xs.map((y) => this.np(y)).reduce((a, b) => glue(glue(a, x.op === 'and' ? '和' : '或'), b));
+      }
       case 'calc': return x.xs.map((y) => (y.t === 'calc' || y.t === 'part' ? `(${this.np(y)})` : this.np(y))).join(` ${x.op === '*' ? '×' : x.op} `);
       case 'part': return `${this.np(x.of)}的 ${Rat.of(x.n).mul(Rat.of(100)).show()}%`;
       case 'agg': {
@@ -905,7 +911,7 @@ export class SayZh {
     const any = !this.exact && ((r.t === 'count' && r.op === '>=' && r.n === '1' && !('neg' in c && c.neg)) || (r.t === 'new' && r.some === 'bare' && !this.called.has(r.noun.kind)));
     const bare = (x: NP): string => (x.t === 'attr' ? `${bare(x.of)}的${this.attr(x.attr)}` : this.full(x as { noun: Noun; rel?: Cond }));
     const who = any ? bare(subj) : this.np(subj);
-    if (c.t === 'pred' && c.args.filter((a) => a.t === 'gap').length === 1) return glue(who, `${root(subj).t === 'each' ? '都' : ''}${this.vp(c)}`);
+    if (c.t === 'pred' && c.args.filter((a) => a.t === 'gap').length === 1) return glue(who, `${root(subj).t === 'each' || (subj.t === 'list' && subj.op === 'and') ? '都' : ''}${this.vp(c)}`);
     throw new Unsayable();
   }
 
@@ -1038,7 +1044,10 @@ export class SayZh {
     }
     // 列表之后接着说，要另起一行
     const then = r.then.map((x) => this.concl(x)).reduce((a, b) => `${a}${a.includes('\n') ? '\n' : '，'}且${b}`);
-    return `${lead.join('')}${then}${r.unless ? `${then.includes('\n') ? '\n' : '，'}除非${this.cond(r.unless)}` : ''}`;
+    // “除非甲，且乙”里的乙，听着也可以是另一个结论；去掉逗号就跟着“除非”了
+    const u = r.unless && this.cond(r.unless);
+    const but = r.unless?.t === 'and' && !u!.includes('\n') ? r.unless.xs.map((x) => this.clause(x)).reduce(glueAnd) : u;
+    return `${lead.join('')}${then}${but ? `${then.includes('\n') ? '\n' : '，'}除非${but}` : ''}`;
   }
 
   ask(a: AskAst): string {
@@ -1051,12 +1060,16 @@ export class SayZh {
     return this.asked({ ...a, c: mapNP(a.c, some) });
   }
   private asked(a: AskAst): string {
-    if (a.form === 'value') return `${this.np(a.np!)}是${this.isNumber(a.np!) ? '多少' : '什么'}`;
+    if (a.form === 'value') return `${this.np(a.np!)}是${this.isNumber(a.np!) ? '多少' : this.person(a.np!) ? '谁' : '什么'}`;
     const c = a.c!;
     if (c.t === 'such' && c.ask) return `${c.ask === 'which' ? '哪些' : '多少个'}${this.noun(c.noun)}${this.letter(c.letter)}使得${this.cond(c.body)}`;
     if (c.t === 'such' || c.t === 'nor' || a.wide) return `${a.form === 'why' ? '为什么' : '是否'}满足：${this.cond(c)}`;
     const text = c.t === 'and' || c.t === 'or' ? c.xs.map((x) => this.clause(x)).join(c.t === 'and' ? '，且' : '，或') : this.clause(c);
     return a.form === 'whether' ? `${text}吗` : a.form === 'why' ? `为什么${text}` : text;
+  }
+  private person(x: NP): boolean {
+    const type = x.t === 'attr' ? this.lex.attrs.get(x.attr)!.type : undefined;
+    return type?.k === 'obj' && this.lex.animate(type.kind);
   }
   private isNumber(x: NP): boolean {
     if (x.t === 'attr') return this.lex.attrs.get(x.attr)!.type.k === 'num';
@@ -1142,6 +1155,7 @@ function denied(c: Extract<Cond, { t: 'pred' }>, from?: number): NP[] {
 }
 /** “没有提交 O1 且是会员”里“没有”管到哪里有两说；把否定的放到后面，“是会员且没有提交 O1”就没有了。 */
 const posFirst = (c: Cond): Cond => (c.t === 'and' || c.t === 'or' ? { ...c, xs: [...c.xs.filter((x) => !isNeg(x)), ...c.xs.filter(isNeg)] } : c);
+const glueAnd = (a: string, b: string) => `${a}且${b}`;
 /** 谓语是否定的。 */
 const nay = (c: Cond): boolean => isNeg(c) || (c.t === 'pred' && c.args.some((a, i) => i > 0 && a.t === 'none'));
 /** 否定的话里，“每个订单都……”说成“任何订单都……”。 */

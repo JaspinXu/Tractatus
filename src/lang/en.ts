@@ -307,6 +307,8 @@ const copula = (form: VForm): P<Cond> => {
   if (be === null) return () => [];
   const body: P<Cond> = alt<Cond>(
     ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b: b.np }))),
+    // is more than O1's total and O2's total
+    ...COMPARE.map(([w, op]) => seq([kw(w), names(map(np1, (s) => s.np), conj)], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b }))),
     map(only(np2, (s) => definite(s.np)), (b): Cond => ({ t: 'cmp', op: '=', a: { t: 'gap' }, b: b.np })),
     isPlural(form)
       ? map(only(noun('pl'), (n) => !n.prop), (n): Cond => ({ t: 'isa', a: { t: 'gap' }, kind: n.kind }))
@@ -348,7 +350,9 @@ const under = (form: 'sg' | 'pl', aux: 'be' | 'do'): P<Cond> =>
 const together = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
   const after = AFTER_BE[form];
   const item = alt(vp1(after), seq([kw('not'), only(vp1(after), (c) => !!negate(c))], (_, c) => negate(c)!));
-  return seq([kw(BE[form]!), only(chain(item, conj), (c) => c.t === 'and' || c.t === 'or')], (_, c) => spread(c));
+  // “more than 100 SGD and 200 SGD”里的 200 跟着 more than，不是“等于 200”
+  const stray = (c: Cond, i: number, xs: Cond[]) => i > 0 && c.t === 'cmp' && c.op === '=' && xs.slice(0, i).some((x) => x.t === 'cmp' && x.op !== '=' && x.op !== '!=');
+  return seq([kw(BE[form]!), only(chain(item, conj), (c) => (c.t === 'and' || c.t === 'or') && !c.xs.some(stray))], (_, c) => spread(c));
 };
 /** is both damaged and late / is neither damaged nor late / neither places O1 nor refers Ann */
 const pairs = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
@@ -389,6 +393,13 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
     const who = words('who', 'that', 'which', 'whom');
     const chainOf: P<(np: NP) => NP> = map(many(attrNoun('sg'), kw("'s")), (as) => (np: NP) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), np));
     const clauseWithout = bind(alt(np1, several), (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)));
+    // every order that Ann places and Bob places：两人都有份的，还是有一人就算？
+    const both = (c: Cond): Cond => {
+      const xs = c.t === 'and' ? c.xs : [];
+      const [a] = xs;
+      const gap = (x: Cond) => (x.t === 'pred' && !x.neg ? x.args.findIndex((y) => y.t === 'gap') : -1);
+      return a?.t === 'pred' && gap(a) > 0 && xs.every((x) => x.t === 'pred' && x.pred === a.pred && gap(x) === gap(a)) ? ({ ...c, either: 'list-both' } as Cond) : c;
+    };
     const one = alt<Cond>(
       seq([who, vp(n)], (_, c) => c),
       seq([who, clauseWithout], (_, c) => c),
@@ -398,10 +409,10 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       // placed by a member that is late：that 说的可能是前面那个订单，不是会员
       seq([passive, who, vp(n)], (a, _, b): Cond => ({ t: 'and', xs: [a, b] })),
       // that Ann places or Bob places
-      seq([who, only(chain(clauseWithout, conj), (c) => c.t === 'and' || c.t === 'or')], (_, c) => c),
+      seq([who, only(chain(clauseWithout, conj), (c) => c.t === 'and' || c.t === 'or')], (_, c) => both(c)),
     );
     // “every order Ann places”：that 可以不说，但只能说一项，不然接到哪里就看不清了
-    return alt(chain(one, conj), clauseWithout);
+    return map(alt(chain(one, conj), clauseWithout), both);
   });
 }
 
@@ -487,6 +498,8 @@ const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond; unless?: Cond; early?: bo
 })();
 
 const statement: P<RuleAst> = alt<RuleAst>(
+  // unless O1 is late, and Dan is a manager：后半句也可以是另一个结论。这棵树只用来说明它说不清
+  seq([lead, concls, unless, kw(','), kw('and'), concls], (l, a, u, _, __, b): RuleAst => ({ t: 'rule', ...(l.if && { if: l.if }), then: [...a, ...b], unless: u, split: true })),
   map(only(seq([lead, concls, opt(unless)], (l, then, u) => ({ l, then, u })), (x) => !(x.l.unless && x.u)), ({ l: { early, ...l }, then, u }) => {
     // Unless an order is damaged, the order is late
     const h = early ? unlessFirst(l.unless!, then) : undefined;
@@ -785,7 +798,7 @@ export class Say {
   }
 
   plural(np: NP): boolean {
-    return np.t === 'you' || (np.t === 'count' && !(np.n === '1' && np.op !== '<')) || np.t === 'which' || np.t === 'howmany';
+    return np.t === 'you' || (np.t === 'count' && !(np.n === '1' && np.op !== '<')) || np.t === 'which' || np.t === 'howmany' || (np.t === 'list' && np.op === 'and');
   }
 
   np(x: NP): string {
@@ -818,6 +831,11 @@ export class Say {
         const long = 'rel' in x.of && x.of.rel;
         if (long && x.of.t === 'notall') throw new Unsayable();
         return long || x.of.t === 'agg' || x.of.t === 'count' ? `the ${this.attr(x.attr)} of ${this.np(x.of)}` : `${this.np(x.of)}'s ${this.attr(x.attr)}`;
+      }
+      // 只有两个才说得出 both
+      case 'list': {
+        if (x.none || (x.op === 'and' && (!x.all || x.xs.length > 2))) throw new Unsayable();
+        return `${x.op === 'and' ? 'both ' : ''}${x.xs.map((y) => this.np(y)).join(` ${x.op} `)}`;
       }
       case 'calc': return x.xs.map((y) => (y.t === 'calc' || y.t === 'part' ? `(${this.np(y)})` : this.np(y))).join(` ${x.op === '*' ? '×' : x.op} `);
       case 'part': return `${Rat.of(x.n).mul(Rat.of(100)).show()}% of ${this.np(x.of)}`;
@@ -1006,7 +1024,7 @@ export class Say {
   }
 
   ask(a: AskAst): string {
-    if (a.form === 'value') return `what is ${this.np(a.np!)}`;
+    if (a.form === 'value') return `${this.person(a.np!) ? 'who' : 'what'} is ${this.np(a.np!)}`;
     const c = a.c!;
     if (c.t === 'such' && c.ask) return `${c.ask === 'which' ? 'which' : 'how many'} ${this.noun(c.noun, 'pl')} ${c.letter} are such that ${this.cond(c.body)}`;
     if (c.t === 'such' || c.t === 'nor' || a.wide) return `${a.form === 'why' ? 'why ' : ''}is it so that ${this.cond(c)}`;
@@ -1017,6 +1035,12 @@ export class Say {
     if (k <= 0) return this.clause(c);
     const q = this.np(c.args[k]);
     return `${q} ${this.invert({ ...c, args: c.args.map((x, i) => (i === k ? { t: 'gap2' } : x)) })}`;
+  }
+
+  /** 问的是人就说 who。 */
+  private person(x: NP): boolean {
+    const type = x.t === 'attr' ? this.lex.attrs.get(x.attr)!.type : undefined;
+    return type?.k === 'obj' && this.lex.animate(type.kind);
   }
 
   answer({ a }: AnswerAst): string {

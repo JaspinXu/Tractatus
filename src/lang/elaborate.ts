@@ -109,6 +109,8 @@ interface Cx {
   gap?: { x: Term; type: Type; base?: Out['base'] };
   /** 这里的“每个”会变成整句话的全称，它的定语里可以引入东西。 */
   top?: boolean;
+  /** 不会是这几样（见 refer）。 */
+  beside?: Set<string>;
 }
 
 class Elab {
@@ -146,14 +148,16 @@ class Elab {
     return { x, type, pre, base };
   }
 
-  private refer(noun: Noun | undefined, letter: string | undefined): Out {
+  /** beside：同一个关系里别的位置上的东西。记号不同，指的就不同（5.53），所以“没有顾客推荐该顾客”里的“该顾客”是前面说过的另一位。 */
+  private refer(noun: Noun | undefined, letter: string | undefined, beside?: Set<string>): Out {
     const same = this.refs.filter((r) => (letter ? r.letter === letter || r.tag === letter : r.noun.kind === noun!.kind && r.noun.prop === noun!.prop));
-    let live = same.filter((r) => r.live && !(r.hidden && !letter));
+    let live = same.filter((r) => r.live && !(r.hidden && !letter) && !beside?.has(r.v));
     // “该订单”叫的是没起字母的那个；起了字母的就用字母叫
     if (!letter && live.some((r) => !r.letter)) live = live.filter((r) => !r.letter);
     // 前面还有一位黄金顾客、一位会员，“该顾客”说的也可能是他们
-    if (live.length && !letter && !noun!.prop) live.push(...this.refs.filter((r) => r.live && !r.letter && !live.includes(r) && this.lex.isa(r.kind, noun!.kind)));
+    if (live.length && !letter && !noun!.prop) live.push(...this.refs.filter((r) => r.live && !r.letter && !live.includes(r) && !beside?.has(r.v) && this.lex.isa(r.kind, noun!.kind)));
     if (live.length > 1) throw new Fault('two-referents', { noun });
+    if (!live.length && beside && same.some((r) => beside.has(r.v))) throw new Fault('not-itself', { noun });
     if (!live.length) throw new Fault(same.length ? 'out-of-reach' : 'no-referent', { noun, letter, have: this.refs.filter((r) => r.live).map((r) => ({ noun: r.noun, letter: r.letter })) });
     const x: Term = { t: 'var', v: live[0].v };
     return { x, type: { k: 'obj', kind: live[0].kind }, pre: [], base: { x, kind: live[0].kind } };
@@ -192,7 +196,7 @@ class Elab {
         }
         if (!cx.bind) throw new Fault('cannot-introduce', { noun: np.noun });
         return this.introduce(np.noun, np.letter, np.rel, cx, cx.bind);
-      case 'ref': return this.refer(np.noun, np.letter);
+      case 'ref': return this.refer(np.noun, np.letter, cx.beside);
       case 'each': return this.quant(np, cx, { t: 'all' });
       case 'notall': return this.quant(np, { ...cx, top: false }, { t: 'all', neg: true });
       case 'none': return this.quant(np, cx, { t: 'num', op: '<=', n: '0' });
@@ -347,7 +351,13 @@ class Elab {
         // 按说出来的先后落实：先说“某订单”，后说的“该订单”才有着落
         const order = c.order ?? c.args.map((_, i) => i);
         const args: Out[] = [];
-        for (const i of order) args[i] = this.np(c.args[i], cx);
+        const beside = new Set<string>();
+        for (const i of order) {
+          const x = c.args[i];
+          args[i] = x.t === 'ref' && !x.letter ? this.refer(x.noun, undefined, beside) : this.np(x, cx);
+          const it = args[i].x;
+          if (x.t !== 'ref' && it.t === 'var') beside.add(it.v);
+        }
         args.forEach((a, i) => {
           if (!this.lex.fits(a.type, p.places[i])) throw new Fault('wrong-kind', { pred: c.pred, place: i, want: p.places[i], got: a.type });
         });
@@ -360,7 +370,9 @@ class Elab {
       }
       case 'cmp': {
         const a = this.np(c.a, cx);
-        const b = this.np(c.b, cx);
+        // “每个顾客的额度不超过该顾客的额度”：和自己比没有意思，“该顾客”是前面说过的另一位
+        const twin = c.a.t === 'attr' && c.b.t === 'attr' && c.a.attr === c.b.attr && c.b.of.t === 'ref' && !c.b.of.letter && c.a.of.t !== 'ref' && a.base?.x.t === 'var' ? a.base.x.v : undefined;
+        const b = this.np(c.b, twin ? { ...cx, beside: new Set([twin]) } : cx);
         this.comparable(c.op, a.type, b.type);
         if (b.q) this.others(b, a, c.op);
         else if (a.q) this.others(a, b, c.op);

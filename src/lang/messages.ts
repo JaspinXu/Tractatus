@@ -119,8 +119,18 @@ const TEXTS: Record<string, Text> = {
   },
   'odd-number': {
     ref: '3.323',
-    en: (a) => `${q(a.word)}: in some countries this comma is a decimal point. Write the number without it.`,
-    zh: (a) => `${q(a.word)}：在有些国家，这个逗号是小数点。数字里不要写逗号。`,
+    en: (a) => (a.dot ? `${q(a.word)}: in some countries this dot separates thousands. Write ${q(a.word.replace('.', ''))} or ${q(a.word.replace(/\.?0+$/, ''))}.` : `${q(a.word)}: in some countries this comma is a decimal point. Write the number without it.`),
+    zh: (a) => (a.dot ? `${q(a.word)}：在有些国家，这个点是用来分千位的。写成 ${a.word.replace('.', '')} 或者 ${a.word.replace(/\.?0+$/, '')}。` : `${q(a.word)}：在有些国家，这个逗号是小数点。数字里不要写逗号。`),
+  },
+  'ask-must': {
+    ref: '6.5',
+    en: () => 'A question asks how things are. What must be so is for the text to say; `check` reports it when it is not. Ask without “must”.',
+    zh: () => '问句问的是事情是不是这样。该不该由文字自己写明，没做到时会报出来。去掉“必须”“不得”再问。',
+  },
+  'list-place': {
+    ref: '3.31',
+    en: () => 'A list of conditions cannot stand inside a noun phrase. Put it after “if” or “unless”: “If any of these holds: …, then …”.',
+    zh: () => '分条列出的条件不能塞进定语里。写在“如果”或者“除非”后面：“如果以下任一项成立：……则……”。',
   },
 
   // 词
@@ -292,10 +302,15 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `${q(`the ${s.noun(a.noun)}`)} could be either of two. Call them “${s.noun(a.noun)} A” and “${s.noun(a.noun)} B”.`,
     zh: (a, s) => `“该${s.noun(a.noun)}”可以指两个里的任何一个。把它们叫作“${s.noun(a.noun)}甲”“${s.noun(a.noun)}乙”。`,
   },
+  'not-itself': {
+    ref: '5.53',
+    en: (a, s) => `Within one relation, different words stand for different things, so “the ${s.noun(a.noun)}” cannot be the very one just mentioned beside it. If it means itself, use the same words twice: “For every ${s.noun(a.noun)}, the ${s.noun(a.noun)} … the ${s.noun(a.noun)}”; if it means another one, introduce that one first.`,
+    zh: (a, s) => `同一个关系里，不同的记号指不同的东西，所以“该${s.noun(a.noun)}”不会就是旁边刚说的那一个。说的是自己，就两处写同一个记号：“对于每个${s.noun(a.noun)}，该${s.noun(a.noun)}……该${s.noun(a.noun)}”；说的是另一个，先把它引出来。`,
+  },
   'out-of-reach': {
     ref: '3.3',
-    en: (a, s) => `${a.noun ? q(`the ${s.noun(a.noun)}`) : a.letter} was introduced inside one alternative of “or”, or inside “unless”; outside it there may be no such thing. Introduce it before: “For every …, if …”.`,
-    zh: (a, s) => `${a.noun ? `“该${s.noun(a.noun)}”` : a.letter}是在“或”的一支里（或“除非”里）引出来的，出了那里就不一定有。先在前面引出来：“对于每个……，如果……”。`,
+    en: (a, s) => `${q(`the ${s.noun(a.noun)}`)} was introduced where it cannot be reached from here: inside one alternative of “or”, inside “unless”, or inside an “every …”; out here there may be no such thing, or several. Introduce it before: “For every …, if …”.`,
+    zh: (a, s) => `“该${s.noun(a.noun)}”是在“或”的一支里、“除非”里，或者“每个……”里面引出来的，出了那里就不一定有，也不一定只有一个。先在前面引出来：“对于每个……，如果……”。`,
   },
   'cannot-introduce': {
     ref: '3.3',
@@ -358,6 +373,16 @@ const TEXTS: Record<string, Text> = {
     ref: '3.25',
     en: (a, s) => `“At most ${a.n} … must”: is any more than that forbidden, or simply not required? If it is forbidden, write “There must be at most ${a.n} ${s.noun(a.noun)} who …” or “No … may …”.`,
     zh: (a, s) => `“至多 ${a.n} 个${s.noun(a.noun)}必须……”：是不许再多，还是只要求这么多？不许再多，就写“必须有至多 ${a.n} 个……的${s.noun(a.noun)}”。`,
+  },
+  'not-and': {
+    ref: '3.25',
+    en: () => '“Do not … and …”: is the second one forbidden too, or to be done? Say what to do first (“Thank Ann and do not refund O1”), or write two sentences.',
+    zh: () => '“不要……，且……”：后一件也不要，还是要做？先说要做的（“感谢小安，且不要为 O1 退款”），或者分成两句。',
+  },
+  'unless-and': {
+    ref: '4.2',
+    en: () => 'Does this “, and …” belong to the “unless”, or is it a second conclusion? If it belongs to the “unless”, leave out the comma; if not, write two sentences.',
+    zh: () => '“，且……”是跟着“除非”的条件，还是另一个结论？跟着“除非”的，去掉逗号：“除非……且……”；另一个结论，另写一句。',
   },
   'if-two': {
     ref: '3.25',

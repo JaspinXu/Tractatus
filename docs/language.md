@@ -137,6 +137,15 @@ If an order's buyer is a member and the buyer refers Ann, then thank the buyer. 
 **3.11** 同一句话里引出的几样东西是不同的东西；同一个关系里，不同的记号也指不同的东西（5.53）。所以“顾客甲推荐顾客乙”不会是自己推荐自己，“小安没有推荐的顾客”也不把小安算进去。
 Things introduced in one sentence are different things, and within one relation different signs stand for different things (5.53). “Customer A refers customer B” is never someone referring themselves, and “a customer that Ann does not refer” is never Ann.
 
+隔了一句又说“某订单”，听不出是另外一张，还是可能就是刚才那张，所以不收。两张不同的写“订单甲……订单乙”，同一张写“该订单”，是不是同一张都行就写“至少 1 个订单”。
+When “an order” comes up a second time further on, it could be another one or possibly the same, so it is not accepted. Write “order A … order B”, “the order”, or “at least 1 order”.
+
+✗ 不收 · Refused
+
+```tractatus refused
+If an order is damaged and an order is refundable, then Ann is a member.
+```
+
 **3.2** 说多少：`every`、`no`、`at least 3`、`at most`、`exactly`、`more than`、`fewer than`。先说的管得宽。
 How many: `every`, `no`, `at least 3`, `at most`, `exactly`, `more than`, `fewer than`. What is said first reaches further.
 
@@ -188,10 +197,14 @@ If the total of O1 and O2 is more than 100 SGD, then refund O1.
 每个顾客提交的订单都是可退款的。
 如果某顾客提交的订单的总额超过 100 新元，则该顾客是会员。
 如果某订单的总额超过 O1 的总额 50%，则该订单是可退款的。
+If a customer places every order, then O1 is refundable.
+At least 2 customers must place O1 and O2.
+No order may be damaged and refundable.
+每个总额不低于 O1 的总额的订单都是可退款的。
 ```
 
-依次是：正好 1 个还是至少 1 个；每人 2 个还是一共 2 个；每位顾客各数各的，还是只数人人都提交过的；两张订单各自的总额，还是加在一起；没提交的人不得推荐，还是“没有哪个提交了的人不得推荐”；一位顾客提交就算，还是要人人都提交过；每张订单的总额，还是这位顾客的合计；是它的 50%，还是比它多 50%。
-In order: exactly 1 or at least 1; 2 orders each, or 2 between them; each customer's own count, or only the orders they all share; each order's total, or the two added up; whoever has not placed O1 must not refer Ann, or nobody who has placed it is barred from doing so; an order that one customer places, or one that every customer places; the total of each order, or of all of that customer's; 50% of it, or 50% above it.
+依次是：正好 1 个还是至少 1 个；每人 2 个还是一共 2 个；每位顾客各数各的，还是只数人人都提交过的；两张订单各自的总额，还是加在一起；没提交的人不得推荐，还是“没有哪个提交了的人不得推荐”；一位顾客提交就算，还是要人人都提交过；每张订单的总额，还是这位顾客的合计；是它的 50%，还是比它多 50%；同一位顾客提交了全部，还是每张都有顾客提交；同样的两位，还是每张订单各有两位；两样都不许，还是不许两样都有；O1 自己算不算在内。
+In order: exactly 1 or at least 1; 2 orders each, or 2 between them; each customer's own count, or only the orders they all share; each order's total, or the two added up; whoever has not placed O1 must not refer Ann, or nobody who has placed it is barred from doing so; an order that one customer places, or one that every customer places; the total of each order, or of all of that customer's; 50% of it, or 50% above it; one customer who places them all, or someone or other for each order; the same two people for both, or two for each; neither of the two, or not both at once; whether O1 itself counts.
 
 **3.3** 条件用 `and` / `且` 或 `or` / `或` 连接；`or` 包括两样都有。两种混用时，用括号或逐条列出。
 Conditions are joined by `and` or `or` (which includes both). To mix them, use brackets or a list.
@@ -213,6 +226,7 @@ For both and for neither there are forms nobody misreads. Names can be listed wi
 
 ```tractatus
 If an order is neither damaged nor refundable, then the order's fee is 0 SGD. = 如果某订单既不是损坏的，也不是可退款的，则该订单的费用是 0 新元。
+No order may be both damaged and refundable. = 任何订单都不得（是损坏的且是可退款的）。
 If an order's status is draft or paid, then the order's fee is 1 SGD. = 如果某订单的状态是草稿或已付款，则该订单的费用是 1 新元。
 Every customer who refers Ann or Bob is a member. = 每个推荐小安或小博的顾客都是会员。
 ```
@@ -243,6 +257,13 @@ Comparisons: `at most`, `at least`, `less than`, `more than`, and `is` for equal
 ```tractatus
 If an order's age is at most the refund window, then the order is refundable.
 如果某订单的到期日早于今天，则该订单的费用是 5 新元。
+```
+
+“超过每个订单的总额”说的是别的订单：自己超过不了自己。
+“More than every order's total” is about the other orders: nothing exceeds itself.
+
+```tractatus
+If an order's total is more than every order's total, then the order's fee is 0 SGD. = 如果某订单的总额超过每个订单的总额，则该订单的费用是 0 新元。
 ```
 
 **3.51** 算式用 `+ - × /`，也可以写成字（`plus`、`minus`、`3 times …`、`half of …` / 加、减、……的 3 倍、……的一半），比例写 `5% of …` / `……的 5%`。数是精确的分数，没有误差。几种运算写在一起必须加括号。日期相减得天数；每天多少钱，乘上天数就是钱。
@@ -292,6 +313,13 @@ If an order's age is at most 30 days, then the order is refundable, unless the o
 除非 O1 是损坏的，否则小博是会员。 = Unless O1 is damaged, Bob is a member.
 ```
 
+英文的 `if` 也可以放在句尾，同样，前面有两个结论时不行。
+`if` may also come last, again not after two conclusions.
+
+```tractatus
+Refund O1 if Ann is a member.
+```
+
 **4.3** 要求：`must` / `必须`，禁止：`must not`、`no … may` / `不得`。要求不会推出事实，只检查有没有做到。
 Requirements: `must`; prohibitions: `must not`, `no … may`. A requirement never makes something so; it is checked.
 
@@ -299,11 +327,13 @@ Requirements: `must`; prohibitions: `must not`, `no … may`. A requirement neve
 Every order must have a coupon.
 任何顾客都不得提交超过 5 个订单。
 There must be at least 1 customer.
+There must not be any order that is damaged. = 不得有任何损坏的订单。
+Every member must place at least 1 order and must not refer Bob. = 每个会员都必须提交至少 1 个订单且不得推荐小博。
 A customer must not refer Ann, unless the customer is a member. = 对于每个顾客，如果该顾客不是会员，则该顾客不得推荐小安。
 ```
 
-禁止的事，说的是随便哪一个：`must not refer a member` 就是一个会员都不得推荐。
-A prohibition is about any of them: `must not refer a member` means no member at all.
+禁止的事，说的是随便哪一个：`must not refer a member` 就是一个会员都不得推荐。不要求的事不用写：`No customer must …`“没有顾客必须……”只是说没有这个要求，不收。
+A prohibition is about any of them: `must not refer a member` means no member at all. What is not required needs no sentence: `No customer must …` only says that nothing requires it, and is not accepted.
 
 **4.4** 吩咐：直接用动词开头。`After you …` / `在你……之后` 规定先后。
 Commands start with the verb. `After you …` puts them in order.

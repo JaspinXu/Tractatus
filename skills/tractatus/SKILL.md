@@ -93,7 +93,7 @@ Why is O1 refundable?
 |---|---|
 | all, each | `every order …`, `no order …`; `any` is fine after a “not” or “no”, and in a condition |
 | it, they, this | the noun again: `the order` |
-| two of the same kind | `customer A … customer B` |
+| two of the same kind | `customer A … customer B`; a second `a customer` in one sentence is not accepted |
 | may, can, should (in a rule) | `must`, `must not`, `No customer may …`; what is not forbidden is allowed |
 | only members get X | `No customer who is not a member …`, plus `Every customer who is a member …` if meant |
 | within, between, up to, over | `is at most`, `is at least`, `is less than`, `is more than` |
@@ -102,6 +102,7 @@ Why is O1 refundable?
 | large, urgent, reasonable | a number, or a defined word with a rule or `You can judge whether …` |
 | Every X is not Y | `No X is Y` or `Not every X is Y` |
 | Every customer places an order | `Every customer places at least 1 order` |
+| Do X and do Y if Z | `If Z, then do X and do Y.` |
 | A and B or C on one line | brackets, or the lists `all of these hold:` / `any of these holds:` |
 | is not A or B | `is neither A nor B`, or `is not A or is not B` |
 | two of them, somebody else | `at least 2 teachers who are not the exam's author check the exam` |
@@ -141,6 +142,6 @@ An order is a kind of thing. = 订单是一种事物。
 如果某订单是可退款的，则为该订单退款。
 ```
 
-A noun needs a word that says which: 某订单 (introduces one), 该订单 (points back), 每个订单, 任何订单, 至少 2 个订单, or 都 after it (小安提交的订单都……). An attribute needs its owner: 该订单的总额. Use 且、或、则、除非; forbid with 任何……都不得……. Leave out 了、已、被 without a doer, 所有, 只有, 以内.
+A noun needs a word that says which: 某订单 (introduces one, inside a condition only), 该订单 (points back), 每个订单, 任何订单, 至少 2 个订单, or 都 after it (小安提交的订单都……). An attribute needs its owner: 该订单的总额. Use 且、或、则、除非; forbid with 任何……都不得……. Leave out 了、已、被 without a doer, 所有, 只有, 以内.
 
 `tractatus say FILE --in zh` (or `en`) turns a whole text into the other language without changing its meaning.
