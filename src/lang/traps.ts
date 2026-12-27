@@ -31,7 +31,8 @@ const EN: Trap[] = [
   { words: ['and/or'], why: { en: '“or” already includes both', zh: 'or 本来就包括两样都有' }, say: { en: '“or”', zh: '“or”' } },
   { words: ['either'], why: { en: '“either … or” leaves out the case of both for some readers and keeps it for others', zh: 'either … or 算不算“两样都有”，各有各的理解' }, say: { en: '“or” (both is fine), or the list “none of these holds:”', zh: '“or”（两样都有也算），或者列表 “none of these holds:”' } },
   { words: ['except'], why: { en: 'which part of the sentence does it take back?', zh: '它收回的是句子的哪一部分？' }, say: { en: '“every customer who is not Ann”; for an exception to the rule, “…, unless …” at the end', zh: '“every customer who is not Ann”；规则的例外，就在句尾写 “…, unless …”' } },
-  { words: ['but', 'however', 'although', 'though', 'otherwise', 'instead'], why: { en: 'which part of the sentence does it take back?', zh: '它收回的是句子的哪一部分？' }, say: { en: '“…, unless …” at the end', zh: '在句尾写 “…, unless …”' } },
+  { words: ['otherwise', 'else'], why: { en: 'which part of the sentence does it take back?', zh: '它收回的是句子的哪一部分？' }, say: { en: 'the other case as a sentence of its own: “If … is not …, then …”', zh: '把另一种情形单写一句：“If … is not …, then …”' } },
+  { words: ['but', 'however', 'although', 'though', 'instead'], why: { en: 'which part of the sentence does it take back?', zh: '它收回的是句子的哪一部分？' }, say: { en: '“…, unless …” at the end', zh: '在句尾写 “…, unless …”' } },
   { words: ['within'], why: { en: 'does the last day count?', zh: '最后一天算不算？' }, say: { en: '“is at most 30 days” (the 30th day counts) or “is less than 30 days”', zh: '“is at most 30 days”（第 30 天也算），或 “is less than 30 days”' } },
   { words: ['between', 'from', 'to', 'through'], why: { en: 'are the two ends included?', zh: '两头算不算？' }, say: { en: '“is at least 5 and is at most 10”', zh: '“is at least 5 and is at most 10”' } },
   { words: ['by', 'until', 'till', 'since'], why: { en: 'does that day itself count?', zh: '那一天本身算不算？' }, say: { en: '“is before …” or “is on or before …”', zh: '“is before …” 或 “is on or before …”' } },
@@ -73,7 +74,8 @@ const ZH: Trap[] = [
   { words: ['立即', '立刻', '马上', '尽快', '及时', '随时', '尽早', '按时'], why: { en: 'how fast is that?', zh: '到底要多快？' }, say: { en: 'a number: “不超过 2 小时”', zh: '写个数：“不超过 2 小时”' } },
   { words: ['适当', '合理', '必要', '重要', '重大', '严重', '较大', '较高', '较低', '较长', '较多', '较', '很', '非常', '特别', '足够', '充分', '相应', '有关', '相关', '明显', '显著', '大额', '小额', '高额'], why: { en: 'where is the line?', zh: '界线在哪里？' }, say: { en: 'a number; or define the word and give it a rule', zh: '写个数；或者先定义这个词（“订单可以是大额的。”），再给它一条规则' } },
   { words: ['除了', '除', '除外', '以外', '之外'], why: { en: 'does it take them out, or count them in as well?', zh: '是把它排除在外，还是连它也算上？' }, say: { en: '“每个不是小安的顾客”; for an exception to the rule, “……，除非……” at the end', zh: '“每个不是小安的顾客”；规则的例外，就在句尾写“……，除非……”' } },
-  { words: ['但是', '但', '然而', '不过', '否则', '反之'], why: { en: 'which part of the sentence does it take back?', zh: '它收回的是句子的哪一部分？' }, say: { en: '“……，除非……” at the end', zh: '在句尾写“……，除非……”' } },
+  { words: ['否则', '反之', '不然'], why: { en: 'which part of the sentence does it take back?', zh: '它收回的是句子的哪一部分？' }, say: { en: 'the other case as a sentence of its own: “如果 O1 没有延误，则……。” (“否则” goes with “除非” only)', zh: '把另一种情形单写一句：“如果 O1 没有延误，则……。”（“否则”只和“除非”一起用）' } },
+  { words: ['但是', '但', '然而', '不过'], why: { en: 'which part of the sentence does it take back?', zh: '它收回的是句子的哪一部分？' }, say: { en: '“……，除非……” at the end', zh: '在句尾写“……，除非……”' } },
   { words: ['的时候', '时', '一旦', '每当', '只要', '凡属'], why: { en: 'a condition, or a moment in time?', zh: '是条件，还是时间？' }, say: { en: '“如果……，则……” for a condition, “在你……之后，……” for something you have done', zh: '条件写“如果……，则……”，做完一件事之后写“在你……之后，……”' } },
   { words: ['等等', '等', '例如', '比如', '诸如', '包括'], why: { en: 'what else is in the list?', zh: '还包括哪些？' }, say: { en: 'the whole list, or a rule that decides', zh: '把清单列全，或者写一条能判断的规则' } },
   { words: ['和', '与', '及', '以及', '跟'], why: { en: '“会员和学生”: those who are either, or those who are both?', zh: '“会员和学生”：是会员或学生的都算，还是两样都是才算？' }, say: { en: 'two sentences, or a condition with “且” / “或”', zh: '分成两句；或者在条件里用“且”“或”写清' } },
@@ -86,3 +88,64 @@ const ZH: Trap[] = [
 ];
 
 export const TRAPS: Record<Lang, Trap[]> = { en: EN, zh: ZH };
+
+/** 不是哪个词的错，是整个说法：说惯了，可是在这里读不出唯一的意思。at 是要指给人看的那几个字，不写就是全部。 */
+export interface Idiom extends Omit<Trap, 'words'> {
+  /** 英文的词之间一个空格，中文连着写；标点各算一个词。问句最后有个“?”。 */
+  re: RegExp;
+}
+
+const EN_IDIOMS: Idiom[] = [
+  { re: /\b(?<at>if|unless)\b.*\?$/d, why: { en: 'a question asks how things are; what follows from a condition is for a rule to say', zh: '问句问的是事情怎么样；有条件的话要写成规则' }, say: { en: 'the question on its own', zh: '只留问的那一半' } },
+  { re: /\b(?:has|have) (?:an?|no) [\w-]+ (?:of|over|under|above|below)\b/d, why: { en: 'the order has a total; what is large or small is the total', zh: '订单有总额；说大小，说的是总额' }, say: { en: '“the order\'s total is more than …”, “whose total is …”, “the order\'s total must be …”', zh: '“the order\'s total is more than …”“whose total is …”“the order\'s total must be …”' } },
+  { re: /\b(?:has|have) (?:(?:at least|at most|more than|fewer than|less than|exactly) )?\d+\b/d, why: { en: 'does the customer place them, receive them, or own them?', zh: '是下的单、收的货，还是拥有它们？' }, say: { en: 'the verb: “places at least 3 orders”', zh: '写出动词：“places at least 3 orders”' } },
+  { re: /\b(?:has|have) (?:an?|no) [\w-]+/d, why: { en: 'does the customer place it, receive it, or own it?', zh: '是下的单、收的货，还是拥有它？' }, say: { en: 'the verb: “places an order”', zh: '写出动词：“places an order”' } },
+  { re: /\bif you(?: do not)?\b/d, why: { en: 'what you do is a step, not a state of things', zh: '你做的事是一步，不是一种状态' }, say: { en: '“After you refund an order, …”', zh: '“After you refund an order, …”' } },
+  { re: /^after (?!you\b)[\w-]+/d, why: { en: '“after” follows your own steps; what others do is a condition', zh: 'after 只跟着你自己做的事；别人做的事是条件' }, say: { en: '“If an employee approves an order, then …”', zh: '“If an employee approves an order, then …”' } },
+  { re: /\bbefore (?:you|an?|the|every|any)\b/d, why: { en: 'must the step wait for the other thing, or does it only come first?', zh: '是要等那件事成了才做，还是只说先后？' }, say: { en: '“Do not refund an order unless an employee approves the order.”', zh: '“Do not refund an order unless an employee approves the order.”' } },
+  { re: /\bthen\b.*(?<at>\band if)\b/d, why: { en: 'one sentence has one condition', zh: '一句话一个条件' }, say: { en: 'a second sentence: “If …, then …”', zh: '另起一句：“If …, then …”' } },
+  { re: /\b(?:and|or) (?<at>if|unless)\b/d, why: { en: 'the condition is opened once', zh: '条件只开一次头' }, say: { en: '“if … and …”, “unless … or …”', zh: '“if … and …”“unless … or …”' } },
+  { re: /\bunless\b.*(?<at>, unless|\bunless)\b/d, why: { en: 'is one of the two enough, or does it take both?', zh: '有一样就算例外，还是两样都要？' }, say: { en: '“unless … or …”, or “unless … and …”', zh: '“unless … or …”，或者 “unless … and …”' } },
+  { re: /\band then\b/d, why: { en: 'one step after another', zh: '一步接一步' }, say: { en: 'a second sentence: “After you refund O1, thank Ann.”', zh: '另起一句：“After you refund O1, thank Ann.”' } },
+  { re: /\b(?:has|have) the [\w-]+/d, why: { en: 'there is one way to say this here', zh: '这个意思只留一种说法' }, say: { en: '“the order\'s status is paid”, “whose status is paid”', zh: '“the order\'s status is paid”“whose status is paid”' } },
+  { re: /\b(?:more|fewer|less) (?!than\b)[\w-]+ than\b/d, why: { en: 'two numbers are compared here, not two things', zh: '比的是两个数，不是两样东西' }, say: { en: '“the number of orders that Ann places is more than the number of orders that Bob places”', zh: '“the number of orders that Ann places is more than the number of orders that Bob places”' } },
+  { re: /\b(?:twice|\d+ times)\b/d, why: { en: 'the same one again, or another one each time?', zh: '是同一个再来一次，还是每次一个新的？' }, say: { en: '“at least 2 orders”', zh: '“at least 2 orders”' } },
+  { re: /\b(?:an?|every|no|any) [\w-]+ of (?:more|less|at|over|under|\d+)\b/d, why: { en: 'of what is that the amount?', zh: '这个数说的是它的什么？' }, say: { en: '“an order whose total is more than 10 SGD”', zh: '“an order whose total is more than 10 SGD”' } },
+  { re: /\bare (?:more than|at least|at most|fewer than|less than) \d+(?= (?:,|then\b)| $)/d, why: { en: 'it is their number that is large or small', zh: '多少说的是它们的数量' }, say: { en: '“the number of orders that Ann places is more than 2”', zh: '“the number of orders that Ann places is more than 2”' } },
+  { re: /\b(?<at>and|or) (?:every|the|an?|any|no|at least \d+|at most \d+) [^,]*$/d, why: { en: 'the two things cannot share one verb', zh: '两样东西不能共用一个动词' }, say: { en: 'two sentences, one for each', zh: '分成两句，各说各的' } },
+  { re: /^(?!(?:if|for|after|unless)\b).*(?<at>, then|\bthen)\b/d, why: { en: 'one step after another', zh: '一步接一步' }, say: { en: '“Refund O1.” and then “After you refund O1, thank Ann.”', zh: '先写 “Refund O1.”，再写 “After you refund O1, thank Ann.”' } },
+  { re: /\bthe [\w-]+ of [\w-]+ (?<at>and|or) the [\w-]+ of\b|'s [\w-]+ (?<and>and|or) [\w-]+ 's\b|\b([\w-]+) [a-z] (?:and|or) \3 [a-z]\b/d, why: { en: 'one by one, or added up?', zh: '一个一个说，还是加在一起？' }, say: { en: 'each in full: “O1\'s total is … and O1\'s fee is …”; added up, “O1\'s total + O1\'s fee”', zh: '各说一遍：“O1\'s total is … and O1\'s fee is …”；要加起来，就写 “O1\'s total + O1\'s fee”' } },
+  { re: /\b(?:at least|at most|more than|fewer than|less than|exactly) \d+ of\b/d, why: { en: 'a number counts things of one kind', zh: '数个数，要写明数的是哪一种东西' }, say: { en: '“at least 2 orders that …”', zh: '“at least 2 orders that …”' } },
+  { re: /(?:\d+ %|\bhalf) of (?:(?:the|all|every|these) )?[\w-]+/d, why: { en: 'a share is a share of a number, not of things', zh: '几成说的是一个数的几成，不是一堆东西的几成' }, say: { en: '“the number of orders that … is at least 50% of the number of orders that …”', zh: '“the number of orders that … is at least 50% of the number of orders that …”' } },
+  { re: /\b\d+ (?:to|-) \d+\b/d, why: { en: 'are the two ends included?', zh: '两头算不算？' }, say: { en: '“at least 10 SGD and at most 20 SGD”', zh: '“at least 10 SGD and at most 20 SGD”' } },
+  { re: /\b\d+ (?:[\w-]+ )?or (?:more|less|fewer|above|below|over|under|later|earlier)\b/d, why: { en: 'the limit is said before the number here', zh: '界限写在数的前面' }, say: { en: '“at least 100 SGD”, “at most 100 SGD”', zh: '“at least 100 SGD”“at most 100 SGD”' } },
+  { re: /\b(?:than|to|exceeds|equals|is) (?<at>that of)\b/d, why: { en: 'what “that” stands for is left to the reader', zh: 'that 代替的是什么，由读的人去猜' }, say: { en: 'the word again: “more than the total of O2”', zh: '把那个词再说一遍：“more than the total of O2”' } },
+  { re: /\b(?:does|do|is|are) not(?= (?:,|then\b|and\b|or\b|unless\b)| $)/d, why: { en: 'not what?', zh: '不怎么样？' }, say: { en: 'it in full: “Bob does not place O1”', zh: '说完整：“Bob does not place O1”' } },
+  { re: /\bthe (?:largest|smallest|highest|lowest|biggest|greatest|oldest|newest|latest|earliest)\b/d, why: { en: 'the largest of which, and what if two are equal?', zh: '在哪些里面比？有两个一样大，又算哪个？' }, say: { en: '“every order whose total is the largest total of the orders that …”', zh: '“every order whose total is the largest total of the orders that …”' } },
+  { re: /: (?<at>\(? ?1|a)\b/d, why: { en: 'where each item starts must be plain to see', zh: '每一项从哪里开始，要一眼看得出' }, say: { en: 'each item on its own line, after “- ”', zh: '每项另起一行，前面写 “- ”' } },
+];
+
+const ZH_IDIOMS: Idiom[] = [
+  { re: /(?<at>如果|除非).*\?$/d, why: { en: 'a question asks how things are; what follows from a condition is for a rule to say', zh: '问句问的是事情怎么样；有条件的话要写成规则' }, say: { en: 'the question on its own', zh: '只留问的那一半' } },
+  { re: /[^,]*的话/d, why: { en: 'where the condition ends is not said', zh: '条件到哪里为止，没有说清' }, say: { en: '“如果……，则……”', zh: '“如果……，则……”' } },
+  { re: /^每[^,]*(?<at>,(?:如果|若|除非))/d, why: { en: 'what comes before the comma is not a sentence yet', zh: '逗号前面还不是一句话' }, say: { en: '“对于每个订单，如果……，则……”', zh: '“对于每个订单，如果……，则……”' } },
+  { re: /^(?!如果|若|假如|当|除非|对于|对|在).*(?<at>,?(?:如果|若))/d, why: { en: 'the condition comes first, so that one can see what it covers', zh: '条件写在前面，才看得出它管到哪里' }, say: { en: '“如果……，则……”', zh: '“如果……，则……”' } },
+  { re: /^(?:(?!除非).)*(?<at>否则|不然|反之)/d, why: { en: 'which part of the sentence does it take back?', zh: '它收回的是句子的哪一部分？' }, say: { en: 'the other case as a sentence of its own: “如果 O1 没有延误，则……。”', zh: '把另一种情形单写一句：“如果 O1 没有延误，则……。”' } },
+  { re: /(?:如果|若|假如|当)你(?:没有|不)?/d, why: { en: 'what you do is a step, not a state of things', zh: '你做的事是一步，不是一种状态' }, say: { en: '“在你为某订单退款之后，……”', zh: '“在你为某订单退款之后，……”' } },
+  { re: /^在(?!你)[^,]{2,40}?(?:之后|以后|后)(?=,)/d, why: { en: '“之后” follows your own steps; what others do is a condition', zh: '“之后”只跟着你自己做的事；别人做的事是条件' }, say: { en: '“如果某员工批准某订单，则……”', zh: '“如果某员工批准某订单，则……”' } },
+  { re: /^在?[^,\d]{2,40}?(?:之前|以前|前)(?=,)/d, why: { en: 'must the step wait for the other thing, or does it only come first?', zh: '是要等那件事成了才做，还是只说先后？' }, say: { en: '“不要为某订单退款，除非某员工批准该订单。”', zh: '“不要为某订单退款，除非某员工批准该订单。”' } },
+  { re: /(?<at>没有(?:至少|超过)\d+个)[^,]{0,12}/d, why: { en: 'two turns in one', zh: '绕了两层' }, say: { en: '“不到 2 个……”, “至多 2 个……”', zh: '“不到 2 个……”“至多 2 个……”' } },
+  { re: /[^,没则果若当非且或所只具拥带含](?<at>有)(?:(?:至少|至多|最多|超过|不到|恰好|正好)?\d+个|一个)?[^,的]{1,8}/d, why: { en: 'does the customer place them, receive them, or own them?', zh: '是下的单、收的货，还是拥有它们？' }, say: { en: 'the verb: “提交至少 3 个订单”', zh: '写出动词：“提交至少 3 个订单”' } },
+  { re: /除非.*(?<at>,?除非)/d, why: { en: 'is one of the two enough, or does it take both?', zh: '有一样就算例外，还是两样都要？' }, say: { en: '“除非甲或乙”, “除非甲且乙”', zh: '“除非……或……”，或者“除非……且……”' } },
+  { re: /否则(?<at>如果|若)/d, why: { en: 'the condition comes first', zh: '条件要写在前面' }, say: { en: '“如果 O2 延误，则为 O1 退款，除非 O1 是损坏的。”', zh: '“如果 O2 延误，则为 O1 退款，除非 O1 是损坏的。”' } },
+  { re: /^(?:如果|若|假如|当).*(?<at>,(?:且|并且)?(?:如果|若))/d, why: { en: 'one sentence has one condition', zh: '一句话一个条件' }, say: { en: 'a second sentence', zh: '另起一句：“如果……，则……”' } },
+  { re: /则(?<at>在?你[^,]*(?:之后|以后|后))/d, why: { en: 'the step comes first', zh: '做完哪一步，要先说' }, say: { en: '“在你为某订单退款之后，如果该订单延误，则……”', zh: '“在你为某订单退款之后，如果该订单延误，则……”' } },
+  { re: /(?:^|如果|若|,|且|或|-)(?<at>不是|并非)(?!每个)/d, why: { en: 'how far does “不是” reach?', zh: '“不是”管到哪里？' }, say: { en: 'a list: “如果以下各项都不成立：……”', zh: '列出来：“如果以下各项都不成立：……”' } },
+  { re: /(?<at>(?:不超过|超过|不低于|不少于|至少|至多|最多|不到|少于|多于)\d+个)(?=[,且或]|$)/d, why: { en: 'it is their number that is large or small', zh: '多少说的是它们的数量' }, say: { en: '“小安提交的订单的数量超过 2”', zh: '“小安提交的订单的数量超过 2”' } },
+  { re: /每个[^,]{1,16}?(?<at>和|与|以及|及|或者|或|、)[^,]{1,16}/d, why: { en: 'those who are either, or only those who are both?', zh: '有一样就算，还是两样都是才算？' }, say: { en: 'two sentences, or “每个是会员或学生的顾客”', zh: '分成两句；或者写成“每个是会员或学生的顾客”' } },
+  { re: /的[^,的]{1,8}(?<at>和|与|以及|及|或者|或|、)[^,]{1,16}/d, why: { en: 'both of them, or either one?', zh: '两样都要，还是有一样就行？' }, say: { en: 'two sentences, one for each', zh: '分成两句，各说各的' } },
+  { re: /最(?:大|小|高|低|多|少|早|晚|新|旧|长|短)/d, why: { en: 'the largest of which, and what if two are equal?', zh: '在哪些里面比？有两个一样大，又算哪个？' }, say: { en: '“总额等于小安提交的订单的最大总额的订单”', zh: '“总额等于小安提交的订单的最大总额的订单”' } },
+  { re: /:(?<at>\(?(?:1|一|①))/d, why: { en: 'where each item starts must be plain to see', zh: '每一项从哪里开始，要一眼看得出' }, say: { en: 'each item on its own line, after “- ”', zh: '每项另起一行，前面写“- ”' } },
+];
+
+export const IDIOMS: Record<Lang, Idiom[]> = { en: EN_IDIOMS, zh: ZH_IDIOMS };

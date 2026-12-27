@@ -257,7 +257,7 @@ class Elab {
         return this.aggregate(np, v, and(...(np.noun.prop ? [{ t: 'pred', p: np.noun.prop, xs: [x] } as Form] : []), ...(np.rel ? [this.cond(np.rel, { bind: null, gap: { x, type } })] : [])));
       }
       case 'any': throw new Fault('quantified-sum');
-      case 'list': throw new Fault('cannot-read');
+      case 'list': throw new Fault('list-apart');
       case 'gap2': throw new Fault('cannot-read');
     }
   }

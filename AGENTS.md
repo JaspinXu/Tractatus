@@ -50,9 +50,9 @@ src/lang/   语言（只有 compile.ts 用到 logic/rules.ts）
   canon.ts       逻辑式→最直白的 AST（列读法、写证明、翻译兜底）
   identity.ts    规范形和指纹；bones.ts 逻辑记号
   compile.ts     一篇文字→Program；数读法、呈现后再读一遍核对
-  diagnose.ts    读不懂的句子毛病在哪里；suggest.ts 下一词提示
+  diagnose.ts    读不懂的句子毛病在哪里：一条一条的检查，按次序试；look.ts 查毛病用的工具；suggest.ts 下一词提示
   render.ts      整篇换语言
-  traps.ts       易歧义的词（不可说词典）
+  traps.ts       易歧义的词（不可说词典），和说惯了却有两说的句式
   messages.ts    中英诊断文字；fault.ts 诊断的载体
 src/logic/
   rules.ts       意思→可执行的规则；什么不能断言

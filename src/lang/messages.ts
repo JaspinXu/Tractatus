@@ -47,10 +47,19 @@ class Show {
     return this.lang === 'en' ? u.pl ?? u.sg : u.sg;
   }
   unit1(id: Id): string { return this.lex.noun(this.lex.units.get(id)!, this.lang).sg; }
+  /** 动词开头的那几个字：place、提交。 */
+  head(id: Id): string {
+    const x = this.lex.verb(this.lex.preds.get(id)!, this.lang).parts.find((p) => 'lit' in p && !!p.lit);
+    return x && 'lit' in x ? x.lit : '';
+  }
   /** 这个动词造的一个半句话：a customer places an order。只用在英文句子的诊断里。 */
   example(id: Id): string {
     const args = this.lex.preds.get(id)!.places.map((t): NP => (t.k === 'obj' && t.kind !== 'k:#you' ? { t: 'new', noun: { kind: t.kind } } : { t: 'you' }));
     return this.en.clause({ t: 'pred', pred: id, args });
+  }
+  /** 说全了是什么样：某员工批准某订单、你为某订单退款。中文句子的诊断用。 */
+  whole(id: Id): string {
+    return this.zh.clause({ t: 'pred', pred: id, args: this.lex.preds.get(id)!.places.map((t): NP => (t.k === 'obj' && t.kind !== 'k:#you' ? { t: 'new', noun: { kind: t.kind } } : { t: 'you' })) });
   }
   verb(id: Id): string {
     const p = this.lex.preds.get(id)!;
@@ -67,6 +76,8 @@ interface Text {
 }
 
 const q = (s: string) => `“${s}”`;
+/** 两段原文接起来：汉字挨着汉字不空格。 */
+const apart = (x: string, y: string) => (/\p{Script=Han}$/u.test(x) && /^\p{Script=Han}/u.test(y) ? x + y : `${x} ${y}`);
 const stop = (s: string, mark: string) => (/[?？]$/.test(s) ? s : s + mark);
 const each = (xs: string[], or: string) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(or === '、' ? '、' : ', ')}${or === '、' ? '、' : ' or '}${xs.at(-1)}`);
 
@@ -91,6 +102,7 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   'over-by': { en: 'that share of it, or that much beyond it?', zh: '是它的这么多，还是比它多（少）这么多？' },
   'how-many': { en: 'exactly that many, or at least that many?', zh: '正好这么多，还是至少这么多？' },
   shift: { en: 'is the second half about the first one named, or about the one just brought in?', zh: '后半句说的是前面那位，还是刚引出来的这一位？' },
+  hangs: { en: 'which of them does the “who …” or “that …” part describe?', zh: '定语说的是紧挨着的那一个，还是外面那一个？' },
   itself: { en: 'does the thing itself count as one of them?', zh: '它自己算不算在内？' },
   spread: { en: 'does “not” cover all of these, or only the first?', zh: '“不”管着后面每一项，还是只管第一项？' },
   'and-or': { en: 'which goes first, “and” or “or”?', zh: '“且”和“或”哪个先算？' },
@@ -113,6 +125,11 @@ const TEXTS: Record<string, Text> = {
     ref: '3.323',
     en: (a) => `${q(a.word)} is left out of this language: ${stop((a.trap as Trap).why.en, '.')} Write ${(a.trap as Trap).say.en}.`,
     zh: (a) => `这门语言里没有${q(a.word)}：${stop((a.trap as Trap).why.zh, '。')}可以这样写：${(a.trap as Trap).say.zh}。`,
+  },
+  phrase: {
+    ref: '4.002',
+    en: (a) => `I stop at ${q(a.word)}: ${stop((a.trap as Trap).why.en, '.')} Write ${stop((a.trap as Trap).say.en, '.')}`,
+    zh: (a) => `读到${q(a.word)}停住了：${stop((a.trap as Trap).why.zh, '。')}可以这样写：${stop((a.trap as Trap).say.zh, '。')}`,
   },
   'odd-date': {
     ref: '3.323',
@@ -257,10 +274,80 @@ const TEXTS: Record<string, Text> = {
     en: () => 'Which part is worked out first? Different operations in one sum need brackets: “(5% of the total) + 2 SGD”.',
     zh: () => '先算哪一部分？几种运算写在一起要加括号：“（总额的 5%）+ 2 新元”。',
   },
+  'say-and': {
+    ref: '4.002',
+    en: (a) => `Two conditions stand side by side. Say “and” before “${a.word}”, or “or” if either is enough.`,
+    zh: (a) => `两个条件挨在一起。都要成立，就在${q(a.word)}前面写“且”；有一个就行，写“或”。`,
+  },
+  'noun-name': {
+    ref: '4.1272',
+    en: (a) => `What ${q(a.word)} is has been said already. Write the name alone: ${q(a.word)}.`,
+    zh: (a) => `${q(a.word)}是什么，前面已经说过了。直接写名字：${q(a.word)}。`,
+  },
+  'each-apart': {
+    ref: '3.25',
+    en: (a, s) => `One by one, or added up? Say each in full: “the ${s.attr(a.a)} of … is … ${a.or ? 'or' : 'and'} the ${s.attr(a.b)} of … is …”; to add them up, “the ${s.attr(a.a)} of … + the ${s.attr(a.b)} of …”.`,
+    zh: (a, s) => `一个一个说，还是加在一起？各说一遍：“……的${s.attr(a.a)}……，${a.or ? '或' : '且'}……的${s.attr(a.b)}……”；要加起来，就写“……的${s.attr(a.a)} + ……的${s.attr(a.b)}”。`,
+  },
+  'by-whom': {
+    ref: '4.032',
+    en: (a, s) => `${q(a.word)}: by whom, and to what? Say it in full, for example “${s.whole(a.pred)}”.`,
+    zh: (a, s) => `${q(a.word)}：是谁做，对什么做？写完整，例如“${s.whole(a.pred)}”。`,
+  },
+  'list-apart': {
+    ref: '3.25',
+    en: () => 'Say it of each in turn, with its own verb: “After you refund O1 and refund O2, …”.',
+    zh: () => '一样一样地说，动词各说一遍：“在你为 O1 退款且为 O2 退款之后，……”。',
+  },
+  'list-stop': {
+    ref: '4.002',
+    en: () => 'A list item ends with its line, not with a full stop. The full stop comes when the whole sentence is over: after “then …”, or after the last item.',
+    zh: () => '分条的每一项写到行尾为止，不加句号。整句话说完了才写：写在“则……”后面，或者最后一项后面。',
+  },
+  'and-do': {
+    ref: '3.25',
+    en: (a) => `Does “${a.word} …” depend on the condition too? If so, put the condition first: “If …, then … and …”. If not, make it a sentence of its own.`,
+    zh: (a) => `“${a.word}……”也归前面的条件管吗？归它管，就把条件写在前面：“如果……，则……，且……”；不归它管，就另起一句。`,
+  },
+  'or-do': {
+    ref: '3.25',
+    en: () => 'Who decides which of the two is done? Say when to do which: “If …, then …”, one sentence for each.',
+    zh: () => '两件事做哪一件，由谁来定？写明什么时候做哪一件：“如果……，则……”，一件一句。',
+  },
+  'attr-kind': {
+    ref: '2.0141',
+    en: (a, s) => `“${s.attr(a.attr)}” is something ${s.a({ kind: a.of })} has, not a kind of thing. Write “the ${s.attr(a.attr)} of every ${s.noun({ kind: a.of })} that …”, or name the kind: “every ${s.noun({ kind: a.type.kind })} who …”.`,
+    zh: (a, s) => `“${s.attr(a.attr)}”是${s.noun({ kind: a.of })}的一个属性，不是一种事物。写“每个……的${s.noun({ kind: a.of })}的${s.attr(a.attr)}”，或者写明是哪一种：“每个……的${s.noun({ kind: a.type.kind })}”。`,
+  },
+  'one-thing': {
+    ref: '6.3751',
+    en: () => 'One thing is never two things at once, so this cannot come true. If either will do, write “or”: “draft or paid”.',
+    zh: () => '一样东西不会同时是两样，这样写永远不成立。哪一样都行，就写“或”：“草稿或已付款”。',
+  },
+  'say-verb': {
+    ref: '4.032',
+    en: (a, s) => `This half counts ${s.nouns(a.noun)}, but does not say what is done with them. ${a.pred ? `Say the verb again: “… or ${s.head(a.pred)} more than …”.` : `A condition goes after the noun: “more than 5 ${s.nouns(a.noun)} that …”.`}`,
+    zh: (a, s) => `这半句数的是${s.noun(a.noun)}，却没有写明做什么。${a.pred ? `把动词再说一遍：“……或${s.head(a.pred)}超过……”。` : `条件写在“个”后面：“超过 5 个……的${s.noun(a.noun)}”。`}`,
+  },
+  'who-must': {
+    ref: '4.032',
+    en: (a) => `Who must? ${a.you ? 'Write “You must …”, or give the order plainly: “Refund …”.' : 'Name it first: “… must …”.'}`,
+    zh: (a) => `谁${a.word}？${a.you ? `写“你${a.word}……”，或者直接吩咐。` : `前面要写明：“……${a.word}……”。`}`,
+  },
+  'every-letter': {
+    ref: '4.0411',
+    en: (a, s) => `“every” already speaks of each ${s.noun(a.noun)}, one by one. To call it by a letter, introduce it first: “For every ${s.noun(a.noun)} ${a.letter} …, …”; or leave the letter out.`,
+    zh: (a, s) => `“每个”说的已经是每一个了。要用字母称呼它，就先引出来：“对于每个${s.noun(a.noun)}${a.letter}，……”；不然就去掉字母。`,
+  },
+  'two-counts': {
+    ref: '4.002',
+    en: (a) => `Two limits on one number: say it in two halves, each with its own verb: “… ${apart(a.first, a.noun)} and … ${apart(a.second, a.noun)}”.`,
+    zh: (a) => `一个数有两头：分成两半说，动词各说一遍：“……${apart(a.first, a.noun)}，且……${apart(a.second, a.noun)}”。`,
+  },
   'quantified-sum': {
     ref: '3.25',
-    en: () => '“every” and “no” cannot stand inside a sum. Introduce the thing first: “For every order, …”.',
-    zh: () => '算式里不能出现“每个”“任何”。先把它引出来：“对于每个订单，……”。',
+    en: (a, s) => `A sum cannot hold ${a.noun ? `“a …”` : '“every” or “no”'}: all of them, or one of them? Introduce the thing first: “For every ${a.noun ? s.noun(a.noun) : 'order'}, …”.`,
+    zh: (a, s) => `算式里不能出现“每个”“任何”，也不能随手引一个：说的是每一个，还是其中一个？先把它引出来：“对于每个${a.noun ? s.noun(a.noun) : '订单'}，……”。`,
   },
   'not-comparable': {
     ref: '5.5303',

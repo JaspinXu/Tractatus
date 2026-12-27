@@ -38,6 +38,8 @@ export class Maker {
     if (o.quant && this.maybe(30)) return this.quantified(kind, o.depth);
     if (o.intro && this.maybe(75)) return this.introduce(kind, o.depth);
     if (kind === CUSTOMER && o.depth > 0 && this.maybe(25)) return { t: 'attr', attr: 'a:order.buyer', of: this.np(ORDER, { ...o, quant: false, depth: o.depth - 1 }) };
+    // 顾客的担保人还是顾客：定语说的是谁，就看怎么说了
+    if (kind === CUSTOMER && o.depth > 0 && this.maybe(20)) return { t: 'attr', attr: 'a:customer.sponsor', of: this.np(CUSTOMER, { ...o, quant: false }) };
     return { t: 'name', id: this.pick(NAMES[kind]) };
   }
   private refTo(r: Ref): NP { return r.letter ? { t: 'ref', letter: r.letter } : { t: 'ref', noun: { kind: r.kind } }; }

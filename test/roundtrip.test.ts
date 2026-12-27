@@ -22,7 +22,7 @@ const numRuns = Number(process.env.FUZZ ?? 4000);
 /** 一副骨架的各种读法；一开头就该拒绝的，一种也没有。 */
 const heard = (ast: Ast, lex: Lexicon) => {
   try {
-    return readings(ast, (a, b) => lex.overlap(a, b));
+    return readings(ast, lex);
   } catch (e) {
     if (e instanceof Fault) return [];
     throw e;

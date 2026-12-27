@@ -189,7 +189,8 @@ function tail(all: RuleAst['then']): RuleAst['then'] {
   if (then.length > 1 && then.every((x) => x.mode === 'is') && then.some((x) => ['or', 'nor', 'such'].includes(x.c.t))) return [{ mode: 'is', c: { t: 'and', list: true, xs: then.map((x) => x.c) } }];
   const wide = then.filter((x) => x.mode === 'must' && ['and', 'or', 'nor', 'such'].includes(x.c.t));
   if (then.length < 2 || !wide.length) return then;
-  return [...then.filter((x) => !wide.includes(x)), { mode: 'must', c: { t: 'and', list: true, xs: wide.map((x) => x.c) } }];
+  const [one, ...more] = wide.map((x) => x.c);
+  return [...then.filter((x) => !wide.includes(x)), { mode: 'must', c: more.length ? { t: 'and', list: true, xs: [one, ...more] } : one.t === 'and' || one.t === 'or' ? { ...one, list: true } : one }];
 }
 
 /**

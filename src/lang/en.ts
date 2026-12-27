@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { ahead, anyOf, ban, bullets, chain, definite, fill, isNeg, mention, names, negate, negative, openGap, root, sameScope, spread, unlessFirst, whoAsks, without } from './build.ts';
+import { ahead, anyOf, ban, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, root, sameScope, spread, unlessFirst, whoAsks, without } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -94,6 +94,8 @@ export const literal: P<Lit> = alt<Lit>(
     // 2 SGD per day
     seq([unit, PER, unit], (u, _, per) => ({ t: 'num', n: exact(n), unit: u, per })),
   )),
+  // SGD 100：货币写在前面，还是同一个数
+  seq([unit, number], (u, n) => ({ t: 'num', n: exact(n), unit: u })),
   tok('“…”', (t) => (t.k === 'text' ? { t: 'text', s: t.s } : undefined)),
   tok('‹date›', (t) => (t.k === 'date' ? { t: 'date', d: t.s } : undefined)),
 );
@@ -132,8 +134,8 @@ const adjectives: P<Cond> = alt(
 );
 const both = (a?: Cond, b?: Cond): { rel?: Cond } => (a && b ? { rel: { t: 'and', xs: [a, b] } } : a || b ? { rel: a ?? b } : {});
 const N = (n: 'sg' | 'pl'): P<NounPhrase> => rule(`en.N.${n}`, () => alt<NounPhrase>(
-  seq([opt(adjectives), noun(n), opt(rel(n))], (adj, noun, rel) => ({ noun, ...both(adj, rel) })),
-  seq([opt(adjectives), non(n), opt(rel(n))], (adj, x, rel) => ({ noun: x.noun, ...both(both(adj, x.rel).rel, rel) })),
+  seq([opt(adjectives), noun(n), opt(rel(n))], (adj, noun, rel) => ({ noun, ...both(adj, hang(rel)) })),
+  seq([opt(adjectives), non(n), opt(rel(n))], (adj, x, rel) => ({ noun: x.noun, ...both(both(adj, x.rel).rel, hang(rel)) })),
 ));
 
 /** 是一个什么样的东西。当名词用的性质（a member who …）也是它的样子。 */
@@ -163,7 +165,7 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   map(kw('you'), () => ({ np: { t: 'you' }, pl: true })),
   seq([THE, noun('sg')], (_, noun) => sg({ t: 'ref', noun })),
   seq([A, N('sg')], (_, n) => sg({ t: 'new', ...n })),
-  seq([opt(A), opt(adjectives), noun('sg'), letter, opt(rel('sg'))], (_, adj, noun, letter, rel) => sg({ t: 'new', noun, letter, ...both(adj, rel) })),
+  seq([opt(A), opt(adjectives), noun('sg'), letter, opt(rel('sg'))], (_, adj, noun, letter, rel) => sg({ t: 'new', noun, letter, ...both(adj, hang(rel)) })),
   seq([THE, attrNoun('sg')], (_, attr) => sg({ t: 'role', attr })),
   // the orders that Ann places：说的是那些的全部
   seq([THE, only(N('pl'), (n) => !!n.rel)], (_, n) => ({ np: { t: 'each', whole: true, ...n }, pl: true })),
@@ -183,6 +185,8 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   map(literal, (v) => sg({ t: 'lit', v })),
   map(agg, sg),
   seq([THE, attrNoun('sg'), kw('of'), alt(np0, several)], (_, attr, __, of) => sg({ t: 'attr', attr, of: of.np })),
+  // the totals of O1 and O2
+  seq([THE, attrNoun('pl'), kw('of'), alt(only(several, (s) => s.pl), only(np0, (s) => s.np.t === 'each' && !!s.np.whole))], (_, attr, __, of) => ({ np: { t: 'attr', attr, of: of.np }, pl: true })),
 ));
 
 /** Ann's … 's …，每个长度都算。 */
@@ -352,7 +356,7 @@ const together = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
   const item = alt(vp1(after), seq([kw('not'), only(vp1(after), (c) => !!negate(c))], (_, c) => negate(c)!));
   // “more than 100 SGD and 200 SGD”里的 200 跟着 more than，不是“等于 200”
   const stray = (c: Cond, i: number, xs: Cond[]) => i > 0 && c.t === 'cmp' && c.op === '=' && xs.slice(0, i).some((x) => x.t === 'cmp' && x.op !== '=' && x.op !== '!=');
-  return seq([kw(BE[form]!), only(chain(item, conj), (c) => (c.t === 'and' || c.t === 'or') && !c.xs.some(stray))], (_, c) => spread(c));
+  return seq([kw(BE[form]!), only(chain(item, conj), (c) => c.t === 'mixed' || ((c.t === 'and' || c.t === 'or') && !c.xs.some(stray)))], (_, c) => spread(c));
 };
 /** is both damaged and late / is neither damaged nor late / neither places O1 nor refers Ann */
 const pairs = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
@@ -392,7 +396,10 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
   return rule(`en.REL.${n}`, () => {
     const who = words('who', 'that', 'which', 'whom');
     const chainOf: P<(np: NP) => NP> = map(many(attrNoun('sg'), kw("'s")), (as) => (np: NP) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), np));
-    const clauseWithout = bind(alt(np1, several), (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)));
+    // that a member or a student places
+    const some = alt(map(only(np1, (s) => s.np.t === 'name'), (s) => s.np), seq([A, N('sg')], (_, n): NP => ({ t: 'new', ...n })));
+    const mixed = map(only(names(some, conj), (x) => x.t === 'list' && x.xs.some((y) => y.t !== 'name')), (x): Sub => ({ np: x, pl: x.t === 'list' && x.op === 'and' }));
+    const clauseWithout = bind(alt(np1, several, mixed), (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)));
     // every order that Ann places and Bob places：两人都有份的，还是有一人就算？
     const both = (c: Cond): Cond => {
       const xs = c.t === 'and' ? c.xs : [];
@@ -404,6 +411,11 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       seq([who, vp(n)], (_, c) => c),
       seq([who, clauseWithout], (_, c) => c),
       seq([kw('whose'), chainOf, vp1('sg')], (_, of, c) => fill(c, of({ t: 'gap' }))),
+      // whose total is at least 5 SGD and at most 10 SGD：is 只说一次，后面几项说的都是总额
+      seq([kw('whose'), chainOf, alt(together('sg'), under('sg', 'be'))], (_, of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of({ t: 'gap' }))) }) as Cond),
+      // whose buyer refers Ann and is late：后半句说的是买家，还是订单？
+      seq([kw('whose'), chainOf, parallel('sg')], (_, of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of({ t: 'gap' }))) }) as Cond),
+      seq([kw('whose'), chainOf, parallel('sg')], (_, of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : fill(x, of({ t: 'gap' })))) }) as Cond),
       passive,
       seq([kw('not'), passive], (_, c): Cond => ({ ...negate(c)!, loose: true })),
       // placed by a member that is late：that 说的可能是前面那个订单，不是会员
@@ -460,7 +472,7 @@ const must: P<Concl> = alt(
     // must not be both damaged and late：不许两样都有
     seq([MUST_NOT, twofold(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', not: true, c: fill({ t: 'or', xs: c.xs.map((x) => negate(x)!) }, s.np) })),
     // must not be damaged or refundable：两样都不许，还是不许都……？
-    seq([MUST_NOT, alt(together(s.pl ? 'bases' : 'base'), parallel(s.pl ? 'bases' : 'base'))], (_, c): Concl => ({ mode: 'must', not: true, c: fill({ ...(c as Cond & { t: 'and' }), xs: (c as { xs: Cond[] }).xs.map((x) => negate(x)!), either: 'list-not' }, s.np) })),
+    seq([MUST_NOT, alt(only(together(s.pl ? 'bases' : 'base'), (c) => c.t !== 'mixed'), parallel(s.pl ? 'bases' : 'base'))], (_, c): Concl => ({ mode: 'must', not: true, c: fill({ ...(c as Cond & { t: 'and' }), xs: (c as { xs: Cond[] }).xs.map((x) => negate(x)!), either: 'list-not' }, s.np) })),
   )),
   // No order may be damaged and late：两样都不许，还是不许两样都有？
   seq([only(np2, (s) => { const r = root(s.np); return r.t === 'none' || (r.t === 'list' && !!r.none); }), kw('may'), alt(map(vp('base'), (c): Cond => (c.t === 'and' && !c.joint ? { ...c, either: 'list-not' } : c)))], (s, _, c): Concl => ({ mode: 'must', not: true, may: true, c: fill(c, s.np) })),

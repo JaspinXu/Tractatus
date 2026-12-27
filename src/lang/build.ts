@@ -51,6 +51,9 @@ export function unlessFirst(unless: Cond, then: RuleAst['then']): { all: NP[]; u
   return { all: h.all, unless: h.c };
 }
 
+/** 名词带着的定语从句，记下来：外面还有“……的上级”时，它说的可能是那位上级。 */
+export const hang = <C extends Cond | undefined>(c: C): C => (c ? { ...c, hangs: true } : c);
+
 /** 问句里有没有否定。no：“没有一个……”算不算（中文算：“没有提交任何订单吗”；英文的 no 不算）。 */
 export function negative(c: Cond | undefined, no: boolean): boolean {
   if (!c) return false;

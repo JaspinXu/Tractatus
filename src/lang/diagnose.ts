@@ -1,307 +1,272 @@
 /**
  * 读不懂的句子，毛病出在哪里。
  *
- * 文法只知道读到哪里接不下去；这里去找缘故：易歧义的词、没定义的词、名词前面少了“某”、
- * 几种运算没加括号……每一种都说清该怎么写。找不出来，才说“这里本来可以接什么”。
+ * 文法只知道读到哪里接不下去；这里一条一条去找缘故：易歧义的词、没定义的词、名词前面少了“某”、
+ * 说惯了却有两说的句式……每一条都说清该怎么写。都不是，才说“这里本来可以接什么”。
  */
-import { elaborate } from './elaborate.ts';
 import { inflections } from './en.ts';
 import { Fault } from './fault.ts';
 import { past } from './forms.ts';
-import { Ctx, keywords, match } from './grammar.ts';
+import type { Ctx } from './grammar.ts';
 import type { Lexicon, Pred } from './lexicon.ts';
-import { readings } from './readings.ts';
-import { SURFACES } from './surfaces.ts';
-import { join, lex as lexWords, ODD, pieces, type Tok } from './text.ts';
-import { TRAPS } from './traps.ts';
+import { Look } from './look.ts';
+import { join, ODD, pieces, type Tok } from './text.ts';
+import { IDIOMS, TRAPS, type Trap } from './traps.ts';
 import type { Id, Lang } from './types.ts';
 
-/** 英文按词、中文按短语，记住文法自己用的词。 */
-const EN_WORDS = new Set(keywords().filter((s) => !/\p{Script=Han}/u.test(s)).flatMap(pieces));
-const ZH_WORDS = keywords().filter((s) => /\p{Script=Han}/u.test(s));
-const SIGNS = ['+', '-', '*', '/', 'plus', 'minus', 'times', 'divided by', '加', '减', '乘以', '除以'];
-const DETERMINERS = ['某', '该', '每', '任何', '没有', '不是每个', '哪些', '哪个', '多少', '一个', '对于'];
-/** 超过 3 个订单是写明了的；超过 100 新元的订单还没有。 */
-const COUNTS = ['至少', '至多', '恰好', '超过', '少于', '多于', '不超过', '不少于'];
+type Check = (x: Look) => Fault | undefined;
 
-const counts = (toks: Tok[], i: number) => COUNTS.some((w) => {
-  const j = match(toks, i, pieces(w));
-  return j >= 0 && toks[j]?.k === 'num' && toks[j + 1]?.s === '个';
-});
+// ── 两种语言都查的 ─────────────────────────────────────────────────────
 
-/** 接不下去的时候，找出是哪个词的缘故：易歧义的词、没定义的词，或者就是句式不对。 */
-export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang, end: string): Fault {
-  const { toks } = c;
-  const text = (a: number, b: number) => src.slice(toks[a].a, toks[b - 1].b);
-  const starts = (i: number, w: string) => {
-    const seq = pieces(w);
-    return seq.length > 0 && seq.every((x, k) => toks[i + k]?.s === x && toks[i + k].k !== 'text') ? seq.length : 0;
-  };
+/** 03/04/2026：哪个是月份？1,234、1.000：在有些国家是另一个数。 */
+const oddNumber: Check = (x) => {
+  const { toks } = x;
   for (let i = 0; i < toks.length - 2; i++) {
     const mark = toks[i + 1].raw;
     if (toks[i].k !== 'num' || (mark !== '/' && mark !== ',')) continue;
     let j = i;
     while (toks[j + 1]?.raw === mark && toks[j + 1].a === toks[j].b && toks[j + 2]?.k === 'num' && toks[j + 2].a === toks[j + 1].b) j += 2;
-    if (j > i) return new Fault(mark === '/' ? 'odd-date' : 'odd-number', { word: text(i, j + 1) }, i);
+    if (j > i) return new Fault(mark === '/' ? 'odd-date' : 'odd-number', { word: x.text(i, j + 1) }, i);
   }
   const odd = toks.findIndex((t) => ODD.test(t.raw));
-  if (odd >= 0) return new Fault('odd-number', { word: toks[odd].raw, dot: true }, odd);
-  // 必须……吗？为什么不得……？
-  if (end === '?' && toks.some((_, i) => (lang === 'en' ? starts(i, 'must') : starts(i, '必须') || starts(i, '不得')) > 0)) return new Fault('ask-must');
-  // 每个满足以下任一项的订单：分条的条件不能塞进定语里
-  const list = toks.findIndex((_, i) => (lang === 'en' ? ['any of these', 'all of these', 'none of these'] : ['以下任', '以下各', '以下条件', '以下几']).some((w) => starts(i, w) > 0));
-  if (list > 0 && c.far <= list + 3 && !['if', 'unless', 'that', '如果', '果', '非', ',', ':', '则'].includes(toks[list - 1].s)) return new Fault('list-place', {}, list);
-  const trapAt = (i: number) => {
-    let best: { n: number; word: string; trap: unknown } | undefined;
-    for (const trap of TRAPS[lang]) for (const w of trap.words) {
-      const n = starts(i, w);
-      if (n > (best?.n ?? 0)) best = { n, word: w, trap };
-    }
-    return best;
-  };
-  const sign = (i: number) => SIGNS.some((w) => starts(i, w) > 0);
-  const known = (i: number): number => {
-    const hits = [
-      ...L.nouns(lang, 'sg', toks, i), ...L.nouns(lang, 'pl', toks, i), ...L.attrNouns(lang, 'sg', toks, i), ...L.attrNouns(lang, 'pl', toks, i),
-      ...L.nameWords(toks, i), ...L.constWords(lang, toks, i), ...L.unitWords(lang, toks, i),
-    ].map((h) => h.i - i);
-    for (const p of L.preds.values()) for (const x of L.verb(p, lang).parts) if ('lit' in x) hits.push(starts(i, x.lit), starts(i, x.lit.replace(/^是(.+)的$/, '$1')));
-    return Math.max(0, ...hits);
-  };
-  const far = Math.max(0, Math.min(c.far, toks.length - 1));
-  if (sign(far) && toks.slice(0, far).some((t, i) => sign(i) || t.s === '%' || (lang === 'zh' && t.s === '倍'))) return new Fault('mixed-sum', {}, far);
-  // 加 10 新元的 3 倍
-  const share = (i: number) => (toks[i + 1]?.k === 'num' && ['倍', '%'].includes(toks[i + 2]?.s)) || starts(i + 1, '一半') > 0;
-  if (lang === 'zh' && ((toks[far].s === '的' && share(far)) || share(far - 1) || toks[far].s === '倍' || toks[far - 1]?.s === '倍') && toks.slice(0, far).some((_, i) => sign(i))) return new Fault('mixed-sum', {}, far);
-  // 一句话说一件事
-  if (toks[far].s === ';') return new Fault('one-sentence', { word: toks[far].raw }, far);
-  // “则为该订单退款，感谢小安”：逗号后面是另一个结论，少了“且”
-  const reach = reacher(c, L, src, lang);
-  for (let i = far; i > 0; i--) if (toks[i].s === ',' && reach([...toks.slice(0, i + 1), ...spell(lang === 'en' ? 'and' : '且', toks[i]), ...toks.slice(i + 1)]) === Infinity) return new Fault('comma-and', {}, i);
-  // 每个订单的总额与费用之和
-  const add = lang === 'zh' ? toks.findIndex((t, i) => ['和', '与'].includes(t.s) && L.attrNouns('zh', 'sg', toks, i + 1).some((h) => starts(h.i, '之和') > 0)) : -1;
-  if (add >= 0 && far >= add - 1) return new Fault('write-sum', { word: toks[add].raw }, add);
-  const whose = ofWhat(c, L, lang, far, reach);
-  if (whose) return whose;
-  if (lang === 'en') {
-    // 5 SGD for every week：满一周才算，还是按比例？
-    const each = toks.findIndex((t, i) => t.k === 'num' && L.unitWords('en', toks, i + 1).some((h) => toks[h.i]?.s === 'for' && ['every', 'each'].includes(toks[h.i + 1]?.s)));
-    if (each >= 0) {
-      const to = L.unitWords('en', toks, each + 1)[0].i + 2;
-      const unit = L.unitWords('en', toks, to)[0];
-      return new Fault('for-every', { word: text(each, unit?.i ?? to) }, each);
-    }
-    const verbs = new Set([...L.preds.values()].flatMap((p) => inflections(L.verb(p, 'en'))));
-    for (let i = 0; i < toks.length; i++) {
-      const t = toks[i];
-      if (t.k !== 'word' && t.k !== 'punct') continue;
-      const isKnown = t.k === 'punct' || EN_WORDS.has(t.s) || (t.s.startsWith('non-') && L.knows('en', t.s.slice(4))) || verbs.has(t.s) || L.knows('en', t.s) || (/^[A-Z]$/.test(t.raw) && t.raw !== 'I');
-      // every order that Ann places 里的 that 连着前面的名词；refund that order 才是在指
-      // placed by Ann 里的 by 说的是谁做的；by 2026-03-31 才说不清那天算不算
-      const plain = (t.s === 'that' && (!L.nouns('en', 'sg', toks, i + 1).length || ends(L, 'en', toks, i))) || (t.s === 'by' && !['num', 'date'].includes(toks[i + 1]?.k) && !L.constWords('en', toks, i + 1).some((h) => L.consts.get(h.v)!.type.k === 'date'));
-      const trap = plain ? undefined : trapAt(i);
-      if (trap && (!isKnown || t.s === 'by' || (i >= far - 1 && i <= far + 1 && !known(i)))) return new Fault('trap', { word: text(i, i + trap.n), trap: trap.trap }, i);
-      if (!isKnown) {
-        const pred = verbOf(t.s, L);
-        // placed by Ann：说了是谁，这个词没有毛病
-        if (pred && toks.slice(i + 1, i + 9).some((x) => x.s === 'by')) continue;
-        if (pred && tensed(toks, i, L)) {
-          const have = ['has', 'have', 'had'].includes(toks[i - 1]?.s) ? 1 : 0;
-          return new Fault('tense', { word: text(i - have, i + 1), pred }, i - have);
-        }
-        return pred ? new Fault('passive', { word: t.raw, pred }, i) : new Fault('undefined', { word: t.raw, near: near(t.raw, L) }, i);
-      }
-    }
-    // Who is late? 问的不是人
-    if (['who', 'what', 'whom'].includes(toks[0].s)) return new Fault('trap', { word: toks[0].raw, trap: trapAt(0)!.trap }, 0);
-    // The order that Ann places、The order placed by Ann、The members：是只有一个，还是全部？
-    for (let i = 0; i <= far; i++) {
-      if (toks[i].s !== 'the') continue;
-      const [one, many] = (['sg', 'pl'] as const).map((n) => L.nouns('en', n, toks, i + 1).sort((x, y) => y.i - x.i)[0]);
-      const h = one ?? many;
-      if (!h || c.far > h.i + 1 || c.far < h.i) continue;
-      const next = toks[h.i]?.s;
-      if (!many || one ? next && (['that', 'who', 'which', 'whose', 'whom'].includes(next) || verbOf(next, L)) : true) return new Fault('the-one', { word: text(i, h.i), noun: h.v, pl: !one }, i);
-    }
-    const again = toks.findIndex((t, i) => t.s === 'the' && !L.nouns('en', 'sg', toks, i + 1).length && L.nouns('en', 'sg', toks, i + 2).length > 0 && i + 1 <= far && i + 3 > far);
-    if (again >= 0) {
-      const h = L.nouns('en', 'sg', toks, again + 2)[0];
-      return new Fault('the-which', { word: text(again, h.i), noun: h.v }, again);
-    }
-    const bare = missing(c, L, src, 'en');
-    if (bare) return bare;
-  } else {
-    // 汉字之间没有空格：从接不下去的地方往后，直到下一个认识的词为止，就是那个没定义的词
-    const phrase = (i: number) => Math.max(0, ...ZH_WORDS.map((w) => starts(i, w)));
-    for (let i = 0; i < toks.length; ) {
-      const n = Math.max(known(i), phrase(i));
-      // 被小安提交：说了是谁，“被”没有毛病；既……又……里的“又”也没有
-      const plain = toks[i].s === '被' || (['又', '也'].includes(toks[i].s) && toks.slice(0, i).some((t) => t.s === '既'));
-      const trap = i >= far - 2 && !plain ? trapAt(i) : undefined;
-      if (trap && trap.n >= n && (!n || i >= far - 1)) return new Fault('trap', { word: text(i, i + trap.n), trap: trap.trap }, i);
-      i += n || 1;
-    }
-    // 被提交：没有说是谁
-    const verbs = [...L.preds.values()].flatMap((p) => { const x = L.verb(p, 'zh').parts[0]; return 'lit' in x ? [x.lit] : []; });
-    const bei = toks.findIndex((t, i) => t.s === '被' && verbs.some((v) => starts(i + 1, v) > 0));
-    if (bei >= 0 && bei <= far) return new Fault('trap', { word: '被', trap: trapAt(bei)!.trap }, bei);
-    // 谁延误？问的不是人
-    const ask = toks.findIndex((_, i) => starts(i, '谁') > 0 || starts(i, '什么') > 0);
-    if (ask >= 0) return new Fault('trap', { word: text(ask, ask + trapAt(ask)!.n), trap: trapAt(ask)!.trap }, ask);
-    if (c.far < toks.length && toks[far].s === '都' && !toks.slice(0, far).some((_, i) => ['每', '任何', '和', '与', '、'].some((w) => starts(i, w) > 0 || toks[i].raw === w))) return new Fault('one-all', { word: '都' }, far);
-    const bare = missing(c, L, src, 'zh');
-    if (bare) return bare;
-    // “订单延误或者损坏”：定义的是“是损坏的”
-    for (const p of L.preds.values()) {
-      const first = L.verb(p, 'zh').parts[0];
-      const inner = 'lit' in first ? /^是(.+)的$/.exec(first.lit)?.[1] : undefined;
-      if (!inner) continue;
-      const at = toks.findIndex((_, i) => i >= far - pieces(inner).length && i <= far && starts(i, inner) > 0 && toks[i - 1]?.s !== '是' && toks[i + starts(i, inner)]?.s !== '的');
-      if (at >= 0) return new Fault('say-is', { word: inner, full: (first as { lit: string }).lit }, at);
-    }
-    // 读到句尾才接不下去的，最后一个字没有错
-    let j = c.far >= toks.length ? toks.length : far;
-    const from = j;
-    while (j < toks.length && (toks[j].k === 'han' || toks[j].k === 'word') && !known(j) && (j === from || !phrase(j))) j++;
-    if (j > from && !phrase(from)) return new Fault('undefined', { word: text(from, j), near: near(text(from, j), L) }, from);
+  return odd < 0 ? undefined : new Fault('odd-number', { word: toks[odd].raw, dot: true }, odd);
+};
+
+/** 必须……吗？ */
+const askMust: Check = (x) => (x.end === '?' && x.find(...x.pick(['must'], ['必须', '不得'])) >= 0 ? new Fault('ask-must') : undefined);
+
+/** 必须为 O1 退款：谁必须？ */
+const whoMust: Check = (x) => {
+  const at = x.find(...x.pick(['must'], ['必须', '不得']));
+  if (at < 0 || x.c.far < at || (at && ![',', ':', 'then', 'and', '则', '且', '就', '么'].includes(x.toks[at - 1].s))) return undefined;
+  const next = at + x.pick(1, 2);
+  const you = x.reach(x.put(at, x.pick('you', '你'))) === Infinity;
+  const verb = x.verbs().some((p) => { const w = x.head(p); return !!w && x.has(next, w); });
+  return you || verb ? new Fault('who-must', { word: x.text(at, next), you }, at) : undefined;
+};
+
+/** every customer A who …：every 后面不带字母。 */
+const everyLetter: Check = (x) => {
+  const at = x.find(x.pick('every', '每个'));
+  if (at < 0 || ['for', 'and', '于', '对', '和'].includes(x.toks[at - 1]?.s)) return undefined;
+  const letter = (t?: Tok) => !!t && (x.en ? /^[A-Z]$/.test(t.raw) : /^[甲乙丙丁戊己庚辛]$/.test(t.s));
+  const h = [0, 1, 2].flatMap((k) => x.nouns(at + x.pick(1, 2) + k)).find((y) => letter(x.toks[y.i]));
+  return h && x.c.far >= h.i ? new Fault('every-letter', { noun: h.v, letter: x.toks[h.i].raw }, at) : undefined;
+};
+
+/** 超过 3 个订单是写明了的；超过 100 新元的订单还没有。 */
+const COUNTS = ['至少', '至多', '恰好', '超过', '少于', '多于', '不超过', '不少于', '不到'];
+/** 从 i 起是“至少 2 个”；返回它后面是第几个记号。 */
+const limit = (x: Look, i: number): number => {
+  const n = Math.max(...x.pick(['at least', 'at most', 'more than', 'fewer than', 'less than', 'no more than', 'no fewer than'], COUNTS).map((w) => x.starts(i, w)));
+  return n && x.toks[i + n]?.k === 'num' ? i + n + (!x.en && x.toks[i + n + 1]?.s === '个' ? 2 : 1) : 0;
+};
+/** 至少 2 个且至多 5 个订单；提交超过 5 个订单或超过 2 个延误的订单：后一个数前面少了动词。 */
+const counts: Check = (x) => {
+  const { toks, c } = x;
+  for (let i = 0; i < toks.length; i++) {
+    const a = limit(x, i);
+    if (!a) continue;
+    const b = [',', 'and', 'but', '且', '但'].includes(toks[a]?.s) ? [a + 1, a + 2].find((j) => limit(x, j)) : undefined;
+    const h = b && x.nouns(limit(x, b))[0];
+    if (h && c.far >= a - 1 && c.far <= h.i) return new Fault('two-counts', { first: x.text(i, a), second: x.text(b, limit(x, b)), noun: x.text(limit(x, b), h.i) }, i);
+    const n = ['or', 'and', '或', '且', '和'].includes(toks[i - 1]?.s) ? x.nouns(a)[0] : undefined;
+    if (!n || c.far < i - 1 || c.far > a) continue;
+    const said = (p: Pred) => toks.findLastIndex((t, k) => k < i && (x.en ? inflections(x.L.verb(p, 'en')).includes(t.s) : !!x.head(p) && x.has(k, x.head(p)!)));
+    const pred = x.verbs().filter((p) => p.places.length > 1 && said(p) >= 0).sort((p, q) => said(q) - said(p))[0];
+    if (pred) return new Fault('say-verb', { pred: pred.id, noun: n.v }, i - 1);
   }
+  return undefined;
+};
 
-  const want = [...c.want].filter(Boolean).slice(0, 8);
-  return new Fault('cannot-read', { rest: c.far >= toks.length ? '' : text(far, Math.min(toks.length, far + (lang === 'zh' ? 6 : 3))), want }, far);
-}
+/** 每个订单的总额与费用之和 */
+const writeSum: Check = (x) => {
+  const at = x.en ? -1 : x.toks.findIndex((t, i) => ['和', '与'].includes(t.s) && x.attrs(i + 1).some((h) => x.has(h.i, '之和')));
+  return at >= 0 && x.far >= at - 1 ? new Fault('write-sum', { word: x.toks[at].raw }, at) : undefined;
+};
 
-/** 换几个词再读一遍，能读到哪里；整句读通就是无穷远。 */
-function reacher(c: Ctx, L: Lexicon, src: string, lang: Lang): (ts: Tok[]) => number {
-  const last = src[c.toks.at(-1)!.b];
-  const end = last === '?' || last === '？' ? '?' : '.';
-  return (ts) => {
-    const x = new Ctx(ts, L);
-    return SURFACES[lang].parse(x, end, false).length ? Infinity : x.far;
+/** O1 的总额或费用超过……：分开说。 */
+const eachApart: Check = (x) => {
+  const at = x.toks.findIndex((t, i) => x.near(i, 3) && ['和', '与', '或', 'and', 'or'].includes(t.s) && !!x.attrBefore(i) && x.attrs(i + 1).length > 0);
+  return at < 0 ? undefined : new Fault('each-apart', { a: x.attrBefore(at)!.v, b: x.attrs(at + 1)[0].v, or: ['或', 'or'].includes(x.toks[at].s) }, at);
+};
+
+/** 分条的一项末尾写了句号，后面的就接不上了。 */
+const listStop: Check = (x) => {
+  const { toks } = x;
+  if (toks[0].k === 'bullet') return new Fault('list-stop', {}, 0);
+  const cut = toks.some((t) => t.k === 'bullet') && ['if', '如'].includes(toks[0].s) && !toks.some((t) => ['then', '则', '那'].includes(t.s));
+  return cut ? new Fault('list-stop', {}, toks.length - 1) : undefined;
+};
+
+/** Is O1 not late or damaged? */
+const notAsked: Check = (x) => (x.en && x.end === '?' && x.find('not') >= 0 ? new Fault('not-asked', {}, x.find('not')) : undefined);
+
+/** Refund O1 if O2 is late and thank Ann、则感谢小安或为 O1 退款：后面这半句吩咐归谁管？ */
+const conduct: Check = (x) => {
+  const does = (i: number) => x.verbs().some((p) => p.action && !!x.head(p) && x.has(i, x.head(p)!));
+  const at = x.toks.findIndex((t, i) => i > 0 && (x.atEnd || x.near(i)) && ['and', 'or', '或', '者'].includes(t.s) && does(i + 1));
+  if (at < 0) return undefined;
+  if (x.toks[at].s !== 'and') return new Fault('or-do', {}, at);
+  return x.toks.slice(0, at).some((t) => ['if', 'unless'].includes(t.s)) ? new Fault('and-do', { word: x.text(at + 1, at + 3) }, at) : undefined;
+};
+
+/** 说惯了、这里却读不出唯一意思的说法。要就在读不下去的地方附近，才怪得到它。 */
+const idiom: Check = (x) => {
+  const { toks, c } = x;
+  const from: number[] = [];
+  let said = '';
+  for (const t of toks) {
+    from.push(said.length);
+    said += (t.k === 'text' ? '“”' : t.raw === '、' ? '、' : t.s) + x.pick(' ', '');
+  }
+  if (x.end === '?') said += '?';
+  const span = ([a, b]: [number, number]) => [from.findLastIndex((y) => y <= a), from.findLastIndex((y) => y < b) + 1] as const;
+  for (const trap of IDIOMS[x.lang]) {
+    const m = trap.re.exec(said);
+    if (!m) continue;
+    const [i, j] = span([m.index, m.index + m[0].trimEnd().length]);
+    if (!x.atEnd && (c.far < i - 1 || c.far > j + 1)) continue;
+    // 里面还有没定义的词，那才是头一个毛病
+    if (toks.some((t, k) => k >= i && k < j && x.isStrange(k) && !trap.re.source.includes(t.s))) continue;
+    const at = m.indices!.groups?.at;
+    const [a, b] = at ? span(at) : [i, j];
+    return new Fault('phrase', { word: x.text(a, b), trap }, a);
+  }
+  return undefined;
+};
+
+/** 每个满足以下任一项的订单：分条的条件不能塞进定语里。 */
+const listPlace: Check = (x) => {
+  const at = x.find(...x.pick(['any of these', 'all of these', 'none of these'], ['以下任', '以下各', '以下条件', '以下几']));
+  return at > 0 && x.c.far <= at + 3 && !['if', 'unless', 'that', '果', '非', ',', ':', '则'].includes(x.toks[at - 1].s) ? new Fault('list-place', {}, at) : undefined;
+};
+
+const SIGNS = ['+', '-', '*', '/', 'plus', 'minus', 'times', 'divided by', '加', '减', '乘以', '除以'];
+/** 加 1 新元减 2 新元、加 10 新元的 3 倍：先算哪个？ */
+const mixedSum: Check = (x) => {
+  const { toks, far } = x;
+  const sign = (i: number) => x.has(i, ...SIGNS);
+  const before = toks.slice(0, far).some((_, i) => sign(i));
+  if (sign(far) && (before || toks.slice(0, far).some((t) => t.s === '%' || (!x.en && t.s === '倍')))) return new Fault('mixed-sum', {}, far);
+  const share = (i: number) => (toks[i + 1]?.k === 'num' && ['倍', '%'].includes(toks[i + 2]?.s)) || x.has(i + 1, '一半');
+  const more = !x.en && ((toks[far].s === '的' && share(far)) || share(far - 1) || toks[far].s === '倍' || toks[far - 1]?.s === '倍');
+  return more && before ? new Fault('mixed-sum', {}, far) : undefined;
+};
+
+/** 一句话说一件事。 */
+const oneSentence: Check = (x) => (x.toks[x.far].s === ';' ? new Fault('one-sentence', { word: x.toks[x.far].raw }, x.far) : undefined);
+
+/** “则为该订单退款，感谢小安”：逗号后面是另一个结论，少了“且”。“高于 100 新元低于 200 新元”：两个条件之间也少了。 */
+const sayAnd: Check = (x) => {
+  const { toks, far } = x;
+  const and = x.pick('and', '且');
+  for (let i = far; i > 0; i--) if (toks[i].s === ',' && x.reach(x.put(i + 1, and)) === Infinity) return new Fault('comma-and', {}, i);
+  for (let i = Math.min(far + 1, toks.length - 1); i > 0 && i >= far - 1; i--) {
+    if (toks[i - 1].s !== ',' && x.reach(x.put(i, and)) === Infinity) return new Fault('say-and', { word: x.text(i, i + x.pick(3, 6)) }, i);
+  }
+  return undefined;
+};
+
+/** 订单 O1、order O1：名字前面不用再说它是什么。 */
+const nounName: Check = (x) => {
+  for (let i = Math.max(1, x.far - 1); i <= x.far + 1 && i < x.toks.length; i++) {
+    const name = x.L.nameWords(x.toks, i)[0];
+    const noun = name && x.nounBefore(i);
+    if (noun && x.toks[i - 1].s !== 'the' && x.L.isa(x.L.names.get(name.v)!.kind, noun.v.kind)) return new Fault('noun-name', { word: x.text(i, name.i) }, i);
+  }
+  return undefined;
+};
+
+/** every buyer of …、每个是会员的买家：买家是订单的一个属性，不是一种事物。 */
+const attrKind: Check = (x) => {
+  const { toks, L } = x;
+  const led = (i: number) => {
+    const before = toks[i - 1].s;
+    if (x.en) return ['a', 'an', 'every', 'no', 'any'].includes(before) && !['has', 'have'].includes(toks[i - 2]?.s);
+    return ['个', '某', '何'].includes(before) || (before === '的' && !x.nounBefore(i - 1) && toks.slice(0, i).some((t) => t.s === '每' || t.s === '某'));
   };
-}
+  const at = toks.findIndex((_, i) => i > 0 && x.near(i, 3) && x.attrs(i).some((h) => L.attrs.get(h.v)!.type.k === 'obj') && led(i));
+  if (at < 0) return undefined;
+  const attr = L.attrs.get(x.attrs(at)[0].v)!;
+  return new Fault('attr-kind', { attr: attr.id, of: attr.of, type: attr.type }, at);
+};
+
+/** 顾客的订单、a customer's order、an order of Ann：订单不是顾客的属性，得说明白两者是什么关系。 */
+const ofWhat: Check = (x) => {
+  const { toks, L, far } = x;
+  const kinds = (k: number) => [...x.nouns(k).map((h) => ({ k, i: h.i, kind: h.v.kind })), ...L.nameWords(toks, k).map((h) => ({ k, i: h.i, kind: L.names.get(h.v)!.kind }))];
+  const of = x.en ? toks.findIndex((t, i) => t.s === 'of' && x.near(i) && !!x.nounBefore(i)) : -1;
+  if (of > 0) {
+    const { kind } = x.nounBefore(of)!.v;
+    const owner = kinds(['a', 'an', 'the', 'every'].includes(toks[of + 1]?.s) ? of + 2 : of + 1)[0];
+    if (owner) return new Fault('of-what', { word: L.noun(L.kinds.get(kind)!, 'en').sg, example: x.joins(owner.kind, kind) }, of);
+  }
+  const thing = toks[far - 1]?.s === x.pick("'s", '的') ? L.nouns(x.lang, 'sg', toks, far)[0] : undefined;
+  const owner = thing && toks.slice(0, far - 1).flatMap((_, k) => kinds(k)).find((h) => h.i === far - 1);
+  if (!owner) return undefined;
+  // “提交订单的顾客”：“订单”是“提交”的宾语，只是前面少了“某”
+  if (!x.en && x.reach(x.put(owner.k, '某')) > x.c.far + 1) return undefined;
+  return new Fault('of-what', { word: join(toks.slice(far, thing.i)), example: x.joins(owner.kind, thing.v.kind) }, far);
+};
+
+const DETERMINERS = ['某', '该', '每', '任何', '没有', '不是每个', '哪些', '哪个', '多少', '一个', '对于'];
 /** “批准延误的订单的员工”里，紧跟着“批准”的是订单，不是员工：看动词的宾语要的是哪一种东西。 */
-function object(L: Lexicon, toks: Tok[], i: number): number | undefined {
-  for (const p of L.preds.values()) {
-    const [verb, slot] = L.verb(p, 'zh').parts;
-    if (!('lit' in verb) || !slot || !('slot' in slot)) continue;
-    const word = pieces(verb.lit);
-    if (match(toks, i - word.length, word) !== i) continue;
+function object(x: Look, i: number, toks: Tok[]): number | undefined {
+  const at = new Look({ ...x.c, toks } as Ctx, x.L, x.src, x.lang, x.end);
+  for (const p of x.verbs()) {
+    const [verb, slot] = x.L.verb(p, 'zh').parts;
+    if (!('lit' in verb) || !slot || !('slot' in slot) || !at.has(i - pieces(verb.lit).length, verb.lit)) continue;
     const want = p.places[slot.slot];
-    const k = want.k === 'obj' ? toks.findIndex((_, k) => k >= i && k < i + 12 && L.nouns('zh', 'sg', toks, k).some((h) => L.isa(h.v.kind, want.kind))) : -1;
+    const k = want.k === 'obj' ? toks.findIndex((_, k) => k >= i && k < i + 12 && at.nouns(k).some((h) => x.L.isa(h.v.kind, want.kind))) : -1;
     if (k >= 0) return k;
   }
   return undefined;
 }
-/** 不光读得下来，词和词也对得上。 */
-function sound(ts: Tok[], L: Lexicon, lang: Lang): boolean {
-  return SURFACES[lang].parse(new Ctx(ts, L), '.', false).some((tree) => {
-    try {
-      return readings(tree, (a, b) => L.overlap(a, b)).some((r) => {
-        try {
-          return !!elaborate(r.ast, L);
-        } catch (e) {
-          if (e instanceof Fault) return !['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind'].includes(e.code);
-          throw e;
-        }
-      });
-    } catch (e) {
-      if (e instanceof Fault) return true;
-      throw e;
-    }
-  });
-}
-/** 补进去的词，在原文里不占位置。 */
-const spell = (s: string, at: Tok): Tok[] => lexWords(s).map((t) => ({ ...t, a: at.a, b: at.a }));
-
-/** 前面有没有一个名词正好在 i 之前结束。 */
-const ends = (L: Lexicon, lang: Lang, toks: Tok[], i: number): boolean =>
-  toks.slice(0, i).some((_, k) => [...L.nouns(lang, 'sg', toks, k), ...L.nouns(lang, 'pl', toks, k)].some((h) => h.i === i));
-
-/** placed、sent、approved：是哪个动词的过去式或过去分词？ */
-function verbOf(word: string, L: Lexicon): Id | undefined {
-  return [...L.preds.values()].find((p) => {
-    const first = L.verb(p, 'en').parts[0];
-    return p.places.length > 1 && 'lit' in first && !/^be\b/.test(first.lit) && past(first.lit.split(' ')[0]).includes(word);
-  })?.id;
-}
-/** Ann placed O1、has placed：说的是什么时候的事；is placed：没说是谁。 */
-function tensed(toks: Tok[], i: number, L: Lexicon): boolean {
-  const before = toks[i - 1]?.s === 'not' ? toks[i - 2]?.s : toks[i - 1]?.s;
-  if (['has', 'have', 'had'].includes(before)) return true;
-  if (['is', 'are', 'be', 'was', 'were', 'been', 'being'].includes(before)) return false;
-  const next = toks[i + 1];
-  return !!next && (next.k === 'num' || /^[A-Z]$/.test(next.raw) || ['a', 'an', 'the', 'every', 'no', 'any', 'at', 'exactly', 'more', 'fewer', 'all', 'some', 'one'].includes(next.s) || L.nameWords(toks, i + 1).length > 0);
-}
-
-/** 顾客的订单 / a customer's order：订单不是顾客的属性，得说明白两者是什么关系。 */
-function ofWhat(c: Ctx, L: Lexicon, lang: Lang, far: number, reach: (ts: Tok[]) => number): Fault | undefined {
-  const { toks } = c;
-  const thing = toks[far - 1]?.s === (lang === 'en' ? "'s" : '的') ? L.nouns(lang, 'sg', toks, far)[0] : undefined;
-  if (!thing) return undefined;
-  const owners = toks.slice(0, far - 1)
-    .flatMap((_, k) => [...L.nouns(lang, 'sg', toks, k).map((h) => ({ k, i: h.i, kind: h.v.kind })), ...L.nameWords(toks, k).map((h) => ({ k, i: h.i, kind: L.names.get(h.v)!.kind }))])
-    .filter((h) => h.i === far - 1);
-  if (!owners.length) return undefined;
-  // “提交订单的顾客”：“订单”是“提交”的宾语，只是前面少了“某”
-  const { k } = owners[0];
-  if (lang === 'zh' && reach([...toks.slice(0, k), ...spell('某', toks[k]), ...toks.slice(k)]) > c.far + 1) return undefined;
-  const seat = (p: Pred, kind: Id, from = 0) => p.places.findIndex((t, i) => i >= from && t.k === 'obj' && t.kind !== 'k:#you' && L.isa(kind, t.kind));
-  // 有哪个动词把两者连在一起，就拿它举例：该顾客提交的订单
-  const pred = [...L.preds.values()].find((p) => seat(p, owners[0].kind) === 0 && seat(p, thing.v.kind, 1) > 0);
-  const example = pred && SURFACES[lang].phrase({
-    t: 'there',
-    np: {
-      t: 'new', noun: { kind: thing.v.kind },
-      rel: { t: 'pred', pred: pred.id, args: pred.places.map((t, i) => (i === 0 ? { t: 'ref', noun: { kind: owners[0].kind } } : i === seat(pred, thing.v.kind, 1) ? { t: 'gap' } : { t: 'new', noun: { kind: t.k === 'obj' ? t.kind : 'k:thing' } })) },
-    },
-  }, L).replace(/^there is an? |^有一个/, '');
-  return new Fault('of-what', { word: join(toks.slice(far, thing.i)), example }, far);
-}
-
 /**
  * 名词前面少了“某、该、每个”，属性前面少了“谁的”，是初学的人最常犯的错。
  * 补上试试：补了就能整句读通，毛病就出在这里。
  */
-function missing(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault | undefined {
-  const reach = reacher(c, L, src, lang);
+const missing: Check = (x) => {
+  const { L, lang, src, c } = x;
   let toks = c.toks;
   let far = c.far;
   let first: Fault | undefined;
   for (let round = 0; round < 4; round++) {
     let best: { far: number; toks: Tok[]; fault: Fault; i: number; good: boolean } | undefined;
+    const here = new Look({ ...c, toks } as Ctx, L, src, lang, x.end);
     for (let i = Math.max(0, far - 14); i <= Math.min(far, toks.length - 1); i++) {
-      const at = toks[i].b === toks[i].a ? undefined : toks[i];
-      if (!at) continue;
-      // 前面已经写明的不用再补
-      if (lang === 'zh' && (toks[i].s === '个' || DETERMINERS.some((w) => match(toks, i, pieces(w)) >= 0) || counts(toks, i))) continue;
-      const own = L.attrNouns(lang, 'sg', toks, i)[0];
+      // 刚补上去的、前面已经写明的，不用再补
+      if (toks[i].b === toks[i].a || (!x.en && (toks[i].s === '个' || here.has(i, ...DETERMINERS) || (limit(here, i) && toks[limit(here, i) - 1].s === '个')))) continue;
+      const upTo = (j: number) => src.slice(toks[i].a, toks[j - 1].b);
       const tries: [string, () => Fault][] = [];
-      const upTo = (j: number) => src.slice(at.a, toks[j - 1].b);
+      const own = here.attrs(i)[0];
       if (own) {
-        const attr = own.v;
-        const of = L.attrs.get(attr)!.of;
-        tries.push([lang === 'en' ? `the ${L.noun(L.kinds.get(of)!, 'en').sg}'s` : `该${L.noun(L.kinds.get(of)!, 'zh').sg}的`, () => new Fault('bare-attr', { word: upTo(own.i), attr, of })]);
+        const { id, of } = L.attrs.get(own.v)!;
+        const whose = L.noun(L.kinds.get(of)!, lang).sg;
+        tries.push([x.pick(`the ${whose}'s`, `该${whose}的`), () => new Fault('bare-attr', { word: upTo(own.i), attr: id, of })]);
       }
       // 名词可能带着定语：“批准损坏的订单”“refund late orders”，补在定语前面
-      const n = lang === 'en' ? [0, 1, 2, 3].flatMap((k) => [...L.nouns('en', 'sg', toks, i + k).map((h) => ({ ...h, pl: false })), ...L.nouns('en', 'pl', toks, i + k).map((h) => ({ ...h, pl: true }))])[0] : object(L, toks, i) ?? toks.findIndex((_, k) => k >= i && k < i + 12 && L.nouns('zh', 'sg', toks, k).some((h) => toks[h.i]?.s !== '的' || k === i));
-      if (typeof n === 'number') {
-        if (n >= 0) {
-          const h = L.nouns('zh', 'sg', toks, n)[0];
-          // 小安提交的订单：定语里有自己的主语，“每个”说在后面才顺口
-          const own = n > i && toks[n - 1].s === '的' && (L.nameWords(toks, i).length || L.nouns('zh', 'sg', toks, i).length) ? upTo(n) : undefined;
-          for (const d of ['某', '任何']) tries.push([d, () => new Fault('bare-noun', { word: upTo(h.i), noun: h.v, own })]);
-        }
-      } else if (n) for (const d of n.pl ? ['no', 'any', 'at least 2'] : ['a', 'the']) tries.push([d, () => new Fault('bare-noun', { word: upTo(n.i), noun: n.v })]);
+      if (x.en) {
+        const [h] = [0, 1, 2, 3].flatMap((k) => (['sg', 'pl'] as const).flatMap((n) => L.nouns('en', n, toks, i + k).map((h) => ({ ...h, n }))));
+        if (h) for (const d of h.n === 'pl' ? ['no', 'any', 'at least 2'] : ['a', 'the']) tries.push([d, () => new Fault('bare-noun', { word: upTo(h.i), noun: h.v })]);
+      } else {
+        const n = object(x, i, toks) ?? toks.findIndex((_, k) => k >= i && k < i + 12 && here.nouns(k).some((h) => toks[h.i]?.s !== '的' || k === i));
+        const h = n >= 0 ? here.nouns(n)[0] : undefined;
+        // 小安提交的订单：定语里有自己的主语，“每个”说在后面才顺口
+        const lead = n > i && toks[n - 1].s === '的' && (L.nameWords(toks, i).length || here.nouns(i).length) ? upTo(n) : undefined;
+        if (h) for (const d of ['某', '任何']) tries.push([d, () => new Fault('bare-noun', { word: upTo(h.i), noun: h.v, own: lead })]);
+      }
       for (const [d, fault] of tries) {
-        const add = spell(d, at);
-        const next = [...toks.slice(0, i), ...add, ...toks.slice(i)];
-        const got = reach(next) - add.length;
+        const next = x.put(i, d, toks);
+        const got = x.reach(next) - (next.length - toks.length);
         // 两处都补得通时，挑补完之后意思也说得通的那一处
-        const good = got === Infinity && sound(next, L, lang);
+        const good = got === Infinity && x.sound(next);
         if (got > (best?.far ?? far) || (good && !best?.good)) best = { far: got, toks: next, fault: fault(), i, good };
       }
     }
-    if (!best) return undefined;
+    // 补上以后没有读通，可是往前读了一大截：这里确实少了，只是后面还有别的毛病
+    if (!best) return first && far - c.far >= 4 ? first : undefined;
     if (!first) {
       const at = toks[best.i].a;
       first = new Fault(best.fault.code, best.fault.args, c.toks.findIndex((t) => t.a === at));
@@ -310,32 +275,159 @@ function missing(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault | undefined
     [toks, far] = [best.toks, best.far + (best.toks.length - toks.length)];
   }
   return undefined;
-}
+};
 
-/** 拼写最接近的已知词。 */
-function near(word: string, L: Lexicon): string | undefined {
-  const all = [
-    ...[...L.kinds.values(), ...L.attrs.values(), ...L.units.values()].flatMap((e) => Object.values(e.forms).flatMap((f) => [f.sg, f.pl ?? ''])),
-    ...[...L.names.values(), ...L.consts.values()].flatMap((e) => Object.values(e.forms)),
-    ...[...L.preds.values()].flatMap((p) => Object.values(p.forms).flatMap((f) => f.parts.flatMap((x) => ('lit' in x ? [x.lit.replace(/^be (an? )?|^是|的$/g, '')] : [])))),
-  ].filter(Boolean);
-  const w = word.toLowerCase();
-  let best: string | undefined;
-  let least = Math.max(1, Math.floor(w.length / 3)) + 1;
-  for (const x of new Set(all)) {
-    const d = distance(w, x.toLowerCase());
-    // 两三个字的中文词差一个字就是另一个词了
-    if (d < least && d * 3 <= Math.max(w.length, x.length)) [best, least] = [x, d];
-  }
-  return best;
-}
+// ── 英文 ───────────────────────────────────────────────────────────────
 
-function distance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    row = next;
+/** 5 SGD for every week：满一周才算，还是按比例？ */
+const forEvery: Check = (x) => {
+  const { toks, L } = x;
+  const at = toks.findIndex((t, i) => t.k === 'num' && L.unitWords('en', toks, i + 1).some((h) => toks[h.i]?.s === 'for' && ['every', 'each'].includes(toks[h.i + 1]?.s)));
+  if (at < 0) return undefined;
+  const to = L.unitWords('en', toks, at + 1)[0].i + 2;
+  return new Fault('for-every', { word: x.text(at, L.unitWords('en', toks, to)[0]?.i ?? to) }, at);
+};
+
+/** placed、sent、approved：是哪个动词的过去式或过去分词？ */
+const verbOf = (word: string, x: Look): Id | undefined =>
+  x.verbs().find((p) => {
+    const [first] = x.L.verb(p, 'en').parts;
+    return p.places.length > 1 && 'lit' in first && !/^be\b/.test(first.lit) && past(first.lit.split(' ')[0]).includes(word);
+  })?.id;
+/** Ann placed O1、has placed：说的是什么时候的事；is placed：没说是谁。 */
+function tensed(i: number, { toks, L }: Look): boolean {
+  const before = toks[i - 1]?.s === 'not' ? toks[i - 2]?.s : toks[i - 1]?.s;
+  if (['has', 'have', 'had'].includes(before)) return true;
+  if (['is', 'are', 'be', 'was', 'were', 'been', 'being'].includes(before)) return false;
+  const next = toks[i + 1];
+  return !!next && (next.k === 'num' || /^[A-Z]$/.test(next.raw) || ['a', 'an', 'the', 'every', 'no', 'any', 'at', 'exactly', 'more', 'fewer', 'all', 'some', 'one'].includes(next.s) || L.nameWords(toks, i + 1).length > 0);
+}
+/** 从头到尾，头一个易歧义的词，或者没定义的词。 */
+const wordsEn: Check = (x) => {
+  const { toks, L, far } = x;
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.k !== 'word' && t.k !== 'punct') continue;
+    const known = x.isWord(t);
+    // every order that Ann places 里的 that 连着前面的名词；refund that order 才是在指
+    // placed by Ann 里的 by 说的是谁做的；by 2026-03-31 才说不清那天算不算
+    const plain = (t.s === 'that' && (!L.nouns('en', 'sg', toks, i + 1).length || !!x.nounBefore(i))) || (t.s === 'by' && !['num', 'date'].includes(toks[i + 1]?.k) && !L.constWords('en', toks, i + 1).some((h) => L.consts.get(h.v)!.type.k === 'date'));
+    const trap = plain ? undefined : x.trap(i);
+    if (trap && (!known || t.s === 'by' || (i >= far - 1 && i <= far + 1 && !x.known(i)))) return new Fault('trap', { word: x.text(i, i + trap.n), trap: trap.trap }, i);
+    if (known) continue;
+    const pred = verbOf(t.s, x);
+    // placed by Ann：说了是谁，这个词没有毛病
+    if (pred && toks.slice(i + 1, i + 9).some((y) => y.s === 'by')) continue;
+    if (pred && tensed(i, x)) {
+      const have = ['has', 'have', 'had'].includes(toks[i - 1]?.s) ? 1 : 0;
+      return new Fault('tense', { word: x.text(i - have, i + 1), pred }, i - have);
+    }
+    return pred ? new Fault('passive', { word: t.raw, pred }, i) : new Fault('undefined', { word: t.raw, near: x.like(t.raw) }, i);
   }
-  return row[b.length];
+  // Who is late? 问的不是人
+  return ['who', 'what', 'whom'].includes(toks[0].s) ? new Fault('trap', { word: toks[0].raw, trap: x.trap(0)!.trap }, 0) : undefined;
+};
+
+/** The order that Ann places、The members：是只有一个，还是全部？the damaged order：是哪一个？ */
+const theOne: Check = (x) => {
+  const { toks, L, c, far } = x;
+  for (let i = 0; i <= far; i++) {
+    if (toks[i].s !== 'the') continue;
+    const [one, many] = (['sg', 'pl'] as const).map((n) => L.nouns('en', n, toks, i + 1).sort((a, b) => b.i - a.i)[0]);
+    const h = one ?? many;
+    if (!h || c.far > h.i + 1 || c.far < h.i) continue;
+    const next = toks[h.i]?.s;
+    if (!many || one ? next && (['that', 'who', 'which', 'whose', 'whom'].includes(next) || verbOf(next, x)) : true) return new Fault('the-one', { word: x.text(i, h.i), noun: h.v, pl: !one }, i);
+  }
+  const at = toks.findIndex((t, i) => t.s === 'the' && !L.nouns('en', 'sg', toks, i + 1).length && L.nouns('en', 'sg', toks, i + 2).length > 0 && i + 1 <= far && i + 3 > far);
+  if (at < 0) return undefined;
+  const h = L.nouns('en', 'sg', toks, at + 2)[0];
+  return new Fault('the-which', { word: x.text(at, h.i), noun: h.v }, at);
+};
+
+// ── 中文 ───────────────────────────────────────────────────────────────
+
+/** 接不下去的地方附近，头一个易歧义的词。汉字之间没有空格，得一段一段地认。 */
+const wordsZh: Check = (x) => {
+  const { toks, far } = x;
+  let lost = false;
+  for (let i = 0; i < toks.length; ) {
+    const n = Math.max(x.known(i), x.phrase(i));
+    // 被小安提交：说了是谁，“被”没有毛病；既……又……里的“又”也没有
+    const plain = toks[i].s === '被' || (['又', '也'].includes(toks[i].s) && toks.slice(0, i).some((t) => t.s === '既'));
+    const trap = i >= far - 2 && !plain ? x.trap(i) : undefined;
+    // “经过审批”是个没定义的词，不能怪里面的“过”
+    if (trap && trap.n >= n && (!n || i >= far - 1) && !(lost && trap.n < 2)) return new Fault('trap', { word: x.text(i, i + trap.n), trap: trap.trap }, i);
+    lost = !n && !trap && toks[i].k === 'han';
+    i += n || 1;
+  }
+  return undefined;
+};
+
+const PASSIVE = TRAPS.zh.find((x) => x.words.includes('被'))!;
+/** 未批准的订单、被提交、延误的订单必须退款：没有说是谁。 */
+const byWhom: Check = (x) => {
+  const { toks, far } = x;
+  const verb = (i: number) => Math.max(0, ...x.verbs().map((p) => (x.head(p) ? x.starts(i, x.head(p)!) : 0)));
+  const un = toks.findIndex((t, i) => i <= far && ['未', '没', '已'].includes(t.s) && verb(i + 1) > 0 && toks[i + 1 + verb(i + 1)]?.s === '的');
+  if (un >= 0) return new Fault('trap', { word: x.text(un, un + 1 + verb(un + 1)), trap: PASSIVE }, un);
+  for (let i = 0; i <= far + 1 && i < toks.length; i++) for (const w of ['必须', '不得', '都', '可']) for (const p of x.has(i, w) ? x.verbs() : []) {
+    const last = x.L.verb(p, 'zh').parts.findLast((y) => 'lit' in y && !!y.lit) as { lit: string } | undefined;
+    const from = i + pieces(w).length;
+    const n = p.places.length > 1 && last ? x.starts(from, last.lit) : 0;
+    if (n && [undefined, ','].includes(toks[from + n]?.s)) return new Fault('by-whom', { word: x.text(i, from + n), pred: p.id }, i);
+  }
+  const bei = toks.findIndex((t, i) => t.s === '被' && verb(i + 1) > 0);
+  return bei >= 0 && bei <= far ? new Fault('trap', { word: '被', trap: PASSIVE }, bei) : undefined;
+};
+
+const NOBODY: Omit<Trap, 'words'> = { why: { en: 'there is one word for this here', zh: '这个意思只留一种写法' }, say: { en: '“没有……”', zh: '“没有……”' } };
+/** 无员工批准 O1；谁延误（问的不是人）；小安都是会员。 */
+const oneWay: Check = (x) => {
+  const { toks, far } = x;
+  const no = toks.findIndex((t, i) => t.s === '无' && i <= far + 1 && x.nouns(i + 1).length > 0);
+  if (no >= 0) return new Fault('trap', { word: '无', trap: NOBODY }, no);
+  const ask = x.find('谁', '什么');
+  if (ask >= 0) return new Fault('trap', { word: x.text(ask, ask + x.trap(ask)!.n), trap: x.trap(ask)!.trap }, ask);
+  const many = toks.slice(0, far).some((t, i) => x.has(i, '每', '任何', '和', '与') || t.raw === '、');
+  return !x.atEnd && toks[far].s === '都' && !many ? new Fault('one-all', { word: '都' }, far) : undefined;
+};
+
+/** “订单延误或者损坏”“不可退款的”：定义的是“是损坏的”。 */
+const sayIs: Check = (x) => {
+  const { toks, far } = x;
+  for (const p of x.verbs()) {
+    const full = x.head(p);
+    const inner = /^是(.+)的$/.exec(full ?? '')?.[1];
+    if (!inner) continue;
+    const at = toks.findIndex((_, i) => i >= far - pieces(inner).length && i <= far && x.has(i, inner) && toks[i - 1]?.s !== '是' && (toks[i + x.starts(i, inner)]?.s !== '的' || toks[i - 1]?.s === '不'));
+    const no = toks[at - 1]?.s === '不' ? '不' : '';
+    if (at >= 0) return new Fault('say-is', { word: no + inner, full: no + full }, at);
+  }
+  return undefined;
+};
+
+/** 从接不下去的地方往后，直到下一个认识的词为止，就是那个没定义的词。读到句尾才接不下去的，最后一个字没有错。 */
+const unknownZh: Check = (x) => {
+  const { toks } = x;
+  const from = x.atEnd ? toks.length : x.far;
+  let j = from;
+  while (j < toks.length && (toks[j].k === 'han' || toks[j].k === 'word') && !x.known(j) && (j === from || !x.phrase(j))) j++;
+  return j > from && !x.phrase(from) ? new Fault('undefined', { word: x.text(from, j), near: x.like(x.text(from, j)) }, from) : undefined;
+};
+
+/** 按这个次序去找，头一个找到的就是要说的。 */
+const BOTH: Check[] = [oddNumber, askMust, whoMust, everyLetter, counts, writeSum, eachApart, listStop, notAsked, conduct, idiom, listPlace, mixedSum, oneSentence, sayAnd, nounName, attrKind, ofWhat];
+const CHECKS: Record<Lang, Check[]> = {
+  en: [...BOTH, forEvery, wordsEn, theOne, missing],
+  zh: [...BOTH, wordsZh, byWhom, oneWay, missing, sayIs, unknownZh],
+};
+
+export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang, end: string): Fault {
+  const x = new Look(c, L, src, lang, end);
+  for (const check of CHECKS[lang]) {
+    const fault = check(x);
+    if (fault) return fault;
+  }
+  return new Fault('cannot-read', { rest: x.atEnd ? '' : x.text(x.far, x.far + x.pick(3, 6)), want: [...c.want].filter(Boolean).slice(0, 8) }, x.far);
 }

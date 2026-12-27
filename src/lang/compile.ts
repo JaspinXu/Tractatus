@@ -80,7 +80,7 @@ interface Read {
 }
 
 type Weak = { noun: Noun; unsaid: [number, number] };
-type Found = Read & { code?: string; weak?: Weak };
+type Found = Read & { code?: string; hung?: number; weak?: Weak };
 /** 语法树里没写明是哪些的那个名词短语。 */
 function unsaid(ast: Ast): Weak | undefined {
   let out: Weak | undefined;
@@ -89,7 +89,7 @@ function unsaid(ast: Ast): Weak | undefined {
 }
 /** 说得通、只是还没说清的：指着两样东西，或者一个词组归谁有两说。 */
 const DOUBT = new Set(['two-referents', 'unless-and', 'not-and', 'count-what']);
-const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind', 'not-itself']);
+const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind', 'not-itself', 'not-a-number']);
 const hasHan = (toks: Tok[]) => toks.some((t) => t.k === 'han');
 export class Program {
   readonly src: string;
@@ -209,7 +209,9 @@ export class Program {
   /** 不止一种读法。处处都说不清时只列几种：读法是成倍增加的，全列出来反而没法看。 */
   private many(found: Found[], lang: Lang): Fault {
     const most = 4;
-    const codes = new Set(found.map((f) => f.code));
+    // 分歧只有一处，才说得出是什么分歧
+    const hung = new Set(found.map((f) => f.hung));
+    const codes = new Set(hung.size === 1 ? found.map((f) => f.code) : hung.size === found.length ? ['hangs'] : [undefined, '']);
     // 只写得成逻辑记号的，放到最后，有别的可列就不列它
     const said: ReturnType<Program['reading']>[] = [];
     const raw: typeof said = [];
@@ -218,7 +220,7 @@ export class Program {
       const r = this.reading(f, lang);
       (/[∀∃¬□]/.test(r.text) ? raw : said).push(r);
     }
-    return new Fault('many-senses', { n: found.length, more: found.length > most, ...(codes.size === 1 && { split: found[0].code }), readings: [...said, ...raw].slice(0, most) });
+    return new Fault('many-senses', { n: found.length, more: found.length > most, ...(codes.size === 1 && { split: [...codes][0] }), readings: [...said, ...raw].slice(0, most) });
   }
 
   /** 所有读得通的意思，意思相同的只留一个。 */
@@ -240,7 +242,7 @@ export class Program {
         const weak = unsaid(tree);
         let all: Reading[] = [];
         try {
-          all = readings(tree, (a, b) => this.lex.overlap(a, b));
+          all = readings(tree, this.lex);
         } catch (e) {
           if (!(e instanceof Fault)) throw e;
           blame(e);
@@ -252,7 +254,7 @@ export class Program {
             try {
               const sense = elaborate(ast, this.lex);
               const { key, id } = identify(sense, this.lex);
-              if (!found.has(key) || (found.get(key)!.weak && !weak)) found.set(key, { lang, ast, sense, key, id, code: reading.code, ...(weak && { weak }) });
+              if (!found.has(key) || (found.get(key)!.weak && !weak)) found.set(key, { lang, ast, sense, key, id, code: reading.code, hung: reading.hung, ...(weak && { weak }) });
               break;
             } catch (e) {
               if (!(e instanceof Fault)) throw e;

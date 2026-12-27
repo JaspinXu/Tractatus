@@ -95,7 +95,7 @@ export type Cond = (
   | { t: 'apply'; subj: NP; body: Cond }
   /** list：一定要逐条列出，写在一行会接错地方。 */
   | { t: 'and'; xs: Cond[]; list?: true }
-  | { t: 'or'; xs: Cond[] }
+  | { t: 'or'; xs: Cond[]; list?: true }
   | { t: 'nor'; xs: Cond[] }
   /** “和”与“或”混用、又没有说清怎么分组。 */
   | { t: 'mixed'; xs: Cond[]; ops: ('and' | 'or')[] }
@@ -108,6 +108,8 @@ export type Cond = (
   spread?: number;
   /** 并列的几项是“都”还是“有一个就算”，有两说；值是哪一类分歧。“不是损坏的或延误的”“损坏的、延误的订单”。 */
   either?: 'list-not' | 'list-both';
+  /** 名词带着的定语从句。外面还有“……的上级”时，它说的也可能是那位上级：the boss of an employee who is a manager。 */
+  hangs?: true;
   /** “每个顾客提交的……”没有写“都”：可能是顾客各自提交的，也可能是每个顾客都提交过的。 */
   own?: true;
   /** 这一处分歧已经定下来，照字面读，不再展开。 */

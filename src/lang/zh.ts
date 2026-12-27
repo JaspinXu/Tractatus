@@ -1,5 +1,5 @@
 /** 中文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { anyOf, ban, bullets, chain, definite, every, fill, isNeg, mention, names, negate, negative, openGap, ownIn, reroot, root, sameScope, scoped, spread, unlessFirst, whoAsks, without } from './build.ts';
+import { anyOf, ban, bullets, chain, definite, every, fill, hang, isNeg, mention, names, negate, negative, openGap, ownIn, reroot, root, sameScope, scoped, spread, unlessFirst, whoAsks, without } from './build.ts';
 import { Unsayable } from './en.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type Hit, type P } from './grammar.ts';
@@ -86,7 +86,7 @@ const quantity: P<{ op: Op; n: string }> = seq(
       map(words('至多', '最多', '不超过', '不多于'), (): Op => '<='),
       map(words('恰好', '正好'), (): Op => '='),
       map(words('超过', '多于'), (): Op => '>'),
-      map(words('少于', '不到'), (): Op => '<'),
+      map(words('少于', '不到', '不足', '不满'), (): Op => '<'),
     ),
     number,
     CL,
@@ -102,14 +102,14 @@ const N: P<NounPhrase> = rule('zh.N', () => {
   const comma = tok('、', (t) => (t.raw === '、' ? '' : undefined));
   const listed = (p: P<Cond>) => map(only(many(p, comma), (rs) => rs.length > 1), (rs): Cond[] => [{ t: 'and', xs: rs, either: 'list-both' }]);
   return seq([opt(alt(many(rel, next), listed(alt(rel, compound)))), opt(alt(many(compound, next), listed(compound))), alt(map(noun, (noun): NounPhrase => ({ noun })), non)], (rs, cs, n): NounPhrase => {
-    const xs = [...(rs ?? []), ...(cs ?? []), ...(n.rel ? [n.rel] : [])];
+    const xs = [...(rs ?? []).map(hang), ...(cs ?? []), ...(n.rel ? [n.rel] : [])];
     return { noun: n.noun, ...(xs.length && { rel: stack(xs) }) };
   });
 });
 /** 非会员：不是会员的顾客。 */
 const non: P<NounPhrase> = seq([kw('非'), only(noun, (n) => !!n.prop)], (_, n) => ({ noun: { kind: n.kind }, rel: { t: 'pred', pred: n.prop!, args: [{ t: 'gap' }], neg: true } }));
 /** 几个定语叠在一起，每个都要成立。 */
-const stack = (rs: Cond[]): Cond => (rs.length > 1 ? { t: 'and', xs: rs.flatMap((r) => (r.t === 'and' && !r.spread && !r.either ? r.xs : [r])) } : rs[0]);
+const stack = (rs: Cond[]): Cond => (rs.length > 1 ? { t: 'and', xs: rs.flatMap((r) => (r.t === 'and' && !r.spread && !r.either ? r.xs.map((x) => (r.hangs ? hang(x) : x)) : [r])) } : rs[0]);
 
 /** 某、每个、任何……：接上名词短语，说清是哪些。 */
 type Det = (n: NounPhrase) => NP;
@@ -128,7 +128,7 @@ const which: P<Det> = (() => {
 })();
 /** 小安提交的每个订单：定语说在“每个”前面，和“每个小安提交的订单”是一回事。 */
 const fronted: P<NP> = rule('zh.FRONTED', () =>
-  seq([many(rel, next), which, N], (rs, det, n) => det({ noun: n.noun, rel: stack([...rs, ...(n.rel ? [n.rel] : [])]) })));
+  seq([many(rel, next), which, N], (rs, det, n) => det({ noun: n.noun, rel: stack([...rs.map(hang), ...(n.rel ? [n.rel] : [])]) })));
 
 /**
  * “没有员工批准的订单”：“没有”管的是“员工”，还是“订单”？前一种读法里，“订单”前面没有写明是哪些，按说不收；
@@ -213,7 +213,7 @@ const theirs: P<NP> = rule('zh.THEIRS', () => {
 });
 const np: P<NP> = rule('zh.NP', () => alt<NP>(np1, calc, part, theirs));
 /** 名字之间：和、或、顿号。 */
-const SEP = alt(map(words('和', '与', '及', '以及'), () => 'and' as const), map(words('或', '或者', '或是', '或者是'), () => 'or' as const), map(kw(','), () => ',' as const));
+const SEP = alt(map(words('和', '与', '及', '以及', ', 和', ', 以及'), () => 'and' as const), map(words('或', '或者', '或是', '或者是', ', 或', ', 或者'), () => 'or' as const), map(kw(','), () => ',' as const));
 /** 小安、小博和小林 / 草稿或已付款 */
 const several: P<NP> = rule('zh.SEVERAL', () => {
   const one = alt<NP>(
@@ -283,7 +283,7 @@ const having: P<NP> = alt(
   seq([kw('有'), only(np0, (s) => s.t === 'count')], (_, x) => x),
   // 有至少 2 个订单的买家…… / 有订单的总额……
   seq([kw('有'), only(np0, (s) => s.t === 'count'), kw('的'), many(attrNoun, kw('的'))], (_, x, __, as) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), x)),
-  seq([kw('有'), N, kw('的'), many(attrNoun, kw('的'))], (_, n, __, as) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'new', some: 'there', ...n })),
+  seq([words('有', '有一个'), N, kw('的'), many(attrNoun, kw('的'))], (_, n, __, as) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'new', some: 'there', ...n })),
   seq([ADVERB, kw('有'), only(np0, bare)], (op, _, x) => counted(x, op)),
 );
 
@@ -314,17 +314,19 @@ const oneWord = (say: (lit: string, v: VerbForm) => string | undefined, silent =
 const COMPARE: [string, Op][] = [
   ['超过', '>'], ['大于', '>'], ['多于', '>'], ['高于', '>'], ['晚于', '>'],
   ['不超过', '<='], ['至多为', '<='], ['至多是', '<='], ['至多', '<='], ['最多', '<='], ['不大于', '<='], ['不多于', '<='], ['不高于', '<='], ['小于等于', '<='], ['不晚于', '<='],
-  ['低于', '<'], ['小于', '<'], ['少于', '<'], ['早于', '<'], ['不到', '<'],
+  ['低于', '<'], ['小于', '<'], ['少于', '<'], ['早于', '<'], ['不到', '<'], ['不足', '<'], ['不满', '<'],
   ['不低于', '>='], ['至少为', '>='], ['至少是', '>='], ['至少', '>='], ['不少于', '>='], ['不小于', '>='], ['大于等于', '>='], ['不早于', '>='],
 ];
 const gap: NP = { t: 'gap' };
+/** 不超过、不低于是“不”加上一个比较；不到、不足本身就是一个词。 */
+const notWord = (w: string): boolean => w.startsWith('不') && !['不到', '不足', '不满'].includes(w);
 
 const copula: P<Cond> = alt<Cond>(
   // “不超过任何订单的总额”：否定里的“任何”，就是每一个
   // 超过 O1 的总额或 O2 的总额
-  ...COMPARE.map(([w, op]) => seq([kw(w), names(np1, SEP, 'and')], (_, b): Cond => ({ t: 'cmp', op, a: gap, b, ...(w.startsWith('不') && w !== '不到' && { flipped: true }) }))),
+  ...COMPARE.map(([w, op]) => seq([kw(w), names(np1, SEP, 'and')], (_, b): Cond => ({ t: 'cmp', op, a: gap, b, ...(notWord(w) && { flipped: true }) }))),
   ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => {
-    const no = w.startsWith('不') && w !== '不到';
+    const no = notWord(w);
     // 不超过 O1 或 O2 的总额：两个都不超过，还是不超过其中一个就行？
     return { t: 'cmp', op, a: gap, b: no ? every(b) : b, ...(no && root(b).t === 'list' && { flipped: true }) };
   })),
@@ -344,7 +346,9 @@ const copula: P<Cond> = alt<Cond>(
 );
 
 /** 是会员或学生 / 不是损坏的或延误的：“是”说一次就够。 */
-const quality = oneWord((lit, v) => (isBe(v) ? lit.slice(1) : undefined));
+const quality = oneWord((lit, v) => (isBe(v) ? lit.slice(1) : `${lit}的`));
+/** O1 是延误的：定义时说的是“延误”，加上“是……的”还是一回事。 */
+const likewise = oneWord((lit, v) => (isBe(v) ? undefined : `${lit}的`));
 /** 会员或学生 / 小安提交的或小博提交的 */
 const several1: P<Cond> = rule('zh.QUALITIES', () => {
   const item = alt<Cond>(quality, seq([by, kw('的')], (c) => c), map(only(literal, (v) => v.t === 'num'), (v) => ({ t: 'cmp', op: '=', a: gap, b: { t: 'lit', v } })));
@@ -352,7 +356,14 @@ const several1: P<Cond> = rule('zh.QUALITIES', () => {
 });
 /** 不（甲或乙）：两样都不，还是不全？ */
 const neither = (c: Cond): Cond => ({ ...(c as Cond & { t: 'and' }), xs: (c as { xs: Cond[] }).xs.map((x) => negate(x)!), either: 'list-not' });
-const shared: P<Cond> = alt(seq([kw('是'), several1], (_, c) => c), seq([kw('不是'), several1], (_, c) => neither(c)));
+const shared: P<Cond> = alt(
+  seq([kw('是'), several1], (_, c) => c),
+  seq([kw('不是'), several1], (_, c) => neither(c)),
+  seq([kw('是'), likewise], (_, c) => c),
+  seq([kw('不是'), likewise], (_, c) => negate(c)!),
+  // 是损坏的、延误的：两样都要，还是有一样就行？
+  seq([kw('是'), only(many(quality, tok('、', (t) => (t.raw === '、' ? '' : undefined))), (xs) => xs.length > 1)], (_, xs): Cond => ({ t: 'and', xs, either: 'list-both' })),
+);
 
 const gapped: P<Cond> = rule('zh.GAP', () => verb('one'));
 /** 从句自己的主语。“顾客提交的订单”里的“顾客”可以不带“某”。 */
@@ -383,7 +394,7 @@ const passive: P<Cond> = rule('zh.PASSIVE', () => {
     seq([kw('有'), only(by, (c) => c.t === 'pred' && ['count', 'new'].includes(root(c.args[0]).t))], (_, c) => c),
     seq([words('没有被', '没被', '未被', '不被'), by], (_, c) => negate(c)!),
     // 没有员工批准
-    seq([words('没有任何', '没有'), only(by, (c) => c.t === 'pred' && c.args[0].t === 'new' && c.args[0].some === 'bare' && !c.neg)], (_, c) => negate(c)!),
+    seq([words('没有任何', '没有一个', '没有'), only(by, (c) => c.t === 'pred' && c.args[0].t === 'new' && c.args[0].some === 'bare' && !c.neg)], (_, c) => negate(c)!),
   );
 });
 /** 是损坏的订单 / 是推荐小安的顾客 */
@@ -448,6 +459,8 @@ const rel: P<Cond> = rule('zh.REL', () => {
       return all && s.t === 'list' ? { t: 'and', xs: s.xs.map(by) } : by(all ? every(s) : c.neg ? alone(s) : s);
     })),
     seq([chainOf, vp1], (of, c) => fill(c, of(gap))),
+    // 总额不低于 5 新元且不超过 10 新元的：后半句说的是总额，还是订单？
+    seq([chainOf, only(chain(vp1, conj), (c) => (c.t === 'and' || c.t === 'or') && !stray(c))], (of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of(gap))) }) as Cond),
   );
   // “损坏的”自己带着“的”，不再加一个
   const de = kw('的');
@@ -473,7 +486,7 @@ const notAll: P<Cond> = rule('zh.NOTALL', () => only(
     return r.t === 'each' || r.t === 'any' ? fill(b, reroot(s, { t: 'notall', noun: r.noun, ...(r.rel && { rel: r.rel }) })) : null;
   }), (c) => c !== null) as P<Cond>);
 /** 没有顾客…… / 没有哪个订单的总额……：只放在句首，中文不说“推荐没有顾客”。 */
-const nobody: P<NP> = seq([words('没有任何', '没有哪个', '没有'), N, opt(alt(seq([kw('的'), many(attrNoun, kw('的'))], (_, as) => as), map(amount, (a) => [a])))], (_, n, as = []) =>
+const nobody: P<NP> = seq([words('没有任何', '没有哪个', '没有一个', '没有'), N, opt(alt(seq([kw('的'), many(attrNoun, kw('的'))], (_, as) => as), map(amount, (a) => [a])))], (_, n, as = []) =>
   as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'none', ...n }));
 const clauseOf = (ok: (s: NP) => boolean): P<Cond> => alt(
   notAll,
@@ -483,7 +496,7 @@ const clauseOf = (ok: (s: NP) => boolean): P<Cond> => alt(
   // 如果有至少 2 个订单延误，则……
   seq([having, opt(ALL), vp], (s, all, b) => attach(s, b, !!all)),
   // 如果有订单延误，则为该订单退款
-  seq([kw('有'), N, vp], (_, n, b) => fill(b, { t: 'new', some: 'there', ...n })),
+  seq([words('有', '有一个'), N, vp], (_, n, b) => fill(b, { t: 'new', some: 'there', ...n })),
 );
 const clause: P<Cond> = rule('zh.CLAUSE', () => clauseOf(subject));
 
@@ -493,7 +506,7 @@ const there: P<Cond> = alt<Cond>(
   seq([ADVERB, kw('有'), only(np0, bare)], (op, _, x) => ({ t: 'there', np: counted(x, op) })),
   // 如果有延误的订单
   seq([words('有', '存在'), only(N, (n) => !!n.rel)], (_, n) => ({ t: 'there', np: { t: 'new', ...n } })),
-  seq([words('没有任何', '没有', '不存在任何', '不存在'), N], (_, n) => ({ t: 'there', np: { t: 'none', ...n } })),
+  seq([words('没有任何', '没有一个', '没有', '不存在任何', '不存在'), N], (_, n) => ({ t: 'there', np: { t: 'none', ...n } })),
 );
 /** 别的句式放不下时：对于每个商店甲，…… / 有至少 2 个商店甲使得…… */
 const such: P<Cond> = alt<Cond>(
