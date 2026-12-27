@@ -157,7 +157,9 @@ class Elab {
     // 前面还有一位黄金顾客、一位会员，“该顾客”说的也可能是他们
     // 只有那一位时，就是他：“如果某黄金顾客提交某订单，则感谢该顾客”
     if (!letter && !noun!.prop && (live.length || !same.some((r) => r.live))) live.push(...this.refs.filter((r) => r.live && !r.letter && !live.includes(r) && !beside?.has(r.v) && this.lex.isa(r.kind, noun!.kind)));
-    if (live.length > 1) throw new Fault('two-referents', { noun });
+    // 用大类的名字指过去时，“该订单的买家”也是一位顾客
+    const loose = live.length === 1 && !letter && !same.includes(live[0]) && this.roles.some((t) => { const { type } = this.lex.attrs.get(t.f)!; return type.k === 'obj' && this.lex.isa(type.kind, noun!.kind); });
+    if (live.length > 1 || loose) throw new Fault('two-referents', { noun });
     if (!live.length && beside && same.some((r) => beside.has(r.v))) throw new Fault('not-itself', { noun });
     if (!live.length) throw new Fault(same.length ? 'out-of-reach' : 'no-referent', { noun, letter, have: this.refs.filter((r) => r.live).map((r) => ({ noun: r.noun, letter: r.letter })) });
     const x: Term = { t: 'var', v: live[0].v };

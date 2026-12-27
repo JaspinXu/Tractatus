@@ -427,6 +427,9 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['每个提交损坏的订单的顾客都是会员。', 'bare-noun', '损坏的订单”'],
   // 只在“或”的一支里引出来，另一支没说到它
   ['If Ann places an order or O1 is late, then refund the order.', 'out-of-reach'],
+  ['If Ann places order A or Bob places order B, then refund A.', 'out-of-reach'],
+  // 订单的买家也是一位顾客
+  ["If a member places an order and the order's buyer refers Ann, then the customer places O1.", 'two-referents'],
   // 同一个关系里，不同的记号指不同的东西
   ['没有顾客推荐该顾客。', 'not-itself'],
   ['Every customer refers the customer.', 'not-itself'],

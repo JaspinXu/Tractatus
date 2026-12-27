@@ -316,8 +316,8 @@ const TEXTS: Record<string, Text> = {
   },
   'out-of-reach': {
     ref: '3.3',
-    en: (a, s) => `${q(`the ${s.noun(a.noun)}`)} was introduced where it cannot be reached from here: inside one alternative of “or”, inside “unless”, or inside an “every …”; out here there may be no such thing, or several. Introduce it before: “For every …, if …”.`,
-    zh: (a, s) => `“该${s.noun(a.noun)}”是在“或”的一支里、“除非”里，或者“每个……”里面引出来的，出了那里就不一定有，也不一定只有一个。先在前面引出来：“对于每个……，如果……”。`,
+    en: (a, s) => `${a.noun ? q(`the ${s.noun(a.noun)}`) : a.letter} was introduced where it cannot be reached from here: inside one alternative of “or”, inside “unless”, or inside an “every …”; out here there may be no such thing, or several. Introduce it before: “For every …, if …”.`,
+    zh: (a, s) => `${a.noun ? `“该${s.noun(a.noun)}”` : a.letter}是在“或”的一支里、“除非”里，或者“每个……”里面引出来的，出了那里就不一定有，也不一定只有一个。先在前面引出来：“对于每个……，如果……”。`,
   },
   'cannot-introduce': {
     ref: '3.3',
