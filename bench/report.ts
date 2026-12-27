@@ -111,7 +111,7 @@ export function fragments(): Record<string, string> {
   return out;
 }
 
-/** 把 <!-- 名字 --> 和 <!-- / --> 之间的文字换成算出来的。 */
+/** 把 <!-- 名字 --> 和 <!-- / --> 之间的文字换成算出来的。自成一段的，标记要单独占一行，不然 GitHub 把整行当成 HTML，几段会连成一段。 */
 export function fill(text: string, f = fragments()): string {
   return text.replace(/<!-- ([\w-]+) -->[\s\S]*?<!-- \/ -->/g, (old, name: string) => {
     if (!(name in f)) return old;

@@ -88,11 +88,17 @@ Every customer who places at least 3 orders is a member. = 每个提交至少 3 
 
 ![How each model read each rule: a jumble on the left, as people normally write it; even rows on the right, in Tractatus](docs/media/readings.en.svg)
 
-<!-- read-en -->Each rule has two readings, and 6 models read it 3 times each. On the left is how people normally write it: 10 of 19 rules in English and 7 of 16 in Chinese were read in more than one way, and when the same model met the same rule in the other language, its reading changed 27 times out of 96. On the right the two meanings are said in Tractatus, with no introduction to the language: 1254 of 1260 readings were right (99.5%).<!-- / -->
+<!-- read-en -->
+Each rule has two readings, and 6 models read it 3 times each. On the left is how people normally write it: 10 of 19 rules in English and 7 of 16 in Chinese were read in more than one way, and when the same model met the same rule in the other language, its reading changed 27 times out of 96. On the right the two meanings are said in Tractatus, with no introduction to the language: 1254 of 1260 readings were right (99.5%).
+<!-- / -->
 
-<!-- cost-en -->Vagueness also costs money: the 3 models that report their usage wrote 7 to 11 times as many tokens per rule on the ordinary wording, all of the difference being hidden thinking.<!-- / -->
+<!-- cost-en -->
+Vagueness also costs money: the 3 models that report their usage wrote 7 to 11 times as many tokens per rule on the ordinary wording, all of the difference being hidden thinking.
+<!-- / -->
 
-<!-- write-en -->Most models can write it, too. Given one page of instructions and six policies they had not seen, and correcting themselves from the compiler's messages, they finished 65 of 71 texts; 61 of those decided every test case correctly. Writing it down does not make them judge better: working straight from the policy, the same models got every case right 71 times out of 72. What it buys is one answer whoever judges, clashes found before the rules are used, and a reason for every answer.<!-- / -->
+<!-- write-en -->
+Most models can write it, too. Given one page of instructions and six policies they had not seen, and correcting themselves from the compiler's messages, they finished 65 of 71 texts; 61 of those decided every test case correctly. Writing it down does not make them judge better: working straight from the policy, the same models got every case right 71 times out of 72. What it buys is one answer whoever judges, clashes found before the rules are used, and a reason for every answer.
+<!-- / -->
 
 The method, every sentence and every result are in [docs/evidence.md](docs/evidence.md) (in Chinese), and can be run again at any time.
 
