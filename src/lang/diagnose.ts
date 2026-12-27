@@ -461,6 +461,8 @@ function meant(x: Look, a: number, b: number): Meant {
   };
   if (x.en) {
     if (x.has(a - 1, "'s") || x.has(a - 1, 'whose')) return attr(x.kindBefore(a - 1));
+    // an order with a weight of 5 kg、has a weight of 5 kg
+    if (x.has(a - 1, 'a', 'an') && x.has(b, 'of') && x.has(a - 2, 'with', 'has', 'have')) return attr(before());
     if (x.has(a - 1, 'the') && x.has(b, 'of')) return attr(x.kindAt(skip(b + 1, 'a', 'an', 'the', 'every', 'any')));
     if (x.has(a - 1 - +x.has(a - 1, 'not'), 'is', 'are', 'be') && x.has(a - 1, 'is', 'are', 'be', 'not')) return { prop: before() };
     if (x.nouns(b)[0] && !x.has(a - 1, 'must', 'may', 'not', 'to') && !x.kindBefore(a)) return { prop: x.nouns(b)[0].v.kind };

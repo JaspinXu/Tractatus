@@ -830,7 +830,7 @@ test('拒绝时说得出该怎么写', () => {
 
 /** 人们说惯了、这里不收的说法：不光说不行，还要说得出该怎么写。最后一栏是提示里一定要有的字。 */
 const SAY: [text: string, code: string, hint: string][] = [
-  ['Every order must have a total of at most 100 SGD.', 'phrase', 'the order\'s total must be'],
+  ['Every order must have a weight of at most 100 SGD.', 'undefined', '“An order has a weight in SGD”'],
   ['If O1 is late then refund O1 and if O2 is late then refund O2.', 'phrase', 'a second sentence'],
   ['Refund O1 if O1 is late, and refund O2.', 'and-do', 'put the condition first'],
   ['Refund O1 if O2 is late and refund O2.', 'and-do', 'put the condition first'],

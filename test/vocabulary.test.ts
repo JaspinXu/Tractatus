@@ -132,6 +132,8 @@ const SPLIT: [words: string, text: string, readings: string[]][] = [
   [HOSPITAL, 'Every nurse must give at least 1 dose to every patient.', ['For every nurse, there must be a dose that the nurse gives to every patient.', 'For every nurse and every patient, there must be a dose that the nurse gives to the patient.']],
   [HOSPITAL, 'No nurse may give more than 3 doses to any patient.', ['For every nurse, there must be at most 3 doses that the nurse gives to at least 1 patient.', 'For every nurse and every patient, the nurse must give at most 3 doses to the patient.']],
   [HOSPITAL, '每个护士都必须把至少 1 个剂次发给每个病人。', ['对于每个护士，必须有至少 1 个该护士发给每个病人的剂次。', '对于每个护士和每个病人，必须有至少 1 个该护士发给该病人的剂次。']],
+  // with 说的是紧挨着的那位，还是外面那位
+  [`${ROSTER}\nAn employee can help an employee. = 员工可以帮助员工。`, 'Every employee who helps an employee with a level of more than 5 is ready.', ['Every employee who helps an employee whose level is more than 5 is ready.', 'Every employee who helps an employee and whose level is more than 5 is ready.']],
   // “都”只说明两个都算，没说是两位的上级，还是小安本人和小博的上级
   [ROSTER, '小安和小博的上级都是就绪的。', ['小安的上级是就绪的，且小博的上级是就绪的。', '小安是就绪的，且小博的上级是就绪的。']],
 ];

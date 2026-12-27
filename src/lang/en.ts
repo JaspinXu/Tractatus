@@ -377,6 +377,14 @@ const copula = (form: VForm): P<Cond> => {
   return form === 'base' || form === 'bases' ? yes : alt(yes, seq([kw(`${be} not`), body], (_, c): Cond => ({ ...negate(c)!, loose: true })));
 };
 
+/** a total of more than 100 SGD：总额超过 100。 */
+const amount: P<Cond> = rule('en.AMOUNT', () => {
+  const cmp = (attr: Id, op: Op, b: NP): Cond => ({ t: 'cmp', op, a: { t: 'attr', attr, of: { t: 'gap' } }, b });
+  return bind(seq([A, attrNoun('sg'), kw('of')], (_, attr) => attr), (attr) => alt(
+    map(only(np, (s) => definite(s.np)), (s) => cmp(attr, '=', s.np)),
+    ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, s) => cmp(attr, op, s.np))),
+  ));
+});
 const having = (form: VForm): P<Cond> => {
   if (form === 'be' || form === 'bes') return () => [];
   const have = form === 'sg' ? 'has' : 'have';
@@ -384,6 +392,7 @@ const having = (form: VForm): P<Cond> => {
   return alt(
     seq([kw(have), A, attrNoun('sg')], (_, __, a) => has(a)),
     seq([kw(`${have} no`), attrNoun('sg')], (_, a) => has(a, true)),
+    seq([kw(have), amount], (_, c) => c),
     // has at most 2 patients who stay in the ward：两者是什么关系，后面说了
     seq([kw(have), only(np0, (s) => ['count', 'none', 'new', 'any'].includes(s.np.t) && pointing(s.np))], (_, s): Cond => ({ t: 'there', np: some1(s.np), own: true })),
     ...(form === 'sg' || form === 'pl' ? [seq([kw(`${NOT[form].do} have`), A, attrNoun('sg')], (_, __, a): Cond => ({ ...has(a, true), loose: true }))] : []),
@@ -489,6 +498,8 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       // whose buyer refers Ann and is late：后半句说的是买家，还是订单？
       seq([kw('whose'), chainOf, parallel('sg')], (_, of, c) => unit({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of({ t: 'gap' }))) } as Cond)),
       seq([kw('whose'), chainOf, parallel('sg')], (_, of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : fill(x, of({ t: 'gap' })))) }) as Cond),
+      // an order with a total of more than 100 SGD
+      seq([kw('with'), amount], (_, c) => c),
       passive,
       seq([kw('not'), passive], (_, c): Cond => ({ ...negate(c)!, loose: true })),
       // placed by a member that is late：that 说的可能是前面那个订单，不是会员
@@ -502,7 +513,9 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
     const linked = map(chain(one, conj), (c) => tangled(c, (x) => x.t !== 'cmp') ?? c);
     // that Ann places that is late：两个从句叠着，都要成立
     const stacked = map(only(many(linked, next), (xs) => xs.length > 1), (xs): Cond => tangled({ t: 'and', xs }, (x) => x.t !== 'cmp') ?? { t: 'and', xs, joint: true });
-    return map(alt(linked, stacked, clauseWithout), both);
+    // a customer who refers a customer with a limit of …：with 说的也可能是外面那一位
+    const outer = seq([linked, kw('with'), amount], (a, _, b): Cond => ({ t: 'and', xs: [a, b], joint: true }));
+    return map(alt(linked, stacked, clauseWithout, outer), both);
   });
 }
 
