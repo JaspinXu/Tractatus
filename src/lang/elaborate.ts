@@ -5,7 +5,7 @@
  * 按说出来的先后排量词的辖域；把“不同的记号，不同的东西”（5.53）写成显式的不等。
  * 每一步遇到说不清的地方都抛 Fault，绝不猜。
  */
-import { NEGATED } from './build.ts';
+import { NEGATED, root } from './build.ts';
 import { Fault } from './fault.ts';
 import { DAY, sameType, YOU, type Lexicon } from './lexicon.ts';
 import type { AskAst, Ast, Claim, Cond, Form, Id, Mode, Noun, NP, Op, RuleAst, Sense, Term, Type, Var } from './types.ts';
@@ -155,7 +155,8 @@ class Elab {
     // “该订单”叫的是没起字母的那个；起了字母的就用字母叫
     if (!letter && live.some((r) => !r.letter)) live = live.filter((r) => !r.letter);
     // 前面还有一位黄金顾客、一位会员，“该顾客”说的也可能是他们
-    if (live.length && !letter && !noun!.prop) live.push(...this.refs.filter((r) => r.live && !r.letter && !live.includes(r) && !beside?.has(r.v) && this.lex.isa(r.kind, noun!.kind)));
+    // 只有那一位时，就是他：“如果某黄金顾客提交某订单，则感谢该顾客”
+    if (!letter && !noun!.prop && (live.length || !same.some((r) => r.live))) live.push(...this.refs.filter((r) => r.live && !r.letter && !live.includes(r) && !beside?.has(r.v) && this.lex.isa(r.kind, noun!.kind)));
     if (live.length > 1) throw new Fault('two-referents', { noun });
     if (!live.length && beside && same.some((r) => beside.has(r.v))) throw new Fault('not-itself', { noun });
     if (!live.length) throw new Fault(same.length ? 'out-of-reach' : 'no-referent', { noun, letter, have: this.refs.filter((r) => r.live).map((r) => ({ noun: r.noun, letter: r.letter })) });
@@ -168,12 +169,13 @@ class Elab {
     const v = this.fresh();
     const x: Term = { t: 'var', v };
     const type: Type = { k: 'obj', kind: np.noun.kind };
+    // 每个提交总额超过该顾客的额度的某订单的顾客：定语深处也可以指回正在说的这一位
+    const me: Ref = { v, kind: np.noun.kind, noun: np.noun, live: true };
+    this.refs.push(me);
     const when = and(...(np.noun.prop ? [{ t: 'pred', p: np.noun.prop, xs: [x] } as Form] : []), ...(np.rel ? [this.cond(np.rel, { bind: cx.top ? cx.bind : null, gap: { x, type } })] : []));
     // “每个订单的费用是该订单的总额的 5%”：在这半句话里，“该订单”就是它
-    if (q.t === 'all' || (q.op === '<=' && q.n === '0')) {
-      this.refs.push({ v, kind: np.noun.kind, noun: np.noun, live: true });
-      this.bound.add(v);
-    }
+    if (q.t === 'all' || (q.op === '<=' && q.n === '0')) this.bound.add(v);
+    else me.live = false;
     return { x, type, q: { ...q, v, kind: np.noun.kind, when }, pre: [], base: { x, kind: np.noun.kind } };
   }
 
@@ -215,6 +217,8 @@ class Elab {
         const of = this.np(np.of, cx);
         const a = this.lex.attrs.get(np.attr)!;
         if (!this.isObj(of.type) || !this.lex.isa(of.type.kind, a.of)) throw new Fault('no-attribute', { attr: np.attr, type: of.type });
+        // 至少 2 个员工的上级：两个员工可能是同一个上级，数的是谁？
+        if (of.q?.t === 'num' && a.type.k === 'obj' && np.of.t === 'count' && !(of.q.op === '>=' && of.q.n === '1')) throw new Fault('count-what', { attr: np.attr, noun: np.of.noun, n: np.of.n });
         const x: Term = { t: 'attr', f: np.attr, x: of.x };
         this.roles.push(x);
         return { ...of, x, type: a.type };
@@ -472,8 +476,9 @@ class Elab {
     // “则 A，且 B，除非 C”：C 管两个，还是只管后一个？
     if (r.unless && r.then.length > 1) throw new Fault('unless-two');
     const concls = r.then.flatMap(({ mode, c }): Claim[] => {
-      const loose = mode === 'do' && c.t === 'pred' ? c.args.find((x) => x.t === 'new') : undefined;
-      if (loose?.t === 'new' && !(loose.letter && this.refs.some((x) => x.letter === loose.letter))) throw new Fault('which-one', { noun: loose.noun });
+      // Refund an order、Thank the buyer of an order：是哪一个？
+      const loose = mode === 'do' && c.t === 'pred' ? c.args.map(root).find((x) => x.t === 'new' && !(x.letter && this.refs.some((y) => y.letter === x.letter))) : undefined;
+      if (loose?.t === 'new') throw new Fault('which-one', { noun: loose.noun });
       const from = vars.length;
       let f = this.cond(c, { bind: vars, top: true });
       // 句子最外层的“每个 / 没有”就是对整句话说的，等于在前面写 For every …

@@ -1,5 +1,5 @@
 /** 中文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { anyOf, ban, bullets, chain, definite, every, fill, isNeg, mapNP, mention, names, negate, negative, openGap, ownIn, reroot, root, sameScope, scoped, spread, unlessFirst, whoAsks, without } from './build.ts';
+import { anyOf, ban, bullets, chain, definite, every, fill, isNeg, mention, names, negate, negative, openGap, ownIn, reroot, root, sameScope, scoped, spread, unlessFirst, whoAsks, without } from './build.ts';
 import { Unsayable } from './en.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type Hit, type P } from './grammar.ts';
@@ -23,7 +23,8 @@ interface NounPhrase {
 const CL = words('个', '位', '名', '张', '件', '份', '条', '本', '台', '只', '家', '笔', '次', '项');
 const conj: P<'and' | 'or' | ','> = (() => {
   const and = words('且', '并且', '而且', '并');
-  const or = words('或', '或者');
+  // “或是”就是“或”：推荐小安或是小博
+  const or = words('或', '或者', '或是', '或者是');
   return alt(
     map(and, () => 'and' as const),
     map(or, () => 'or' as const),
@@ -212,7 +213,7 @@ const theirs: P<NP> = rule('zh.THEIRS', () => {
 });
 const np: P<NP> = rule('zh.NP', () => alt<NP>(np1, calc, part, theirs));
 /** 名字之间：和、或、顿号。 */
-const SEP = alt(map(words('和', '与', '及', '以及'), () => 'and' as const), map(words('或', '或者'), () => 'or' as const), map(kw(','), () => ',' as const));
+const SEP = alt(map(words('和', '与', '及', '以及'), () => 'and' as const), map(words('或', '或者', '或是', '或者是'), () => 'or' as const), map(kw(','), () => ',' as const));
 /** 小安、小博和小林 / 草稿或已付款 */
 const several: P<NP> = rule('zh.SEVERAL', () => {
   const one = alt<NP>(
@@ -280,6 +281,9 @@ const counted = (x: NP, op: Op): NP => {
 /** 有至少 2 个订单 / 至少有 2 个订单 */
 const having: P<NP> = alt(
   seq([kw('有'), only(np0, (s) => s.t === 'count')], (_, x) => x),
+  // 有至少 2 个订单的买家…… / 有订单的总额……
+  seq([kw('有'), only(np0, (s) => s.t === 'count'), kw('的'), many(attrNoun, kw('的'))], (_, x, __, as) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), x)),
+  seq([kw('有'), N, kw('的'), many(attrNoun, kw('的'))], (_, n, __, as) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'new', some: 'there', ...n })),
   seq([ADVERB, kw('有'), only(np0, bare)], (op, _, x) => counted(x, op)),
 );
 
@@ -317,6 +321,8 @@ const gap: NP = { t: 'gap' };
 
 const copula: P<Cond> = alt<Cond>(
   // “不超过任何订单的总额”：否定里的“任何”，就是每一个
+  // 超过 O1 的总额或 O2 的总额
+  ...COMPARE.map(([w, op]) => seq([kw(w), names(np1, SEP, 'and')], (_, b): Cond => ({ t: 'cmp', op, a: gap, b, ...(w.startsWith('不') && w !== '不到' && { flipped: true }) }))),
   ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => {
     const no = w.startsWith('不') && w !== '不到';
     // 不超过 O1 或 O2 的总额：两个都不超过，还是不超过其中一个就行？
@@ -390,6 +396,8 @@ const someKind: P<Cond> = rule('zh.WHAT', () => {
   };
   return alt(
     seq([opt(words('一个', '某个', '某')), only(N, (n) => !!n.rel)], (_, n) => say(n)),
+    // “上级是某员工”：员工的上级本来就是员工，说了等于没说，由后面去指出
+    seq([words('一个', '某个', '某'), only(N, (n) => !n.rel && !n.noun.prop)], (_, n): Cond => ({ t: 'isa', a: gap, kind: n.noun.kind })),
     // “是会员”本身就是一个谓词，不用再算一遍
     seq([words('一个', '某个', '某'), only(N, (n) => !n.rel && !!n.noun.prop)], (_, n) => say(n)),
   );
@@ -399,7 +407,21 @@ const described: P<Cond> = alt(seq([kw('是'), someKind], (_, c) => c), seq([kw(
 const vp1: P<Cond> = rule('zh.VP1', () => alt(verb(), copula, passive, described));
 /** 既是损坏的，又延误 / 既不是会员，也没有推荐小安 */
 const pairs: P<Cond> = seq([kw('既'), vp1, words(', 又', '又', ', 也', '也'), vp1], (_, a, __, b) => ({ t: 'and', xs: [a, b] }));
-const vp: P<Cond> = rule('zh.VP', () => alt(map(chain(vp1, conj), spread), shared, pairs));
+/**
+ * “推荐小安或是小博”不是“推荐小安，或者就是小博本人”；“超过 O1 的总额或是 O2 的总额”也不是“等于 O2 的总额”。
+ */
+const stray = (c: Cond): boolean => c.t === 'or' && c.xs.some((x, i) => {
+  const before = c.xs[i - 1];
+  return i > 0 && x.t === 'cmp' && x.op === '=' && !(before.t === 'cmp' && ['=', '!='].includes(before.op)) && (x.b.t === 'name' || before.t === 'cmp');
+});
+/** 小安提交某订单且延误：延误的是小安，还是那个订单？中文的后半句可以省掉主语。 */
+const shift = (c: Cond): Cond => {
+  if (c.t !== 'and') return c;
+  const at = c.xs.findIndex((x) => x.t === 'pred' && !x.neg && x.args.some((y, i) => i > 0 && y.t === 'new' && !y.letter));
+  return at >= 0 && at < c.xs.length - 1 ? { ...c, shift: at + 1 } : c;
+};
+const phrase = (c: Cond): Cond => shift(spread(c));
+const vp: P<Cond> = rule('zh.VP', () => alt(map(only(chain(vp1, conj), (c) => !stray(c)), phrase), shared, pairs));
 
 /** “损坏的订单”：性质放在名词前面时不说“是”。 */
 const adjective = oneWord((lit) => /^是(.+的)$/.exec(lit)?.[1], false);
@@ -430,7 +452,7 @@ const rel: P<Cond> = rule('zh.REL', () => {
   // “损坏的”自己带着“的”，不再加一个
   const de = kw('的');
   const item: P<Cond> = (c, i) => one(c, i).flatMap((h) => (c.toks[h.i - 1].s === '的' ? [h] : [h, ...de(c, h.i).map((d) => ({ v: h.v, i: d.i }))]));
-  return (c, i) => map(chain(item, conj), spread)(c, i).filter((h) => c.toks[h.i - 1].s === '的' || (c.miss(h.i, '的'), false));
+  return (c, i) => map(only(chain(item, conj), (x) => !stray(x)), spread)(c, i).filter((h) => c.toks[h.i - 1].s === '的' || (c.miss(h.i, '的'), false));
 });
 
 /**
@@ -488,9 +510,9 @@ const block: P<Cond> = rule('zh.BLOCK', () => {
   const list = bullets(S, [',', ';']);
   const head = (t: 'and' | 'or' | 'nor', ...ws: string[]) => seq([words(...ws), kw(':'), list], (_, __, xs): Cond => ({ t, xs }));
   return alt(
-    head('and', '以下各项都成立', '以下条件都成立', '以下各条都成立'),
-    head('or', '以下任一项成立', '以下任一条件成立', '以下任一条成立'),
-    head('nor', '以下各项都不成立', '以下条件都不成立', '以下各条都不成立'),
+    head('and', ...['各项', '条件', '各条', '各项条件', ''].flatMap((w) => ['都', '均', '全部'].map((all) => `以下${w}${all}成立`))),
+    head('or', ...['任一项', '任一条件', '任一条', '任意一项', '任何一项', '任意一条', '之一'].map((w) => `以下${w}成立`)),
+    head('nor', ...['各项', '条件', '各条', ''].flatMap((w) => ['都', '均'].map((all) => `以下${w}${all}不成立`))),
   );
 });
 
@@ -874,6 +896,8 @@ export class SayZh {
     }
     if (c.t === 'or') {
       if (c.xs.some((x) => x.t === 'and' || x.t === 'or')) throw new Unsayable();
+      // 是小安或是小博的顾客：“是小安的”听着像“属于小安的”
+      if (c.xs.every((x) => x.t === 'cmp' && !this.inner(x))) return de(c.xs.map((x) => this.modifier(x)).join('或'));
       return c.xs.map((x) => de(this.modifier(x))).join('或');
     }
     return de(this.modifier(c));
@@ -1051,13 +1075,29 @@ export class SayZh {
   }
 
   ask(a: AskAst): string {
-    // 问句里的 a customer 说成“有顾客”“任何订单”：“某顾客”听起来是心里有数的那一位
-    if (!a.c || !['pred', 'cmp', 'has', 'isa', 'apply'].includes(a.c.t)) return this.asked(a);
-    const first = root(this.subject(a.c));
-    const top = new Set((a.c.t === 'pred' ? a.c.args : a.c.t === 'cmp' ? [a.c.a, a.c.b] : [first]).map(root));
-    // 会员提交的哪些订单：定语里的不带“某”
-    const some = (x: NP): NP | undefined => (x.t === 'new' && !x.letter && !x.some ? { ...x, ...(x === first ? { some: 'there' } : top.has(x) ? { t: 'any' } : { some: 'bare' }) } as NP : undefined);
-    return this.asked({ ...a, c: mapNP(a.c, some) });
+    return this.asked(a.c && ['pred', 'cmp', 'has', 'isa', 'apply'].includes(a.c.t) ? { ...a, c: this.soft(a.c, true) } : a);
+  }
+  /**
+   * 问句里的 a customer：“某顾客”听起来是心里有数的那一位。主语说“有顾客”，宾语说“任何订单”，
+   * 定语里的主语什么也不加（会员提交的哪些订单）。
+   */
+  private soft(c: Cond, top: boolean): Cond {
+    const np = (x: NP, subject: boolean): NP => {
+      if (x.t === 'attr' || x.t === 'part') return { ...x, of: np(x.of, subject) };
+      if (x.t === 'calc') return { ...x, xs: x.xs.map((y) => np(y, subject)) };
+      const y = 'rel' in x && x.rel ? { ...x, rel: this.soft(x.rel, false) } : x;
+      return y.t === 'new' && !y.letter && !y.some ? ({ ...y, ...(!subject ? { t: 'any' } : { some: top ? 'there' : 'bare' }) } as NP) : y;
+    };
+    switch (c.t) {
+      case 'pred': return { ...c, args: c.args.map((x, i) => np(x, i === 0)) };
+      case 'cmp': return { ...c, a: np(c.a, true), b: np(c.b, false) };
+      case 'isa': return { ...c, a: np(c.a, true) };
+      case 'has': return { ...c, of: np(c.of, true) };
+      case 'apply': return { ...c, subj: np(c.subj, true), body: this.soft(c.body, top) };
+      case 'and':
+      case 'or': return { ...c, xs: c.xs.map((x) => this.soft(x, top)) };
+      default: return c;
+    }
   }
   private asked(a: AskAst): string {
     if (a.form === 'value') return `${this.np(a.np!)}是${this.isNumber(a.np!) ? '多少' : this.person(a.np!) ? '谁' : '什么'}`;

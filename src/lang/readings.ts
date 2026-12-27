@@ -8,7 +8,7 @@
  * 展开出来的每一种都必须搭得起来。搭不起来的会在后面被当成“读不通”丢掉，剩下的那种就成了偷偷选的。
  * 所以“有这么一个”一律起个字母，用“有……使得……”来说：它放在哪里都放得下。
  */
-import { mapNP, negate, NEGATED, overAll, ownIn, reroot, root } from './build.ts';
+import { fill, mapNP, negate, NEGATED, overAll, ownIn, reroot, root } from './build.ts';
 import { Fault } from './fault.ts';
 import { Rat } from './rational.ts';
 import type { AskAst, Ast, Cond, Id, Mode, Noun, NP, Op, RuleAst } from './types.ts';
@@ -198,8 +198,8 @@ class Expand {
    * put 把换过的名词短语放回原来的半句话里。
    */
   private apart(h: Full1, put: (y: NP) => Cond, pos: Pos): V<Cond>[] {
-    if (h.t === 'which' || h.t === 'howmany') throw new Fault('each-asks');
     const own = mark(h)!;
+    if (h.t === 'which' || h.t === 'howmany') throw new Fault('each-asks', { asked: h.noun, who: (root(own.args[own.own ? 0 : own.args.findIndex((x) => root(x).t === 'each')]) as Full).noun });
     const { own: _, ...shared } = own;
     const at = own.own ? 0 : own.args.findIndex((x) => root(x).t === 'each');
     const who = root(own.args[at]) as Full;
@@ -243,6 +243,16 @@ class Expand {
       case 'and':
       case 'or': {
         if (c.either) return again(c.either, { t: 'and', xs: c.xs }, { t: 'or', xs: c.xs });
+        if (c.shift) {
+          const { shift: from, ...rest } = c;
+          const xs = rest.xs;
+          const said = xs[from - 1] as Extract<Cond, { t: 'pred' }>;
+          const k = said.args.findIndex((x, i) => i > 0 && x.t === 'new' && !x.letter);
+          const letter = `~${this.letter()}`;
+          const it: NP = { t: 'ref', letter };
+          const about = xs.map((x, i): Cond => (i < from - 1 ? x : i === from - 1 ? { ...said, args: said.args.map((y, m) => (m === k ? { ...(y as Extract<NP, { t: 'new' }>), letter } : y)) } : fill(x, it)));
+          return pos === 'intro' || pos === 'rel' ? again('shift', rest as Cond, { t: 'and', xs: about, made: true }) : this.expand(rest as Cond, pos);
+        }
         if (c.spread) {
           const { spread: _, ...apart } = c;
           return again('spread', apart as Cond, overAll(c));
@@ -337,7 +347,7 @@ class Expand {
     if (known) return known;
     // 每个顾客提交多少个订单？
     const ask = xs.findIndex((x) => ['which', 'howmany'].includes(root(x).t));
-    if (ask > 0 && xs.slice(0, ask).some((x) => ['each', 'any', 'new', 'count'].includes(root(x).t))) throw new Fault('each-asks');
+    if (ask > 0 && xs.slice(0, ask).some((x) => ['each', 'any', 'new', 'count'].includes(root(x).t))) throw new Fault('each-asks', { asked: (root(xs[ask]) as Full).noun, who: (xs.map(root).find((x) => ['each', 'any', 'new', 'count'].includes(x.t)) as Full).noun });
     const k = xs.findIndex(apiece);
     if (k >= 0) return this.apart(apiece(xs[k])!, (y) => refill(c, xs.map((x, m) => (m === k ? swap(x, apiece(x)!, y) : x))), pos);
     const l = xs.findIndex((x) => x.t === 'list');
@@ -852,6 +862,8 @@ function twice(ast: RuleAst | AskAst, overlap: (a: Id, b: Id) => boolean): void 
   for (const c of [...(ast.after ?? []), ast.if, ast.unless]) if (c) seen = walk(c, undefined, seen);
 }
 
+/** 除了“后半句说的是谁”，没有别的分歧。 */
+const alone = (xs: { code?: string }[]): boolean => xs.filter((x) => x.code !== 'shift').length <= 1;
 /** “小安必须提交某订单”：听起来是心里有数的那一个。 */
 function unnamed(c: Cond): void {
   const look = (x: unknown): void => {
@@ -877,8 +889,8 @@ export function readings(raw: Ast, overlap: (a: Id, b: Id) => boolean): Reading[
   if (ast.t === 'ask' && ast.np && (root(ast.np).t === 'list' || isWhole(ast.np) || apiece(ast.np))) throw new Fault('one-value');
   if (ast.t === 'ask' && ast.not) throw new Fault('not-asked');
   if (ast.t === 'ask') {
-    const out = ast.c ? e.cond(ast.c, 'intro').map((x) => ({ ast: { ...ast, c: x.v }, code: x.code })) : [{ ast }];
-    if (out.length === 1 && ast.c) unnamed(ast.c);
+    const out: Reading[] = ast.c ? e.cond(ast.c, 'intro').map((x) => ({ ast: { ...ast, c: x.v }, code: x.code })) : [{ ast }];
+    if (ast.c && alone(out)) unnamed(ast.c);
     return out;
   }
   const front: NP[] = [];
@@ -902,7 +914,7 @@ export function readings(raw: Ast, overlap: (a: Id, b: Id) => boolean): Reading[
   const fronts = e.heads(ast.all ?? []);
   const out = fronts.length > 1 ? fronts.flatMap((f) => product(items).map((x) => ({ ...x, code: 'each-own', heads: f }))) : product(items);
   // 条件之外的“某”：心里有数的那一个，还是随便哪个都行？
-  if (out.length === 1) for (const x of ast.then) if (x.mode === 'must') unnamed(x.c);
+  if (alone(out)) for (const x of ast.then) if (x.mode === 'must') unnamed(x.c);
   return (out as (V<Item[]> & { heads?: NP[] })[]).map(({ v, code, ahead, after, heads = ast.all }) => {
     const { if: _, unless: __, ...rest } = ast;
     const rule: RuleAst = { ...rest, ...((heads || front.length) && { all: [...(heads ?? []), ...front] }), then: v.flatMap((x) => (x.k === 'then' ? (x.c.t === 'and' && x.c.apart ? x.c.xs : [x.c]).map((c) => ({ mode: x.mode, c })) : [])) };

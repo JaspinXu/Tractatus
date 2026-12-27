@@ -24,6 +24,26 @@ function open(fs: Form[], first = false): { vars: { v: string; kind: Id }[]; ite
   fs.flatMap(flat).forEach((f) => add(f, first));
   return { vars, items };
 }
+/** “有一个订单，她提交了它，而且她是会员”就是“她提交了某个订单，而且她是会员”：和它无关的话，拿到外面来说。 */
+function outside(f: Form): Form {
+  switch (f.t) {
+    case 'and':
+    case 'or': {
+      const fs = f.fs.map(outside);
+      return f.t === 'and' ? and(...fs) : { ...f, fs };
+    }
+    case 'not': return { ...f, f: outside(f.f) };
+    case 'all': return { ...f, when: outside(f.when), f: outside(f.f) };
+    case 'num': {
+      const items = [f.when, f.f].map(outside).flatMap(flat);
+      if (f.op !== '>=' || f.n !== '1') return { ...f, when: { t: 'true' }, f: and(...items) };
+      const about = (x: Form) => JSON.stringify(x).includes(`{"t":"var","v":"${f.v}"}`);
+      const mine = items.filter(about);
+      return mine.length ? and({ ...f, when: { t: 'true' }, f: and(...mine) }, ...items.filter((x) => !about(x))) : { ...f, when: { t: 'true' }, f: and(...items) };
+    }
+    default: return f;
+  }
+}
 const orders = <T>(xs: T[]): T[][] => (xs.length < 2 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((rest) => [x, ...rest])));
 
 class Key {
@@ -156,14 +176,14 @@ class Key {
         const { a } = s;
         return `answer ${a.t === 'names' ? a.ids.map((id) => this.lex.key(id)).sort().join(',') : a.t === 'lit' ? this.lit(a.v) : a.t}`;
       }
-      case 'ask': return `ask ${s.form} ${s.x ? this.term(s.x, (v) => v, 0) : this.closed(s.vars, [s.f!], '', s.free)}`;
+      case 'ask': return `ask ${s.form} ${s.x ? this.term(s.x, (v) => v, 0) : this.closed(s.vars, [outside(s.f!)], '', s.free)}`;
       // 一句话有几个结论，就是几条规则；先说哪条都一样
       // 条件里的“有这么一个”，和“对于每一个”是一回事：只要有一个满足，结论就成立
       case 'rule': return [...new Set(s.concls.flatMap((c) => {
-        const { vars, items } = open([and(s.body, ...(c.when ? [c.when] : []))]);
+        const { vars, items } = open([outside(and(s.body, ...(c.when ? [c.when] : [])))]);
         return (c.f.t === 'and' ? c.f.fs : [c.f]).map((x) => {
           // “不得有任何……”就是“对于每一个，不得……”
-          let f = x;
+          let f = outside(x);
           const [all, when] = [[...s.vars, ...vars], [...items]];
           while (f.t === 'all' || (f.t === 'num' && f.op === '<=' && f.n === '0')) {
             all.push({ v: f.v, kind: f.kind });

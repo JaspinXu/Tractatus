@@ -4,11 +4,13 @@
  * 文法只知道读到哪里接不下去；这里去找缘故：易歧义的词、没定义的词、名词前面少了“某”、
  * 几种运算没加括号……每一种都说清该怎么写。找不出来，才说“这里本来可以接什么”。
  */
+import { elaborate } from './elaborate.ts';
 import { inflections } from './en.ts';
 import { Fault } from './fault.ts';
 import { past } from './forms.ts';
 import { Ctx, keywords, match } from './grammar.ts';
 import type { Lexicon, Pred } from './lexicon.ts';
+import { readings } from './readings.ts';
 import { SURFACES } from './surfaces.ts';
 import { join, lex as lexWords, ODD, pieces, type Tok } from './text.ts';
 import { TRAPS } from './traps.ts';
@@ -146,7 +148,7 @@ export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang, end: strin
     // 谁延误？问的不是人
     const ask = toks.findIndex((_, i) => starts(i, '谁') > 0 || starts(i, '什么') > 0);
     if (ask >= 0) return new Fault('trap', { word: text(ask, ask + trapAt(ask)!.n), trap: trapAt(ask)!.trap }, ask);
-    if (c.far < toks.length && toks[far].s === '都') return new Fault('one-all', { word: '都' }, far);
+    if (c.far < toks.length && toks[far].s === '都' && !toks.slice(0, far).some((_, i) => ['每', '任何', '和', '与', '、'].some((w) => starts(i, w) > 0 || toks[i].raw === w))) return new Fault('one-all', { word: '都' }, far);
     const bare = missing(c, L, src, 'zh');
     if (bare) return bare;
     // “订单延误或者损坏”：定义的是“是损坏的”
@@ -176,6 +178,37 @@ function reacher(c: Ctx, L: Lexicon, src: string, lang: Lang): (ts: Tok[]) => nu
     const x = new Ctx(ts, L);
     return SURFACES[lang].parse(x, end, false).length ? Infinity : x.far;
   };
+}
+/** “批准延误的订单的员工”里，紧跟着“批准”的是订单，不是员工：看动词的宾语要的是哪一种东西。 */
+function object(L: Lexicon, toks: Tok[], i: number): number | undefined {
+  for (const p of L.preds.values()) {
+    const [verb, slot] = L.verb(p, 'zh').parts;
+    if (!('lit' in verb) || !slot || !('slot' in slot)) continue;
+    const word = pieces(verb.lit);
+    if (match(toks, i - word.length, word) !== i) continue;
+    const want = p.places[slot.slot];
+    const k = want.k === 'obj' ? toks.findIndex((_, k) => k >= i && k < i + 12 && L.nouns('zh', 'sg', toks, k).some((h) => L.isa(h.v.kind, want.kind))) : -1;
+    if (k >= 0) return k;
+  }
+  return undefined;
+}
+/** 不光读得下来，词和词也对得上。 */
+function sound(ts: Tok[], L: Lexicon, lang: Lang): boolean {
+  return SURFACES[lang].parse(new Ctx(ts, L), '.', false).some((tree) => {
+    try {
+      return readings(tree, (a, b) => L.overlap(a, b)).some((r) => {
+        try {
+          return !!elaborate(r.ast, L);
+        } catch (e) {
+          if (e instanceof Fault) return !['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind'].includes(e.code);
+          throw e;
+        }
+      });
+    } catch (e) {
+      if (e instanceof Fault) return true;
+      throw e;
+    }
+  });
 }
 /** 补进去的词，在原文里不占位置。 */
 const spell = (s: string, at: Tok): Tok[] => lexWords(s).map((t) => ({ ...t, a: at.a, b: at.a }));
@@ -235,7 +268,7 @@ function missing(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault | undefined
   let far = c.far;
   let first: Fault | undefined;
   for (let round = 0; round < 4; round++) {
-    let best: { far: number; toks: Tok[]; fault: Fault; i: number } | undefined;
+    let best: { far: number; toks: Tok[]; fault: Fault; i: number; good: boolean } | undefined;
     for (let i = Math.max(0, far - 14); i <= Math.min(far, toks.length - 1); i++) {
       const at = toks[i].b === toks[i].a ? undefined : toks[i];
       if (!at) continue;
@@ -250,7 +283,7 @@ function missing(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault | undefined
         tries.push([lang === 'en' ? `the ${L.noun(L.kinds.get(of)!, 'en').sg}'s` : `该${L.noun(L.kinds.get(of)!, 'zh').sg}的`, () => new Fault('bare-attr', { word: upTo(own.i), attr, of })]);
       }
       // 名词可能带着定语：“批准损坏的订单”“refund late orders”，补在定语前面
-      const n = lang === 'en' ? [0, 1, 2, 3].flatMap((k) => [...L.nouns('en', 'sg', toks, i + k).map((h) => ({ ...h, pl: false })), ...L.nouns('en', 'pl', toks, i + k).map((h) => ({ ...h, pl: true }))])[0] : toks.findIndex((_, k) => k >= i && k < i + 12 && L.nouns('zh', 'sg', toks, k).some((h) => toks[h.i]?.s !== '的' || k === i));
+      const n = lang === 'en' ? [0, 1, 2, 3].flatMap((k) => [...L.nouns('en', 'sg', toks, i + k).map((h) => ({ ...h, pl: false })), ...L.nouns('en', 'pl', toks, i + k).map((h) => ({ ...h, pl: true }))])[0] : object(L, toks, i) ?? toks.findIndex((_, k) => k >= i && k < i + 12 && L.nouns('zh', 'sg', toks, k).some((h) => toks[h.i]?.s !== '的' || k === i));
       if (typeof n === 'number') {
         if (n >= 0) {
           const h = L.nouns('zh', 'sg', toks, n)[0];
@@ -263,7 +296,9 @@ function missing(c: Ctx, L: Lexicon, src: string, lang: Lang): Fault | undefined
         const add = spell(d, at);
         const next = [...toks.slice(0, i), ...add, ...toks.slice(i)];
         const got = reach(next) - add.length;
-        if (got > (best?.far ?? far)) best = { far: got, toks: next, fault: fault(), i };
+        // 两处都补得通时，挑补完之后意思也说得通的那一处
+        const good = got === Infinity && sound(next, L, lang);
+        if (got > (best?.far ?? far) || (good && !best?.good)) best = { far: got, toks: next, fault: fault(), i, good };
       }
     }
     if (!best) return undefined;

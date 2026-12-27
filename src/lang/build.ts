@@ -28,10 +28,10 @@ export const whoAsks = (c: Ctx, hits: Hit<Cond>[]): Hit<AskAst>[] => hits.flatMa
 /**
  * “除非某订单是损坏的，否则该订单……”“An order is refundable if …”：先引出来的东西，等于在最前面说“对于每个订单”。
  */
-export function ahead(c: Cond, want: (x: NP) => boolean = () => true): { all: NP[]; c: Cond } {
+export function ahead(c: Cond, want: (x: NP) => boolean = (x) => x.t !== 'each'): { all: NP[]; c: Cond } {
   const all: NP[] = [];
   const out = mapNP(c, (x) => {
-    if ((x.t !== 'new' && x.t !== 'any') || !want(x)) return undefined;
+    if ((x.t !== 'new' && x.t !== 'any' && x.t !== 'each') || !want(x)) return undefined;
     const { noun, rel } = x;
     const letter = x.t === 'new' ? x.letter : undefined;
     all.push(letter ? x : { t: 'each', noun, ...(rel && { rel }) });
@@ -46,7 +46,7 @@ export function ahead(c: Cond, want: (x: NP) => boolean = () => true): { all: NP
  */
 export function unlessFirst(unless: Cond, then: RuleAst['then']): { all: NP[]; unless: Cond } {
   const text = JSON.stringify(then);
-  const back = (x: NP) => 'noun' in x && !!x.noun && (('letter' in x && x.letter ? text.includes(`"letter":"${x.letter}"`) : text.includes(`{"t":"ref","noun":${JSON.stringify(x.noun)}}`)) || text.includes('"t":"role"'));
+  const back = (x: NP) => x.t !== 'each' && 'noun' in x && !!x.noun && (('letter' in x && x.letter ? text.includes(`"letter":"${x.letter}"`) : text.includes(`{"t":"ref","noun":${JSON.stringify(x.noun)}}`)) || text.includes('"t":"role"'));
   const h = ahead(unless, back);
   return { all: h.all, unless: h.c };
 }

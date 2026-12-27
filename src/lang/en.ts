@@ -508,7 +508,8 @@ const statement: P<RuleAst> = alt<RuleAst>(
   seq([concls, kw('if'), S, opt(unless)], (then, _, c, u) => {
     const all: NP[] = [];
     const out = then.map((x) => {
-      const h = ahead(x.c);
+      // Refund every order if the order is late：后面指回来的，也是对每一个说的
+      const h = ahead(x.c, (y) => y.t !== 'each' || JSON.stringify(c).includes(`{"t":"ref","noun":${JSON.stringify(y.noun)}}`));
       all.push(...h.all);
       return { ...x, c: h.c };
     });

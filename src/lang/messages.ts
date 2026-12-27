@@ -22,6 +22,7 @@ class Show {
     this.zh = new SayZh(lex);
   }
   noun(n: Noun): string { return this.lang === 'en' ? this.en.noun(n) : this.zh.noun(n); }
+  nouns(n: Noun): string { return this.lang === 'en' ? this.lex.noun(this.lex.kinds.get(n.kind)!, 'en').pl ?? this.noun(n) : this.zh.noun(n); }
   a(n: Noun): string {
     if (this.lang === 'zh') return this.zh.noun(n);
     return this.en.np({ t: 'new', noun: n });
@@ -89,6 +90,7 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   'each-or-sum': { en: 'each one’s own, or all of them added up?', zh: '各自的，还是加在一起的？' },
   'over-by': { en: 'that share of it, or that much beyond it?', zh: '是它的这么多，还是比它多（少）这么多？' },
   'how-many': { en: 'exactly that many, or at least that many?', zh: '正好这么多，还是至少这么多？' },
+  shift: { en: 'is the second half about the first one named, or about the one just brought in?', zh: '后半句说的是前面那位，还是刚引出来的这一位？' },
   itself: { en: 'does the thing itself count as one of them?', zh: '它自己算不算在内？' },
   spread: { en: 'does “not” cover all of these, or only the first?', zh: '“不”管着后面每一项，还是只管第一项？' },
   'and-or': { en: 'which goes first, “and” or “or”?', zh: '“且”和“或”哪个先算？' },
@@ -302,6 +304,11 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `${q(`the ${s.noun(a.noun)}`)} could be either of two. Call them “${s.noun(a.noun)} A” and “${s.noun(a.noun)} B”.`,
     zh: (a, s) => `“该${s.noun(a.noun)}”可以指两个里的任何一个。把它们叫作“${s.noun(a.noun)}甲”“${s.noun(a.noun)}乙”。`,
   },
+  'count-what': {
+    ref: '3.24',
+    en: (a, s) => `“The ${s.attr(a.attr)} of ${a.n} ${s.nouns(a.noun)}”: what is counted, the ${s.nouns(a.noun)} or whoever is their ${s.attr(a.attr)}? Two ${s.nouns(a.noun)} can share one. Give them a letter: “there are at least ${a.n} ${s.nouns(a.noun)} A such that A's ${s.attr(a.attr)} …”.`,
+    zh: (a, s) => `“${a.n} 个${s.noun(a.noun)}的${s.attr(a.attr)}”数的是${s.noun(a.noun)}，还是${s.attr(a.attr)}？两个${s.noun(a.noun)}的${s.attr(a.attr)}可能是同一个。用字母说清：“有至少 ${a.n} 个${s.noun(a.noun)}甲使得甲的${s.attr(a.attr)}……”。`,
+  },
   'not-itself': {
     ref: '5.53',
     en: (a, s) => `Within one relation, different words stand for different things, so “the ${s.noun(a.noun)}” cannot be the very one just mentioned beside it. If it means itself, use the same words twice: “For every ${s.noun(a.noun)}, the ${s.noun(a.noun)} … the ${s.noun(a.noun)}”; if it means another one, introduce that one first.`,
@@ -441,8 +448,8 @@ const TEXTS: Record<string, Text> = {
   },
   'each-asks': {
     ref: '6.5',
-    en: () => 'Each one has an answer of its own. Ask about one at a time; for what all of them share, ask “Which orders A are such that every customer places A?”.',
-    zh: () => '每一个都有自己的答案。一次问一个；要问大家共有的，写成“哪些订单是每个顾客都提交的？”。',
+    en: (a, s) => `Each ${s.noun(a.who)} has an answer of its own. Ask about one of them by name; for what they all share, ask “Which ${s.nouns(a.asked)} A are such that every ${s.noun(a.who)} … A?”.`,
+    zh: (a, s) => `每个${s.noun(a.who)}都有自己的答案。一次问一个，叫出名字；要问大家共有的，写成“哪些${s.noun(a.asked)}甲使得每个${s.noun(a.who)}都……甲？”。`,
   },
   'one-value': {
     ref: '6.5',

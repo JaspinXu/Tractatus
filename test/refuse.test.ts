@@ -129,6 +129,8 @@ const READINGS: [text: string, readings: string[]][] = [
   ['Ann or Bob must not place any order.', ['For every order, Ann must not place the order and Bob must not place the order.', 'It must hold that Ann places no order or Bob places no order.']],
   ['小安或 Bob 不得提交任何订单。', ['对于每个订单，小安不得提交该订单，且 Bob 不得提交该订单。', '必须满足：小安没有提交任何订单，或 Bob 没有提交任何订单。']],
   ['Ann or Bob must place any order.', ['It must hold that Ann places every order or Bob places every order.', 'For every order, it must hold that Ann places the order or Bob places the order.', 'There must be an order that Ann or Bob places.']],
+  // 中文的后半句省掉了主语
+  ['如果小安推荐某顾客且是会员，则 O1 延误。', ['如果小安推荐某顾客，且小安是会员，则 O1 延误。', '如果小安推荐某顾客，且该顾客是会员，则 O1 延误。']],
   // 各人各的，还是只说人人都有份的
   ['For every order that every customer places, refund the order.', ['For every order, if every customer places the order, then refund the order.', 'If a customer places an order, then refund the order.']],
   ['Every order that Ann places and Bob places is late.', ['If Ann places an order and Bob places the order, then the order is late.', 'Every order that Ann places or that Bob places is late.']],
@@ -284,6 +286,18 @@ const FINE: [text: string, same: string][] = [
   ['每个顾客推荐的每个顾客都推荐该顾客。', '如果顾客甲推荐顾客乙，则乙推荐甲。'],
   ['对于每个顾客提交的每个订单，该顾客是会员。', 'If a customer places an order, then the customer is a member.'],
   ["O1's total is 1.125 SGD.", 'O1 的总额是 1.125 新元。'],
+  // “或是”就是“或”
+  ['每个推荐小安或是 Bob 的顾客都是会员。', '每个推荐小安或 Bob 的顾客都是会员。'],
+  ['每个是小安或是 Bob 的顾客都是会员。', 'Every customer who is Ann or who is Bob is a member.'],
+  // 省掉的主语只有一种可能
+  ['如果小安提交某订单且延误，则为该订单退款。', '如果小安提交某订单，且该订单延误，则为该订单退款。'],
+  ['如果有订单的总额超过 5 新元，则 O1 延误。', "If an order's total is more than 5 SGD, then O1 is late."],
+  // 定语深处指回正在说的这一位；大类的名字指得到小类的那一位
+  ['If a gold customer places an order, then the customer is a member.', '如果某黄金顾客提交某订单，则该黄金顾客是会员。'],
+  ['If a member places an order, then the customer refers Ann.', '如果某会员提交某订单，则该会员推荐小安。'],
+  ['Refund every order if the order is late.', '如果某订单延误，则为该订单退款。'],
+  ['Which customers who place an order are members?', '哪些提交任何订单的顾客是会员？'],
+  ['为 O1 退款，除非以下全部成立：\n- O1 延误\n- O1 是损坏的。', 'Refund O1, unless O1 is late and O1 is damaged.'],
   // 起了字母的，字母不同就是不同的人
   ['If customer A places O1 and customer B places O2, then O2 is late.', '如果顾客甲提交 O1，且顾客乙提交 O2，则 O2 延误。'],
   // 禁止做的事，说的是随便哪一个
@@ -402,6 +416,15 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['If a customer places an order that Marina offers to a customer, then O2 is late.', 'again-a'],
   // 说得通、但里面指代还没说清的那种读法，不能当它读不通丢掉
   ['每个顾客推荐的每个顾客都提交 O1，除非该顾客是会员。', 'two-referents'],
+  // 是哪一个：藏在“……的买家”里也一样
+  ['Refund an order that is late.', 'which-one'],
+  ['Send the receipt of an order to Ann.', 'which-one'],
+  // 数的是订单，还是买家
+  ['至少 2 个订单的买家必须提交 O1。', 'count-what'],
+  ['If the buyer of at least 2 orders is a member, then O1 is late.', 'count-what'],
+  ['如果 O1 的买家是某顾客，则 O1 延误。', 'always-kind'],
+  ['如果某会员推荐某黄金顾客，则该顾客提交 O1。', 'two-referents'],
+  ['每个提交损坏的订单的顾客都是会员。', 'bare-noun', '损坏的订单”'],
   // 只在“或”的一支里引出来，另一支没说到它
   ['If Ann places an order or O1 is late, then refund the order.', 'out-of-reach'],
   // 同一个关系里，不同的记号指不同的东西
