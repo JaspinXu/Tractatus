@@ -286,12 +286,13 @@ Every order placed by Ann is refundable. = 小安提交的每个订单都是可�
 O2 是小安提交的。 = Ann places O2.
 ```
 
-**3.5** 比较：`at most` / `不超过`，`at least` / `不低于`，`less than` / `低于`，`more than` / `超过`，相等就用 `is` / `是`；`exceeds`、`greater than`、`no more than` 也认。日期用 `before`、`after`、`on or before`、`on or after` / `早于`、`晚于`、`不晚于`、`不早于`。两边单位要相同。
-Comparisons: `at most`, `at least`, `less than`, `more than`, and `is` for equality; `exceeds`, `greater than` and `no more than` will also do; for dates `before`, `after`, `on or before`, `on or after`. Both sides need the same unit.
+**3.5** 比较：`at most` / `不超过`，`at least` / `不低于`，`less than` / `低于`，`more than` / `超过`，相等就用 `is` / `是`；`exceeds`、`greater than`、`no more than` 和 `>`、`≥`、`<`、`≤` 也认。日期用 `before`、`after`、`on or before`、`on or after` / `早于`、`晚于`、`不晚于`、`不早于`。两边单位要相同。数可以用字写：`twelve`、三十、5 万；念法不规矩的（一百五）不认。说回来一律写成词和数字。
+Comparisons: `at most`, `at least`, `less than`, `more than`, and `is` for equality; `exceeds`, `greater than`, `no more than` and `>`, `≥`, `<`, `≤` will also do; for dates `before`, `after`, `on or before`, `on or after`. Both sides need the same unit. Numbers may be spelled out (`twelve`, `5 million`); they are always said back in digits.
 
 ```tractatus
 If an order's age is at most the refund window, then the order is refundable.
 如果某订单的到期日早于今天，则该订单的费用是 5 新元。
+If an order's age ≥ thirty days, then the order is refundable. = 如果某订单的账龄 ≥ 三十天，则该订单是可退款的。
 ```
 
 一样东西不会同时是两样（6.3751）：“状态是草稿和已付款”永远不成立，不收，哪一样都行就写“或”。所以“状态不是草稿或已付款”也只有一种意思：两样都不是。

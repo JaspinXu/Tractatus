@@ -91,7 +91,8 @@ Why is O1 refundable?
 
 | Do not write | Write |
 |---|---|
-| all, each | `every order …`, `no order …`; `any` is fine after a “not” or “no”, and in a condition |
+| each | `every order …` or `all orders …`; `any` is fine after a “not” or “no”, and in a condition |
+| All customers must place 2 orders | `Every customer must place at least 2 orders`: with a number or a total, `all` could mean all of them together |
 | it, they, this | the noun again: `the order` |
 | two of the same kind | `customer A … customer B`; a second `a customer` in one sentence is not accepted |
 | may, can, should (in a rule) | `must`, `must not`, `No customer may …`; what is not forbidden is allowed |
@@ -107,7 +108,7 @@ Why is O1 refundable?
 | A and B or C on one line | brackets, or the lists `all of these hold:` / `any of these holds:` |
 | is not A or B | `is neither A nor B`, or `is not A or is not B` |
 | two of them, somebody else | `at least 2 teachers who are not the exam's author check the exam` |
-| 3 orders | `at least 3 orders` or `exactly 3 orders` |
+| 3 orders, three orders | `at least 3 orders` or `exactly 3 orders` |
 | 30 SGD a week | `30 SGD per week × the lease's length` |
 | a customer's orders | the relation in words: `the orders that the customer places` |
 | a ward has at most 2 patients | the relation again: `Every ward must have at most 2 patients who stay in the ward.` |
@@ -118,7 +119,7 @@ Why is O1 refundable?
 | has placed, placed, was late | the present tense: `places`, `is late` |
 | when | `If …, then …` for a condition, `After you …, …` for something you have done |
 
-`placed by Ann`, `exceeds`, `greater than`, `both … and …`, `whose total is at least 5 SGD and at most 10 SGD`, `is at least 10 SGD more than …`, `5 SGD plus 1% of the total`, `-5 degrees` and `the orders that Ann places are …` all work. Each `that`, `who` or `whose` makes a group of its own, so `whose status is draft or paid and whose total is …` is fine on one line. `unless` goes at the end or right before the conclusion; inside it write `unless A and B`, with no comma before the `and`.
+`placed by Ann`, `exceeds`, `greater than`, `≥`, `at least one`, `5 million`, `both … and …`, `Which order's total is more than 5 SGD?`, `whose total is at least 5 SGD and at most 10 SGD`, `is at least 10 SGD more than …`, `5 SGD plus 1% of the total`, `-5 degrees` and `the orders that Ann places are …` all work. Each `that`, `who` or `whose` makes a group of its own, so `whose status is draft or paid and whose total is …` is fine on one line. `unless` goes at the end or right before the conclusion; inside it write `unless A and B`, with no comma before the `and`.
 
 A statement cannot say that *some* order exists, that *one of* two things is so, or that a value is *at most* something: name it, or make it a requirement with `must`.
 
@@ -146,6 +147,8 @@ An order is a kind of thing. = 订单是一种事物。
 如果某订单是可退款的，则为该订单退款。
 ```
 
-A noun needs a word that says which: 某订单 (introduces one, inside a condition only), 该订单 (points back), 每个订单, 任何订单, 至少 2 个订单, or 都 after it (小安提交的订单都……). An attribute needs its owner: 该订单的总额. A range is 总额不低于 5 新元且不超过 10 新元的订单; mixing 且 and 或 on one line is not accepted, so list them. Use 且、或、则、除非; forbid with 任何……都不得……. Leave out 了、已、被 without a doer, 所有, 只有, 以内.
+A noun needs a word that says which: 某订单 (introduces one, inside a condition only), 该订单 (points back), 每个订单, 任何订单, 至少 2 个订单, or 都 after it (小安提交的订单都……). An attribute needs its owner: 该订单的总额. A range is 总额不低于 5 新元且不超过 10 新元的订单; mixing 且 and 或 on one line is not accepted, so list them. Use 且、或、则、除非; forbid with 任何……都不得……. 所有……都…… is the same as 每个……都……. Leave out 了、已、被 without a doer, 只有, 以内.
+
+A Chinese clause can drop its subject, so once somebody has been mentioned 且没有任何订单 is not accepted: write the verb (且该顾客没有提交任何订单), or 且不存在任何订单 if there are none at all. The same goes for 有.
 
 `tractatus say FILE --in zh` (or `en`) turns a whole text into the other language without changing its meaning.

@@ -4,6 +4,8 @@ import type { Part } from './lexicon.ts';
 import { Rat } from './rational.ts';
 import type { AskAst, Cond, Lit, NP, Op, RuleAst } from './types.ts';
 
+/** 写成记号的比较，两种语言通用。等号留给“= 另一种语言”。 */
+export const SYMBOLS: [string, Op][] = [['>=', '>='], ['≥', '>='], ['<=', '<='], ['≤', '<='], ['>', '>'], ['<', '<']];
 export const NEGATED: Record<Op, Op> = { '=': '!=', '!=': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
 
 /** 把谓语里空着的主语填上。并列谓语共用一个主语，保留成 apply。 */

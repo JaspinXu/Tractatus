@@ -144,6 +144,10 @@ const READINGS: [text: string, readings: string[]][] = [
   // “都不成立”管着的“小安和 Bob”：两个都不，还是不全？
   ['如果以下各项都不成立：\n- 小安和 Bob 是会员\n则为 O1 退款。', ['如果以下各项都不成立：\n- 小安是会员，且 Bob 是会员\n则为 O1 退款。', '如果以下各项都不成立：\n- 小安是会员，或 Bob 是会员\n则为 O1 退款。']],
   ['If none of these holds:\n- Ann places O1 and O2\nthen refund O1.', ['If none of these holds:\n- Ann places O1 and Ann places O2\nthen refund O1.', 'If none of these holds:\n- Ann places O1 or Ann places O2\nthen refund O1.']],
+  // 两个、一个：正好这么多，还是至少这么多
+  ['If a customer places one order, then refund O1.', ['If a customer places exactly 1 order, then refund O1.', 'If a customer places at least 1 order, then refund O1.']],
+  ['如果某顾客提交两个订单，则为 O1 退款。', ['如果某顾客提交恰好 2 个订单，则为 O1 退款。', '如果某顾客提交至少 2 个订单，则为 O1 退款。']],
+  ['小安必须提交一个订单。', ['小安必须提交恰好 1 个订单。', '小安必须提交至少 1 个订单。']],
   // 复数当主语，后面说几个：每人这么多，还是一共这么多
   ['The customers who refer Ann must place at least 2 orders.', ['Every customer who refers Ann must place at least 2 orders.', 'There must be at least 2 orders that at least 1 customer who refers Ann places.']],
   ['All customers must place at least 2 orders.', ['Every customer must place at least 2 orders.', 'There must be at least 2 orders that at least 1 customer places.']],
@@ -715,7 +719,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['小安提交了 O1。', 'trap', '了'],
   ['小安已提交 O1。', 'trap', '已'],
   ['You cannot refund O1.', 'trap', 'cannot'],
-  ['If a customer places one order, then the customer is a member.', 'trap', 'one'],
+  ['Every one of the orders is late.', 'trap', 'one'],
   ['If an order is late, then refund that order.', 'trap', 'that'],
   // 顾客的订单：两者是什么关系
   ["If a customer's order is damaged, then the customer is a member.", 'of-what', 'order'],
@@ -900,9 +904,15 @@ const SAY: [text: string, code: string, hint: string][] = [
   ['每个零件都延误。', 'undefined', '“零件是一种事物。”'],
   ['O1 的重量是 5 新元。', 'undefined', '“订单有重量，以新元计。”'],
   ['O1 的主人是小安。', 'undefined', '“订单有主人，是顾客。”'],
+  ['来自小安的订单都延误。', 'undefined', '“订单可以来自某顾客。”'],
+  ['价值超过 100 新元的订单都延误。', 'undefined', '“订单有价值，以新元计。”'],
+  ['Every order whose weight is more than 5 SGD is late.', 'undefined', '“An order has a weight in SGD”'],
+  ['给每个延误的订单退款。', 'other-prep', '也写“为”'],
+  ['小安是会员，Bob 不是。', 'phrase', '小博不是会员'],
+  ['Every order from Ann is late.', 'of-what', 'order that the customer places'],
+  ['Every order worth more than 100 SGD is late.', 'phrase', 'whose total'],
   // 真正不认得的是“旧”，不怪“本”
   ['任何顾客都不得提交超过 5 本旧订单。', 'undefined', '“订单可以是旧的。”'],
-  ['每个订单的总额都必须不超过 5 万新元。', 'trap', '1 万元是 10000 元'],
   ['O1 的总额与 O2 的总额的差是多少？', 'phrase', '减法'],
   ['所有 3 个订单都延误。', 'phrase', '所有订单'],
   ['All 3 orders are late.', 'phrase', 'all orders'],
@@ -917,7 +927,8 @@ const SAY: [text: string, code: string, hint: string][] = [
   ['如果某顾客是会员，且没有任何订单延误，则该顾客推荐小安。', 'has-whose', '任何订单都没有延误'],
   ['如果某顾客是会员，且有至少 3 个订单，则该顾客推荐小安。', 'has-whose', '存在至少 3 个订单'],
   ['对于每个顾客，如果有至少 3 个订单延误，则该顾客推荐小安。', 'has-whose', '该顾客提交的至少 3 个订单延误'],
-  ['如果某顾客是会员，则必须有至少 3 个延误的订单。', 'has-whose', '该顾客提交至少 3 个延误的订单'],
+  ['如果某顾客是会员，则必须有至少 3 个延误的订单。', 'has-whose', '“该顾客必须提交至少 3 个延误的订单”'],
+  ['如果某顾客是会员，则不得有超过 5 个订单延误。', 'has-whose', '“必须存在至多 5 个延误的订单”'],
   ['小安是会员，除非有订单延误。', 'has-whose', '小安提交的'],
   ['如果以下各项都成立：\n- 某顾客是会员\n- 没有任何订单\n则该顾客推荐小安。', 'has-whose', '该顾客没有提交任何订单'],
   ['哪些顾客是会员，且没有任何订单延误？', 'has-whose', '该顾客提交的任何订单都没有延误'],

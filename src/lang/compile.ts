@@ -268,7 +268,7 @@ export class Program {
           for (let i = 0; ast && i < 4; i++) {
             try {
               const sense = elaborate(ast, this.lex);
-              if (loose) throw new Fault('has-whose', { c: loose[0], who: loose[1] });
+              if (loose) throw new Fault('has-whose', { c: loose[0], who: loose[1], must: tree.t === 'rule' && tree.then.some((x) => x.mode === 'must' && x.c === loose[0]) });
               const { key, id } = identify(sense, this.lex);
               if (!found.has(key) || (found.get(key)!.weak && !weak)) found.set(key, { lang, ast, sense, key, id, code: reading.code, hung: reading.hung, ...(weak && { weak }) });
               break;

@@ -1,9 +1,10 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { ahead, anyOf, ban, beyond, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, pointing, reroot, root, sameScope, signed, some1, spread, tangled, unlessFirst, whoAsks, without } from './build.ts';
+import { ahead, anyOf, ban, beyond, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, pointing, reroot, root, sameScope, signed, some1, spread, SYMBOLS, tangled, unlessFirst, whoAsks, without } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
 import { article, past, plural, third, unitPlural } from './forms.ts';
+import { numberEn as number } from './numerals.ts';
 import { Rat } from './rational.ts';
 import { overheard } from './refer.ts';
 import { join, pieces, type Tok } from './text.ts';
@@ -78,7 +79,6 @@ const itsOwn = (q: Sub): P<Sub> => seq(
   (_, xs) => ({ np: xs.reduce<NP>((of, { attr }) => ({ t: 'attr', attr, of }), q.np), pl: xs.at(-1)!.pl }),
 );
 const letter = tok('‹letter›', (t) => (t.k === 'word' && /^[A-Z]$/.test(t.raw) ? t.raw : undefined));
-const number = tok('‹number›', (t) => (t.k === 'num' ? t.s : undefined));
 const exact = (s: string) => Rat.of(s).toString();
 
 const unit: P<Id> = (c, i) => {
@@ -317,8 +317,9 @@ const verb = (form: VForm, skip?: 'one'): P<Cond> => eachPred('en', (p, v) => {
 });
 
 const COMPARE: [string, Op][] = [
+  ...SYMBOLS,
   ['at most', '<='], ['at least', '>='], ['more than', '>'], ['less than', '<'], ['fewer than', '<'], ['exactly', '='],
-  ['greater than', '>'], ['higher than', '>'], ['lower than', '<'], ['smaller than', '<'], ['no more than', '<='], ['no less than', '>='], ['equal to', '='],
+  ['greater than or equal to', '>='], ['more than or equal to', '>='], ['less than or equal to', '<='], ['greater than', '>'], ['higher than', '>'], ['lower than', '<'], ['smaller than', '<'], ['no more than', '<='], ['no less than', '>='], ['equal to', '='],
   ['on or before', '<='], ['on or after', '>='], ['before', '<'], ['after', '>'], ['later than', '>'], ['earlier than', '<'], ['no later than', '<='], ['no earlier than', '>='],
 ];
 
@@ -393,7 +394,9 @@ const having = (form: VForm): P<Cond> => {
 const exceeding = (form: VForm): P<Cond> => {
   if (form === 'be' || form === 'bes') return () => [];
   const no = (w: string, op: Op) => (form === 'sg' || form === 'pl' ? [seq([kw(`${NOT[form].do} ${w}`), np], (_, b): Cond => ({ ...negate({ t: 'cmp', op, a: { t: 'gap' }, b: b.np })!, loose: true }))] : []);
-  return alt(...([['exceed', '>'], ['equal', '='], ['reach', '>=']] as const).flatMap(([w, op]) => [seq([kw(form !== 'sg' ? w : w === 'reach' ? 'reaches' : `${w}s`), np], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b: b.np })), ...no(w, op)]));
+  // the total > 100 SGD
+  const signs = form === 'sg' || form === 'pl' ? SYMBOLS.map(([w, op]) => seq([kw(w), np], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b: b.np }))) : [];
+  return alt(...signs, ...([['exceed', '>'], ['equal', '='], ['reach', '>=']] as const).flatMap(([w, op]) => [seq([kw(form !== 'sg' ? w : w === 'reach' ? 'reaches' : `${w}s`), np], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b: b.np })), ...no(w, op)]));
 };
 
 const vp1 = (form: VForm): P<Cond> => rule(`en.VP1.${form}`, () => alt(verb(form), copula(form), having(form), exceeding(form)));
@@ -554,6 +557,11 @@ const must: P<Concl> = alt(
   )),
   // No order may be damaged and late：两样都不许，还是不许两样都有？
   seq([only(np2, (s) => { const r = root(s.np); return r.t === 'none' || (r.t === 'list' && !!r.none); }), kw('may'), alt(map(vp('base'), (c): Cond => (c.t === 'and' && !c.joint ? { ...c, either: 'list-not' } : c)))], (s, _, c): Concl => ({ mode: 'must', not: true, may: true, c: fill(c, s.np) })),
+  // No more than 5 orders may be late：至多 5 个
+  seq([only(np0, (s) => s.np.t === 'count' && ['<=', '<'].includes(s.np.op)), kw('may'), vp('base')], (s, _, c): Concl => {
+    const np = s.np as Extract<NP, { t: 'count' }>;
+    return { mode: 'must', c: { t: 'there', np: { ...np, rel: np.rel ? { t: 'and', xs: [np.rel, c] } : c } } };
+  }),
   // No customer must …：只是说没有这个要求
   seq([only(np1, (s) => root(s.np).t === 'none'), alt(MUST, MUST_NOT), vp('base')], (s, _, c): Concl => ({ mode: 'must', idle: true, c: fill(c, s.np) })),
   seq([kw('there must be'), only(np0, some)], (_, s): Concl => ({ mode: 'must', c: { t: 'there', np: s.np } })),

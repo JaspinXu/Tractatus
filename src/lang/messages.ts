@@ -63,12 +63,12 @@ class Show {
     return (this.lang === 'en' ? this.en : this.zh).clause({ t: 'pred', pred: id, args: this.lex.preds.get(id)!.places.map(filler) });
   }
   /** “某顾客是会员，且没有任何订单”：是该顾客没有（mine），还是哪里都没有（world）？各该怎么写。 */
-  whose(c: Cond, who: NP): { who: string; no: boolean; mine?: string; world?: string } {
+  whose(c: Cond, who: NP, must = false): { who: string; no: boolean; mine?: string; world?: string } {
     const { lex, lang } = this;
     const say = lang === 'en' ? this.en : this.zh;
     // 有的话只有整句才说得出来，那就不举例
     const tried = (f: () => string): string | undefined => { try { return f(); } catch (e) { if (e instanceof Unsayable) return undefined; throw e; } };
-    const world = tried(() => (lang === 'en' ? this.en.clause(c) : this.zh.world(c)));
+    const world = tried(() => (lang === 'zh' ? this.zh.world(c, must) : must ? this.en.concl({ mode: 'must', c }) : this.en.clause(c)));
     const kind = who.t === 'name' ? lex.names.get(who.id)!.kind : 'noun' in who ? who.noun?.kind : undefined;
     const he: NP = who.t === 'name' || who.t === 'you' || !kind ? who : { t: 'ref', noun: { kind } };
     const s = c.t === 'there' ? c.np : c.t === 'pred' ? c.args[0] : c.t === 'cmp' || c.t === 'isa' ? c.a : c.t === 'apply' ? c.subj : c.t === 'has' ? c.of : undefined;
@@ -93,7 +93,7 @@ class Show {
       const y = reroot(s, { ...it, rel: rel && more ? { t: 'and', xs: [more, rel] } : more } as NP);
       mine = more && (c.t === 'pred' ? { ...c, args: [y, ...c.args.slice(1)] } : c.t === 'cmp' || c.t === 'isa' ? { ...c, a: y } : c.t === 'apply' ? { ...c, subj: y } : c.t === 'has' ? { ...c, of: y } : undefined);
     }
-    const own = mine && tried(() => (lang === 'en' ? this.en.clause(mine) : pangu(this.zh.clause(mine))));
+    const own = mine && tried(() => { const said = must ? say.concl({ mode: 'must', c: mine }) : say.clause(mine); return lang === 'zh' ? pangu(said) : said; });
     return { who: say.np(he), no, ...(world && { world }), ...(own && { mine: own }) };
   }
   /** 某顾客有超过 3 个订单 → 该顾客提交超过 3 个订单。 */
@@ -642,6 +642,11 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => { const mine = s.relate(a); return `“has” does not say how the two are related. ${mine ? `Write the verb: “${mine}”.` : 'Write the verb (“places at least 3 orders”), or say it in the clause: “has at most 2 patients who stay in the ward”.'}`; },
     zh: (a, s) => { const mine = s.relate(a); return `“有”没有说清两者是什么关系。${mine ? `写出动词：“${mine}”。` : '写出动词（“提交至少 3 个订单”），或者在定语里说清：“有至多 2 个住在该病房的病人”。'}`; },
   },
+  'other-prep': {
+    ref: '3.325',
+    en: (a, s) => `The verb was defined as “${s.verb(a.pred)}”. Write “${a.said}” here as well, not “${a.word}”.`,
+    zh: (a, s) => `定义的动词是“${s.whole(a.pred)}”，这里也写“${a.said}”，不写“${a.word}”。`,
+  },
   'answer-lost': {
     ref: '4.4',
     en: (a) => `Sentence ${a.no}, the question this answers, could not be read. Mend that one first; then this can be checked against it.`,
@@ -649,8 +654,8 @@ const TEXTS: Record<string, Text> = {
   },
   'has-whose': {
     ref: '3.323',
-    en: (a, s) => { const x = s.whose(a.c, a.who); return `Is it ${x.who} that has ${x.no ? 'none' : 'them'}, or ${x.no ? 'are there none at all' : 'is it all there are'}? For the first, ${x.mine ? `write “${x.mine}”` : 'write a verb that says how the two are related'}; for the second, ${x.world ? `“${x.world}”` : `write “${x.no ? '不存在' : '存在'}” for “${x.no ? '没有' : '有'}”`}.`; },
-    zh: (a, s) => { const x = s.whose(a.c, a.who); return `这里的“${x.no ? '没有' : '有'}”没写是谁：是${x.who}${x.no ? '没有，还是哪里都没有' : '有，还是一共有'}？前一种${x.mine ? `写“${x.mine}”` : '要写出动词，说清两者是什么关系'}；后一种${x.world ? `写“${x.world}”` : `把“${x.no ? '没有' : '有'}”换成“${x.no ? '不存在' : '存在'}”`}。`; },
+    en: (a, s) => { const x = s.whose(a.c, a.who, a.must); return `Is it ${x.who} that has ${x.no ? 'none' : 'them'}, or ${x.no ? 'are there none at all' : 'is it all there are'}? For the first, ${x.mine ? `write “${x.mine}”` : 'write a verb that says how the two are related'}; for the second, ${x.world ? `“${x.world}”` : `write “${x.no ? '不存在' : '存在'}” for “${x.no ? '没有' : '有'}”`}.`; },
+    zh: (a, s) => { const x = s.whose(a.c, a.who, a.must); return `这里的“${x.no ? '没有' : '有'}”没写是谁：是${x.who}${x.no ? '没有，还是哪里都没有' : '有，还是一共有'}？前一种${x.mine ? `写“${x.mine}”` : '要写出动词，说清两者是什么关系'}；后一种${x.world ? `写“${x.world}”` : `把“${x.no ? '没有' : '有'}”换成“${x.no ? '不存在' : '存在'}”`}。`; },
   },
   'has-who': {
     ref: '3.24',
