@@ -154,12 +154,13 @@ When “an order” comes up a second time further on, it could be another one o
 If an order is damaged and an order is refundable, then Ann is a member.
 ```
 
-**3.2** 说多少：`every`、`no`、`at least 3`、`at most`、`exactly`、`more than`、`fewer than`。先说的管得宽。
-How many: `every`, `no`, `at least 3`, `at most`, `exactly`, `more than`, `fewer than`. What is said first reaches further.
+**3.2** 说多少：`every`、`no`、`at least 3`、`at most`、`exactly`、`more than`、`fewer than`。先说的管得宽。`all orders` / 所有订单和 `every order` / 每个订单是一回事；说到总额、一共几个，“所有”也可能是合在一起算，就会问。
+How many: `every`, `no`, `at least 3`, `at most`, `exactly`, `more than`, `fewer than`. What is said first reaches further. `all orders` is the same as `every order`; where it could also mean all of them together (their total, how many between them), you are asked.
 
 ```tractatus
 Every order that is damaged is refundable. = 每个损坏的订单都是可退款的。
 No customer who places at least 3 orders refers Bob. = 任何提交至少 3 个订单的顾客都没有推荐小博。
+All orders that Ann places are refundable. = 小安提交的所有订单都是可退款的。
 ```
 
 **3.21** `any` / `任何`：在否定里是一个都没有，在条件和问题里是至少有一个，在一句话的开头（中文带“都”）是每一个。别处有两说，不收。
@@ -481,7 +482,7 @@ An undefined word is not guessed at; an ambiguous word is refused, with the reas
 
 ```tractatus refused
 Carol places O1.
-All orders are refundable.
+Some orders are refundable.
 If an order is damaged, then refund it.
 Customers are members.
 Only members are refundable.

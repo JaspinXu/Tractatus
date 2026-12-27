@@ -106,11 +106,11 @@ const three = (f: (s: string, i: number) => string, a: How['s']): How['s'] => a.
 
 const EN = (() => {
   const who = memo((n: number): Who[] => [
-    ...(n === 0 ? [...names(true), { s: 'every employee', more: false, q: each(any) }, { s: 'at least 2 employees', more: true, q: two(any) }] : []),
+    ...(n === 0 ? [...names(true), { s: 'every employee', more: false, q: each(any) }, { s: 'all employees', more: true, q: each(any) }, { s: 'at least 2 employees', more: true, q: two(any) }] : []),
     ...(n > 0 ? rel(n - 1).flatMap((r): Who[] => [
-      { s: `every employee ${r.s[0]}`, more: false, q: each(r.is) }, { s: `at least 2 employees ${r.s[1]}`, more: true, q: two(r.is) },
+      { s: `every employee ${r.s[0]}`, more: false, q: each(r.is) }, { s: `all employees ${r.s[1]}`, more: true, q: each(r.is) }, { s: `at least 2 employees ${r.s[1]}`, more: true, q: two(r.is) },
       // the boss of every employee that …：说的也可能是那位上级
-      { s: `the boss of every employee ${r.s[0]}`, more: false, q: thoseBosses(r.is) },
+      { s: `the boss of every employee ${r.s[0]}`, more: false, q: thoseBosses(r.is) }, { s: `the bosses of all employees ${r.s[1]}`, more: true, q: thoseBosses(r.is) },
     ]) : []),
     ...(n > 0 ? who(n - 1).flatMap((x): Who[] => [
       { s: `the boss of ${x.s}`, more: false, one: x.one, q: bossOf(x.q) }, ...(x.more ? [{ s: `the bosses of ${x.s}`, more: true, q: bossOf(x.q) }] : []),
@@ -143,10 +143,11 @@ const EN = (() => {
 
 const ZH = (() => {
   const who = memo((n: number): Who[] => [
-    ...(n === 0 ? [...names(false), { s: '每个员工', more: true, q: each(any) }, { s: '至少 2 个员工', more: true, q: two(any) }] : []),
+    ...(n === 0 ? [...names(false), { s: '每个员工', more: true, q: each(any) }, { s: '所有员工', more: true, q: each(any) }, { s: '至少 2 个员工', more: true, q: two(any) }] : []),
     ...(n > 0 ? rel(n - 1).flatMap((r): Who[] => [
       { s: `每个${r.s[0]}员工`, more: true, q: each(r.is) }, { s: `${r.s[0]}每个员工`, more: true, q: each(r.is) }, { s: `至少 2 个${r.s[0]}员工`, more: true, q: two(r.is) },
-      { s: `每个${r.s[0]}员工的上级`, more: true, q: thoseBosses(r.is) },
+      { s: `所有${r.s[0]}员工`, more: true, q: each(r.is) }, { s: `${r.s[0]}所有员工`, more: true, q: each(r.is) },
+      { s: `每个${r.s[0]}员工的上级`, more: true, q: thoseBosses(r.is) }, { s: `所有${r.s[0]}员工的上级`, more: true, q: thoseBosses(r.is) },
     ]) : []),
     // 每个主管或小安帮助的员工：主管本人也算，还是主管帮助的？
     ...(n > 1 ? rel(n - 2).map((r): Who => ({ s: `每个主管或${r.s[0]}员工`, more: true, q: each(either(has('manager'), r.is)) })) : []),

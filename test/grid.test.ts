@@ -121,7 +121,8 @@ for (const lang of ['en', 'zh'] as const) {
 
 for (const lang of ['en', 'zh'] as const) {
   const plain = ([, k]: Who) => ['name', 'a', 'every', 'any', 'count'].includes(k) || (lang === 'en' && k === 'no');
-  const things = (xs: Who[]) => xs.filter(plain).filter(([t]) => !/at most|至多/.test(t));
+  // “所有”和“每个”是一回事，在前两张表里都查过了；三个位置都放，格子就太多了
+  const things = (xs: Who[]) => xs.filter(plain).filter(([t]) => !/at most|至多|^all|^所有/.test(t));
   /** Marina 时怎么样，换成“每个商店”“没有商店”“至少 2 个商店”也该怎么样。 */
   const cells = shops[lang].filter(([t, k]) => ['name', 'every', 'no'].includes(k) || /at least|至少/.test(t)).flatMap((s) => things(orders[lang]).flatMap((o) => things(customers[lang]).flatMap((c) => [false, true].flatMap((not) => {
     // 双重否定不在这张表里问

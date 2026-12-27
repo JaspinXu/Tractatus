@@ -312,6 +312,16 @@ then the order is refundable.`,
   // 省掉的主语只有一样东西当得了
   ['If a shop offers an order to a customer and the customer is a member, then refund O1.', '如果某商店给某顾客提供某订单，且是会员，则为 O1 退款。'],
   ['If a shop offers an order to a customer and the order is late, then refund O1.', '如果某商店给某顾客提供某订单，且延误，则为 O1 退款。'],
+  // 所有的，就是每一个
+  ['All orders are late.', '所有订单都延误。'],
+  ['Every order is late.', '全部订单都延误。'],
+  ['All of the orders that Ann places are late.', '小安提交的所有订单都延误。'],
+  ['All customers must not place O1.', '所有顾客都不得提交 O1。'],
+  ['Every member must place O1.', '凡是会员都必须提交 O1。'],
+  ['Every order that Ann places must be damaged.', '凡是小安提交的订单，都必须是损坏的。'],
+  ['If not all orders are late, then refund O1.', '如果不是所有订单都延误，则为 O1 退款。'],
+  ['Refund all orders that are late.', '为所有延误的订单退款。'],
+  ['The sum of the totals of all orders must be at most 5 SGD.', '所有订单的总额之和必须不超过 5 新元。'],
   // 问谁的多少
   ["Which orders' totals are more than 5 SGD?", '哪些订单的总额超过 5 新元？'],
   ["Which order's total is more than 5 SGD?", '哪些订单的总额超过 5 新元？'],

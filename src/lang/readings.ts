@@ -317,7 +317,10 @@ class Expand {
     if (r.t === 'list' && /"t":"(new|count|any|each|none|notall)"/.test(JSON.stringify(c.body))) throw new Fault('list-mixed');
     if (r.t === 'list' && !r.all && /"t":"list","op":"and"/.test(JSON.stringify(c.body))) throw new Fault('respectively');
     if (r.t === 'list') return this.cond({ t: r.op, xs: r.xs.map((x) => put(x)), apart: true } as Cond, pos);
-    if (isWhole(c.subj)) return this.apply(put({ t: 'each', ...plain(r as Full) }) as typeof c, pos);
+    if (isWhole(c.subj)) {
+      if (/"t":"count"/.test(JSON.stringify(c.body))) throw new Fault('list-mixed');
+      return this.apply(put({ t: 'each', ...plain(r as Full) }) as typeof c, pos);
+    }
     if (bare(c.subj)) return exactly(r).flatMap((x) => this.apply(put(x) as typeof c, pos)).map((x) => ({ ...x, code: 'how-many' }));
     if (r.t === 'any') return this.apply(put(this.asking || pos === 'fixed' || pos === 'sum' ? one(r) : pos === 'concl' ? { ...r, t: 'each' } : { ...r, t: 'new' }) as typeof c, pos);
     const known = pos === 'concl' ? this.known(c, pos) : undefined;
@@ -367,8 +370,15 @@ class Expand {
     if (whole >= 0) {
       const n = plain(root(xs[whole]) as Full);
       const every = put(whole, { t: 'each', ...n });
+      // The customers who refer Ann must place at least 2 orders：每人 2 个，还是一共 2 个？和 Ann and Bob 一样说不清
+      const k = whole ? -1 : xs.findIndex((x) => root(x).t === 'count');
+      if (k > 0) {
+        const r = root(xs[k]) as Extract<NP, { t: 'count' }>;
+        const total = this.such(r, tight(neg ? negate(put(0, one(n)))! : put(0, one(n))), k, { op: r.op, n: r.n });
+        return again('apiece', every, neg ? { t: 'nor', xs: [total], made: true } : total);
+      }
       // The customers who place the late orders：提交了全部的，还是随便哪个都算？
-      return whole > 0 && pos !== 'concl' && !neg ? again('any', every, put(whole, one(n))) : this.cond(every, pos);
+      return whole > 0 && pos !== 'concl' && !neg && !(root(xs[whole]) as Extract<NP, { t: 'each' }>).all ? again('any', every, put(whole, one(n))) : this.cond(every, pos);
     }
     // 不得超过至少 2 个订单的总额
     if (c.t === 'cmp' && c.flipped) {

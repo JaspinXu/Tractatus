@@ -12,7 +12,7 @@ export interface Trap {
 
 const EN: Trap[] = [
   { words: ['anyone', 'anybody', 'anything', 'someone', 'somebody', 'something', 'everyone', 'everybody', 'everything', 'nobody', 'nothing'], why: { en: 'a customer, an employee, a file: which kind is meant?', zh: '指的是顾客、员工，还是文件？' }, say: { en: 'the kind by name: “every customer …”, “no order …”', zh: '写明是哪一种：“every customer …”“no order …”' } },
-  { words: ['all', 'both'], why: { en: '“all” can mean each one by itself or all of them together', zh: 'all 可以是一个一个地说，也可以是合在一起说' }, say: { en: '“every order …”; for a total, “the sum of the …”', zh: '“every order …”；要说合计就写 “the sum of the …”' } },
+  { words: ['all', 'both'], why: { en: 'it stands in front of the noun here', zh: '它放在名词前面' }, say: { en: '“all orders are …”, “both Ann and Bob …”', zh: '“all orders are …”“both Ann and Bob …”' } },
   { words: ['each'], why: { en: 'there is one word for this here', zh: '这个意思只留一个词' }, say: { en: '“every”', zh: '“every”' } },
   { words: ['some', 'certain'], why: { en: '“some” does not say how many, or whether you know which', zh: 'some 没说几个，也没说是不是知道哪一个' }, say: { en: '“at least 1 …”, or name the one you mean', zh: '“at least 1 …”，或者直接叫出名字' } },
   { words: ['only', 'solely', 'just'], why: { en: '“only members ship free” rules out the others; it may or may not promise that every member does', zh: 'only members … 排除了别人，但没说清会员是不是人人都行' }, say: { en: '“No customer that is not a member …”, and if you also mean it, “Every customer that is a member …”', zh: '“No customer that is not a member …”；如果也是这个意思，再加一句 “Every customer that is a member …”' } },
@@ -55,7 +55,8 @@ const EN: Trap[] = [
 
 const ZH: Trap[] = [
   { words: ['被'], why: { en: 'a passive can leave out who does it', zh: '被动的说法可以不说是谁做的' }, say: { en: 'the one who does it first: “某顾客提交该订单”; for nobody, “任何顾客都没有提交该订单”', zh: '先说是谁：“某顾客提交该订单”；没有人，就写“任何顾客都没有提交该订单”' } },
-  { words: ['所有', '全部', '一切', '凡是', '凡', '各个', '各'], why: { en: '“所有” can mean each one by itself or all of them together', zh: '“所有”可以是一个一个地说，也可以是合在一起说' }, say: { en: '“每个订单都……”; for a total, “……之和”', zh: '“每个订单都……”；要说合计就写“……之和”' } },
+  { words: ['所有', '全部', '一切', '全体', '凡是', '凡'], why: { en: 'it stands in front of the noun, with “都” behind', zh: '它放在名词前面，后面跟着“都”' }, say: { en: '“所有订单都……”', zh: '“所有订单都……”' } },
+  { words: ['各个', '各位', '各'], why: { en: 'there is one word for this here', zh: '这个意思只留一种写法' }, say: { en: '“每个”', zh: '“每个”' } },
   { words: ['什么', '谁'], why: { en: 'which kind of thing is meant?', zh: '问的是哪一种东西？' }, say: { en: 'the kind by name: “小安提交哪些订单？”', zh: '写明是哪一种：“小安提交哪些订单？”' } },
   { words: ['一些', '有些', '某些', '有的', '若干', '几个', '多个', '许多', '很多', '不少', '大多数', '多数', '大部分', '部分', '少数', '少量', '大量'], why: { en: 'how many is that?', zh: '到底是多少？' }, say: { en: 'a number: “至少 3 个订单”', zh: '写个数：“至少 3 个订单”' } },
   { words: ['只有', '只能', '只', '仅限', '仅', '唯有'], why: { en: '“只有会员……” rules out the others; it does not say that every member does', zh: '“只有会员免运费”排除了别人，但没说清会员是不是人人都免' }, say: { en: '“任何不是会员的顾客都不……”, and if you also mean it, “每个是会员的顾客都……”', zh: '“任何不是会员的顾客都不……”；如果也是这个意思，再加一句“每个是会员的顾客都……”' } },
@@ -124,6 +125,7 @@ const EN_IDIOMS: Idiom[] = [
   { re: /\b(?:at least|at most|more than|less than|exceeds?) (?:\d|(?:\d+ %|half) of)[^,]*? (?<at>or|and) (?:\d|half\b)[^,]*/d, why: { en: 'the larger of the two, or the smaller?', zh: '两个里取大的，还是取小的？' }, say: { en: 'each in full: “O1\'s total is at least 5 SGD or O1\'s total is at least 10% of O2\'s total”', zh: '各说一遍：“O1\'s total is at least 5 SGD or O1\'s total is at least 10% of O2\'s total”' } },
   { re: /(?:\d+ %|\bhalf) of (?:(?:the|all|every|these) )?(?!its\b|their\b|his\b|her\b|this\b|that\b|it\b)[\w-]+/d, why: { en: 'a share is a share of a number, not of things', zh: '几成说的是一个数的几成，不是一堆东西的几成' }, say: { en: '“the number of orders that … is at least 50% of the number of orders that …”', zh: '“the number of orders that … is at least 50% of the number of orders that …”' } },
   { re: /\b\d+ (?:(?:%|[\w-]+) )?(?:more|less|fewer|higher|lower) than\b|\bexceeds?\b[^,]*(?<at>\bby) (?:at least )?\d+/d, why: { en: 'exactly that much more, or at least that much?', zh: '正好多这么多，还是至少多这么多？' }, say: { en: '“is exactly 10 SGD more than …”, or “is at least 10 SGD more than …”', zh: '“is exactly 10 SGD more than …”，或者 “is at least 10 SGD more than …”' } },
+  { re: /\ball (?:of )?(?:the )?(?<at>\d+)\b/d, why: { en: 'how many there are is for the names to say', zh: '一共有几个，看给哪些起了名字' }, say: { en: '“all orders are …”; to require a number, “there must be exactly 3 orders”', zh: '“all orders are …”；要规定有几个，另写一句 “there must be exactly 3 orders”' } },
   { re: /\b\d+ (?:to|-) \d+\b/d, why: { en: 'are the two ends included?', zh: '两头算不算？' }, say: { en: '“at least 10 SGD and at most 20 SGD”', zh: '“at least 10 SGD and at most 20 SGD”' } },
   { re: /\b\d+ (?:[\w-]+ )?or (?:more|less|fewer|above|below|over|under|later|earlier)\b(?! than)/d, why: { en: 'the limit is said before the number here', zh: '界限写在数的前面' }, say: { en: '“at least 100 SGD”, “at most 100 SGD”', zh: '“at least 100 SGD”“at most 100 SGD”' } },
   { re: /\b(?:than|to|exceeds|equals|is) (?<at>that of)\b/d, why: { en: 'what “that” stands for is left to the reader', zh: 'that 代替的是什么，由读的人去猜' }, say: { en: 'the word again: “more than the total of O2”', zh: '把那个词再说一遍：“more than the total of O2”' } },
@@ -157,6 +159,7 @@ const ZH_IDIOMS: Idiom[] = [
   { re: /(?:每个|任何)[^,]{1,16}?(?<at>(?<!之)和|与|以及|及|或者|或|、)[^,]{1,16}/d, why: { en: 'those who are either, or only those who are both?', zh: '有一样就算，还是两样都是才算？' }, say: { en: 'two sentences, or “每个是会员或学生的顾客”', zh: '分成两句；或者写成“每个是会员或学生的顾客”' } },
   { re: /的[^,的]{1,8}(?<at>(?<!之)和|与|以及|及|或者|或|、)[^,]{1,16}/d, why: { en: 'both of them, or either one?', zh: '两样都要，还是有一样就行？' }, say: { en: 'two sentences, one for each', zh: '分成两句，各说各的' } },
   { re: /的(?<at>(?:最大|最小|最高|最低)值)/d, why: { en: '“最大” and “最小” stand before the word they are about', zh: '“最大”“最小”写在要比的那个词前面' }, say: { en: '“小安提交的订单的最大总额”', zh: '“小安提交的订单的最大总额”' } },
+  { re: /(?:所有|全部|全体)的?(?<at>\d+个)[^,]{0,12}/d, why: { en: 'how many there are is for the names to say', zh: '一共有几个，看给哪些起了名字' }, say: { en: '“所有订单都……”; to require a number, “必须有恰好 3 个订单”', zh: '“所有订单都……”；要规定有几个，另写一句“必须有恰好 3 个订单”' } },
   { re: /(?<at>平均)/d, why: { en: 'an average is a sum divided by a number', zh: '平均数是合计除以个数' }, say: { en: '“小安提交的订单的总额之和 / 小安提交的订单的数量”', zh: '“小安提交的订单的总额之和 / 小安提交的订单的数量”' } },
   { re: /(?:和|与|跟)[^,]*(?<at>的差(?:距|额|值)?)(?=[是为,?超低不等]|$)/d, why: { en: 'which one is taken from which?', zh: '谁减谁？' }, say: { en: 'a subtraction: “O1 的到期日 - 今天”', zh: '写成减法：“O1 的到期日 - 今天”' } },
   { re: /最(?:大|小|高|低|多|少|早|晚|新|旧|长|短)/d, why: { en: 'the largest of which, and what if two are equal?', zh: '在哪些里面比？有两个一样大，又算哪个？' }, say: { en: '“总额等于小安提交的订单的最大总额的订单”', zh: '“总额等于小安提交的订单的最大总额的订单”' } },

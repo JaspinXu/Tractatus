@@ -47,7 +47,7 @@ export type NP =
   /** 指回已经引入的东西：the customer / 该顾客 / 甲。 */
   | { t: 'ref'; noun?: Noun; letter?: string }
   /** whole：“the orders that Ann places”，把那些当一批来说。说它们的总额，可能是各自的，也可能是加在一起的。all：后面有“都”。 */
-  | { t: 'each'; noun: Noun; rel?: Cond; whole?: true | 'all' }
+  | { t: 'each'; noun: Noun; rel?: Cond; whole?: true | 'all'; /** all orders、所有订单：也是当一批来说，但一个不落。 */ all?: true }
   | { t: 'none'; noun: Noun; rel?: Cond }
   /** any / 任何：意思由它站的地方决定，读法展开（readings.ts）之后就没有它了。 */
   /**

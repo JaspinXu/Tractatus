@@ -51,5 +51,5 @@ for (const lang of ['en', 'zh'] as const) {
     const left = `${total(a)}${whole ? '都' : ''}`;
     return [cell('must', ZH.must(`${left}必须${zh}${right}`)), cell('if', ZH.if(`${left}${zh}${right}`))];
   })));
-  judge(`${lang}：比大小`, cells, MIXED, 0.2);
+  judge(`${lang}：比大小`, cells, MIXED, 0.18);
 }

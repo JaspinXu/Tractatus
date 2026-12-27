@@ -153,15 +153,16 @@ const described = (n: NounPhrase): Cond => {
   return { t: 'isa', a: { t: 'gap' }, kind: n.noun.kind, rel: prop.length ? { t: 'and', xs: [...prop, n.rel!] } : n.rel! };
 };
 const suchThat: P<Cond> = seq([kw('such that'), kw('('), S_, kw(')')], (_, __, c) => c);
+const ALL = words('all of the', 'all the', 'all'), OF_THE = words('of all the', 'of all', 'of the');
 const agg: P<NP> = rule('en.AGG', () => alt<NP>(
   seq([kw('the number of'), noun('pl'), letter, suchThat], (_, noun, letter, such) => ({ t: 'agg', op: 'number', noun, letter, such })),
   seq([alt<{ op: 'sum' | 'max' | 'min'; attr: Id }>(seq([kw('the sum of the'), attrNoun('pl')], (_, attr) => ({ op: 'sum', attr })), seq([kw('the largest'), attrNoun('sg')], (_, attr) => ({ op: 'max', attr })), seq([kw('the smallest'), attrNoun('sg')], (_, attr) => ({ op: 'min', attr }))), kw('of the'), noun('pl'), letter, suchThat], (a, _, noun, letter, such) => ({ t: 'agg', ...a, noun, letter, such })),
-  seq([kw('the number of'), N('pl')], (_, n) => ({ t: 'agg', op: 'number', ...n })),
+  seq([kw('the number of'), opt(ALL), N('pl')], (_, __, n) => ({ t: 'agg', op: 'number', ...n })),
   // the sum of the totals of O1 and O2
   seq([kw('the sum of the'), attrNoun('pl'), kw('of'), only(several, (s) => s.pl)], (_, attr, __, s) => ({ t: 'calc', op: '+', xs: (s.np as Extract<NP, { t: 'list' }>).xs.map((of) => ({ t: 'attr', attr, of })) })),
-  seq([kw('the sum of the'), attrNoun('pl'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'sum', attr, ...n })),
-  seq([kw('the largest'), attrNoun('sg'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'max', attr, ...n })),
-  seq([kw('the smallest'), attrNoun('sg'), kw('of the'), N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'min', attr, ...n })),
+  seq([kw('the sum of the'), attrNoun('pl'), OF_THE, N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'sum', attr, ...n })),
+  seq([kw('the largest'), attrNoun('sg'), OF_THE, N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'max', attr, ...n })),
+  seq([kw('the smallest'), attrNoun('sg'), OF_THE, N('pl')], (_, attr, __, n) => ({ t: 'agg', op: 'min', attr, ...n })),
 ));
 
 const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
@@ -178,8 +179,10 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   seq([THE, attrNoun('sg')], (_, attr) => sg({ t: 'role', attr })),
   // the orders that Ann places：说的是那些的全部
   seq([THE, only(N('pl'), (n) => !!n.rel)], (_, n) => ({ np: { t: 'each', whole: true, ...n }, pl: true })),
+  seq([ALL, N('pl')], (_, n) => ({ np: { t: 'each', whole: true, all: true, ...n }, pl: true })),
   seq([kw('every'), N('sg')], (_, n) => sg({ t: 'each', ...n })),
   seq([kw('not every'), N('sg')], (_, n) => sg({ t: 'notall', ...n })),
+  seq([kw('not all'), opt(THE), N('pl')], (_, __, n) => ({ np: { t: 'notall', ...n }, pl: true })),
   seq([kw('no'), N('sg')], (_, n) => sg({ t: 'none', ...n })),
   seq([kw('no'), N('pl')], (_, n) => ({ np: { t: 'none', ...n }, pl: true })),
   seq([kw('any'), N('sg')], (_, n) => sg({ t: 'any', ...n })),

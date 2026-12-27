@@ -144,6 +144,11 @@ const READINGS: [text: string, readings: string[]][] = [
   // “都不成立”管着的“小安和 Bob”：两个都不，还是不全？
   ['如果以下各项都不成立：\n- 小安和 Bob 是会员\n则为 O1 退款。', ['如果以下各项都不成立：\n- 小安是会员，且 Bob 是会员\n则为 O1 退款。', '如果以下各项都不成立：\n- 小安是会员，或 Bob 是会员\n则为 O1 退款。']],
   ['If none of these holds:\n- Ann places O1 and O2\nthen refund O1.', ['If none of these holds:\n- Ann places O1 and Ann places O2\nthen refund O1.', 'If none of these holds:\n- Ann places O1 or Ann places O2\nthen refund O1.']],
+  // 复数当主语，后面说几个：每人这么多，还是一共这么多
+  ['The customers who refer Ann must place at least 2 orders.', ['Every customer who refers Ann must place at least 2 orders.', 'There must be at least 2 orders that at least 1 customer who refers Ann places.']],
+  ['All customers must place at least 2 orders.', ['Every customer must place at least 2 orders.', 'There must be at least 2 orders that at least 1 customer places.']],
+  ['所有顾客必须提交至少 2 个订单。', ['每个顾客都必须提交至少 2 个订单。', '必须有至少 2 个顾客提交的订单。']],
+  ['所有订单的总额必须不超过 5 新元。', ['每个订单的总额都必须不超过 5 新元。', '订单的总额之和必须不超过 5 新元。']],
   // 后半句省掉了主语：是前面那位，还是刚引出来的这一位
   ['如果某顾客推荐某顾客，且是会员，则为 O1 退款。', ['如果顾客甲推荐顾客乙，且甲是会员，则为 O1 退款。', '如果顾客甲推荐顾客乙，且乙是会员，则为 O1 退款。']],
   ['如果顾客甲推荐顾客乙，且是会员，则为 O1 退款。', ['如果顾客甲推荐顾客乙，且甲是会员，则为 O1 退款。', '如果顾客甲推荐顾客乙，且乙是会员，则为 O1 退款。']],
@@ -482,7 +487,7 @@ test('只有一种读得通的句子照常收下', () => {
 /** 每个被拒绝的句子，和拒绝的理由。 */
 const REFUSED: [text: string, code: string, word?: string][] = [
   // 易歧义的词
-  ['All orders are refundable.', 'trap', 'All'],
+  ['The orders are all late.', 'trap', 'all'],
   ['Only members are refundable.', 'trap', 'Only'],
   ['If an order is late, then refund it.', 'trap', 'it'],
   ['Anyone who places O1 is a member.', 'trap', 'Anyone'],
@@ -492,7 +497,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['If an order is large, then the order is refundable.', 'trap', 'large'],
   ['If a customer can place an order, then the customer is a member.', 'trap', 'can'],
   ["O1's total is $120.", 'trap', '$'],
-  ['所有订单都是可退款的。', 'trap', '所有'],
+  ['各订单都是可退款的。', 'trap', '各'],
   ['只有会员是可退款的。', 'trap', '只有'],
   ['如果某订单的账龄在 30 天以内，则该订单是可退款的。', 'trap', '以内'],
   ['如果某订单延误，则为它退款。', 'trap', '它'],
@@ -899,6 +904,8 @@ const SAY: [text: string, code: string, hint: string][] = [
   ['任何顾客都不得提交超过 5 本旧订单。', 'undefined', '“订单可以是旧的。”'],
   ['每个订单的总额都必须不超过 5 万新元。', 'trap', '1 万元是 10000 元'],
   ['O1 的总额与 O2 的总额的差是多少？', 'phrase', '减法'],
+  ['所有 3 个订单都延误。', 'phrase', '所有订单'],
+  ['All 3 orders are late.', 'phrase', 'all orders'],
   ['小安提交的订单的总额的最大值是多少？', 'phrase', '的最大总额'],
   ['小安提交的订单的总额的平均值是多少？', 'phrase', '之和 /'],
   ['每个订单都必须有超过 5 新元的总额。', 'has-who', '该订单的总额'],

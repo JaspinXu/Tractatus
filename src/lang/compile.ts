@@ -90,7 +90,7 @@ function unsaid(ast: Ast): Weak | undefined {
   return out;
 }
 /** 说得通、只是还没说清的：指着两样东西，或者一个词组归谁有两说。 */
-const DOUBT = new Set(['two-referents', 'unless-and', 'not-and', 'count-what', 'and-also', 'who-does', 'or-noun', 'one-of-both', 'has-whose']);
+const DOUBT = new Set(['two-referents', 'unless-and', 'not-and', 'count-what', 'and-also', 'who-does', 'or-noun', 'one-of-both', 'has-whose', 'list-mixed']);
 const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind', 'not-itself', 'same-again', 'not-a-number', 'and-unlike', 'whose']);
 const hasHan = (toks: Tok[]) => toks.some((t) => t.k === 'han');
 export class Program {

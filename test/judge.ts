@@ -59,6 +59,8 @@ function holds(s: Sense, w: World, as: As): boolean {
       case 'val': return t.v.t === 'num' ? +t.v.n : '';
       case 'attr': return w.total(at(t.x, e) as string);
       case 'calc': return (at(t.a, e) as number) + (at(t.b, e) as number);
+      // 所有订单的总额：也可能是加在一起的
+      case 'agg': return all(t.kind).filter((x) => form(t.f, { ...e, [t.v]: x })).reduce((n, x) => n + (t.of ? (at(t.of, { ...e, [t.v]: x }) as number) : 1), 0);
       default: throw new Error(t.t);
     }
   };
@@ -146,7 +148,7 @@ export const ZH: Record<As, (s: string) => string> = {
   fact: (s) => `${s}。`, must: (s) => `${s}。`, ask: (s) => `${s}吗？`,
   if: (s) => `如果${s}，则 O2 是可退款的。`, unless: (s) => `O2 必须是可退款的，除非${s}。`,
 };
-export const many = (s: string) => /(?<!whose )(customers|orders)\b| and /.test(s);
+export const many = (s: string) => /(?<!whose )(customers|orders|shops)\b| and /.test(s);
 export const said = (as: As) => as === 'fact' || as === 'must';
 
 export type Kind = 'name' | 'a' | 'every' | 'no' | 'any' | 'count' | 'and' | 'both' | 'or' | 'neither' | 'not every';
@@ -159,6 +161,7 @@ const nouns = (en: boolean, [one, plural]: [string, string], [x, y]: [string, st
     [x, 'name', (f) => f(id(x))],
     [n(/^o/.test(one) ? 'an' : 'a', '某'), 'a', some],
     [n('every', '每个'), 'every', every],
+    [n('all', '所有', true), 'every', every],
     [n('no', '没有'), 'no', no],
     [n('any', '任何'), 'any', some],
     [n('at least 2', '至少 2 个', true), 'count', count((k) => k >= 2)],
@@ -179,6 +182,7 @@ export const is = (s: string) => (many(s) ? 'are' : 'is');
 export const heads: [en: string, zh: string | null, kind: Kind | 'the', q: (r: Holds, p: Holds) => boolean][] = [
   ['every order', '每个', 'every', (r, p) => ORDERS.every((o) => !r(o) || p(o))],
   ['the orders', '', 'the', (r, p) => ORDERS.every((o) => !r(o) || p(o))],
+  ['all orders', '所有', 'every', (r, p) => ORDERS.every((o) => !r(o) || p(o))],
   ['no order', null, 'no', (r, p) => !ORDERS.some((o) => r(o) && p(o))],
   ['an order', '某', 'a', (r, p) => ORDERS.some((o) => r(o) && p(o))],
   ['any order', '任何', 'any', (r, p) => ORDERS.some((o) => r(o) && p(o))],

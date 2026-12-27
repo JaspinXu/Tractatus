@@ -119,6 +119,8 @@ const stack = (rs: Cond[]): Cond => (rs.length > 1 ? { t: 'and', xs: rs.flatMap(
 
 /** 某、每个、任何……：接上名词短语，说清是哪些。 */
 type Det = (n: NounPhrase) => NP;
+/** 所有订单：有“都”就是一个一个说；没有“都”，说总额、说一共几个，就有两说。 */
+const WHOLE = words('所有的', '所有', '全部的', '全部', '全体', '一切');
 const which: P<Det> = (() => {
   const say = (t: 'new' | 'each' | 'any' | 'which' | 'howmany', p: P<unknown>) => map(p, (): Det => (n) => ({ t, ...n }));
   const with1 = (w: string, cl: P<unknown>) => seq([kw(w), cl], () => '');
@@ -126,6 +128,7 @@ const which: P<Det> = (() => {
     say('new', kw('一个')),
     map(with1('某', opt(CL)), (): Det => (n) => ({ t: 'new', some: 'certain', ...n })),
     say('each', with1('每', opt(CL))),
+    map(WHOLE, (): Det => (n) => ({ t: 'each', whole: true, all: true, ...n })),
     say('any', words('任何', '任意', '任一')),
     say('which', words('哪些', '哪个')),
     // 提交几个订单？
@@ -141,7 +144,7 @@ const fronted: P<NP> = rule('zh.FRONTED', () =>
  * “没有员工批准的订单”：“没有”管的是“员工”，还是“订单”？前一种读法里，“订单”前面没有写明是哪些，按说不收；
  * 可是只留下后一种，就成了偷偷替作者选。所以句首是这些词、又带着定语的，两种都算。
  */
-const LEADS = ['没有', '每', '某', '任何', '不是每个', '并非每个', '哪些', '哪个', '多少'].map(pieces);
+const LEADS = ['没有', '每', '某', '任何', '所有', '全部', '不是每个', '并非每个', '不是所有', '并非所有', '哪些', '哪个', '多少'].map(pieces);
 const unsaid: P<NP> = rule('zh.UNSAID', () => {
   const lead: P<unknown> = alt<unknown>(quantity, seq([number, CL], (n) => n));
   return (c, i) => (LEADS.some((w) => match(c.toks, i, w) > 0) || lead(c, i).length ? N(c, i).filter((h) => h.v.rel).map((h) => ({ v: { t: 'any', ...h.v, unsaid: [i, h.i] }, i: h.i })) : []);
@@ -153,15 +156,17 @@ const ofAttr: P<Id> = alt(seq([kw('的'), attrNoun], (_, a) => a), amount);
 const COUNTED = words('的数量', '数量', '的个数', '个数', '的总数', '总数');
 /** 使得（……）的订单甲 */
 const suchThat: P<{ such: Cond | undefined; noun: Noun; letter: string }> = seq([kw('使得'), kw('('), S_, kw(')'), kw('的'), noun, letter], (_, __, such, ___, ____, n, l) => ({ such, noun: n, letter: l }));
+/** 所有订单的总额之和：“所有”说不说都一样。 */
+const Ns: P<NounPhrase> = alt(N, seq([WHOLE, N], (_, n) => n), seq([many((c: Ctx, i: number) => rel(c, i), next), WHOLE, N], (rs, _, n) => ({ noun: n.noun, rel: stack([...rs.map((r) => hang(r, 'before')), ...(n.rel ? [n.rel] : [])]) })));
 const agg: P<NP> = rule('zh.AGG', () => alt<NP>(
   seq([suchThat, kw('的数量')], (n) => ({ t: 'agg', op: 'number', ...n })),
   seq([suchThat, kw('的'), attrNoun, kw('之和')], (n, _, attr) => ({ t: 'agg', op: 'sum', attr, ...n })),
   seq([suchThat, words('的最大', '的最高'), attrNoun], (n, _, attr) => ({ t: 'agg', op: 'max', attr, ...n })),
   seq([suchThat, words('的最小', '的最低'), attrNoun], (n, _, attr) => ({ t: 'agg', op: 'min', attr, ...n })),
-  seq([N, COUNTED], (n) => ({ t: 'agg', op: 'number', ...n })),
-  seq([N, ofAttr, kw('之和')], (n, attr) => ({ t: 'agg', op: 'sum', attr, ...n })),
-  seq([N, words('的最大', '的最高', '最大', '最高'), attrNoun], (n, _, attr) => ({ t: 'agg', op: 'max', attr, ...n })),
-  seq([N, words('的最小', '的最低', '最小', '最低'), attrNoun], (n, _, attr) => ({ t: 'agg', op: 'min', attr, ...n })),
+  seq([Ns, COUNTED], (n) => ({ t: 'agg', op: 'number', ...n })),
+  seq([Ns, ofAttr, kw('之和')], (n, attr) => ({ t: 'agg', op: 'sum', attr, ...n })),
+  seq([Ns, words('的最大', '的最高', '最大', '最高'), attrNoun], (n, _, attr) => ({ t: 'agg', op: 'max', attr, ...n })),
+  seq([Ns, words('的最小', '的最低', '最小', '最低'), attrNoun], (n, _, attr) => ({ t: 'agg', op: 'min', attr, ...n })),
 ));
 
 const np0: P<NP> = rule('zh.NP0', () => alt<NP>(
@@ -178,7 +183,7 @@ const np0: P<NP> = rule('zh.NP0', () => alt<NP>(
   fronted,
   unsaid,
   seq([opt(seq([kw('某'), opt(CL)], (_, __) => '')), N, letter], (_, n, l) => ({ t: 'new', letter: l, ...n })),
-  seq([words('不是每个', '并非每个'), N], (_, n) => ({ t: 'notall', ...n })),
+  seq([words('不是每个', '并非每个', '不是所有', '并非所有', '不是全部', '并非全部'), opt(kw('的')), N], (_, __, n) => ({ t: 'notall', ...n })),
   // 3 个订单：正好 3 个，还是至少 3 个？
   seq([number, CL, N], (n, _, x) => ({ t: 'count', op: '=', n: exact(n), bare: true, ...x })),
   map(literal, (v) => ({ t: 'lit', v })),
@@ -269,7 +274,7 @@ const perEach = (x: NP): boolean => x.t === 'agg' && !!ownIn(x.rel);
 const plural = (x: NP): boolean => {
   const r = root(x);
   if (perEach(x)) return true;
-  return (r.t === 'each' && !r.whole) || ['any', 'notall', 'count', 'which', 'howmany'].includes(r.t) || (r.t === 'list' && r.op === 'and');
+  return (r.t === 'each' && (!r.whole || !!r.all)) || ['any', 'notall', 'count', 'which', 'howmany'].includes(r.t) || (r.t === 'list' && r.op === 'and');
 };
 const all = (s: NP): P<boolean> => (plural(s) ? map(opt(ALL), (x) => !!x) : (_c, i) => [{ v: false, i }]);
 /** 小安提交的订单都……：说了“都”，就是每一个。 */
@@ -278,7 +283,10 @@ const those: P<NP> = (c, i) => seq([N, opt(alt(seq([kw('的'), many(attrNoun, kw
   const sum = as.length === 1 && c.lex.attrs.get(as[0])!.type.k === 'num' && !!ownIn(n.rel);
   return as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'each', ...n, ...(sum && { whole: 'all' }) });
 })(c, i);
-const every1: P<NP> = seq([those, ALL], (x) => x);
+/** 小安提交的订单都……、凡是会员都……。 */
+const every1: P<NP> = alt(seq([those, ALL], (x) => x), seq([words('凡是', '凡'), those, opt(kw(',')), ALL], (_, x) => x));
+/** 所有订单都……：有了“都”，说的就是每一个。 */
+const eachOf = (x: NP): NP => { const r = root(x); return r.t === 'each' && r.all ? reroot(x, { t: 'each', noun: r.noun, ...(r.rel && { rel: r.rel }) }) : x; };
 const subject = (s: NP) => s.t !== 'you';
 
 /** skip 是从句里挖掉的空位。“把”跟着宾语走：把订单寄到地址，Marina 寄到家的订单。 */
@@ -509,7 +517,7 @@ const rel: P<Cond> = rule('zh.REL', () => {
       if (c.t !== 'pred') return c;
       const by = (x: NP): Cond => ({ ...c, args: openGap([x, ...c.args.slice(1)]), ...(!all && (['each', 'any'].includes(root(x).t) || (root(x) as { some?: string }).some === 'bare') && { own: true }) });
       // 小安和小博都提交的订单
-      return all && s.t === 'list' ? { t: 'and', xs: s.xs.map(by) } : by(all ? every(s) : c.neg ? alone(s) : s);
+      return all && s.t === 'list' ? { t: 'and', xs: s.xs.map(by) } : by(all ? every(eachOf(s)) : c.neg ? alone(s) : s);
     })),
     seq([chainOf, vp1], (of, c) => fill(c, of(gap))),
     // 损坏或延误的：紧挨着的两个词自成一组
@@ -530,7 +538,8 @@ const rel: P<Cond> = rule('zh.REL', () => {
  * all：有“都”，或者有“必须”“不得”，说的一定是全体。said：“都”是写出来的。
  * “小叶和小丁的上级都……”：有了“都”，也还看不出是两位的上级，还是小叶本人和小丁的上级。
  */
-function attach(subj: NP, body: Cond, all: boolean, said = all): Cond {
+function attach(who: NP, body: Cond, all: boolean, said = all): Cond {
+  const subj = said ? eachOf(who) : who;
   const s = said && perEach(subj) ? ({ ...subj, per: true } as NP) : said && root(subj).t === 'list' ? ({ ...reroot(subj, { ...root(subj), all: '都' } as NP), ...(subj.t === 'attr' && subj.split && { split: subj.split }) } as NP) : all ? every(subj) : subj;
   // “任何顾客没有提交 O1”少了“都”：一位都没有，还是有哪位没有？
   return fill(body, isNeg(body) ? alone(s) : s);
