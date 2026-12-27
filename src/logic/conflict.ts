@@ -482,9 +482,12 @@ function named(q: Search): Thing[] {
 }
 
 /** 找出这篇文字里规则之间的冲突。 */
+/** 规则和要求。文字里给出的事实不算：情形是另外造的，不能混进真有的人和事。 */
+export const rulesOf = (p: Program): Law[] => lawsOf(p).filter((l) => !isFact(l) || l.rule.head.t === 'need');
+
 export function conflicts(p: Program, tongue?: Lang): Conflict[] {
   const all = lawsOf(p);
-  const laws = all.filter((l) => !isFact(l) || l.rule.head.t === 'need');
+  const laws = rulesOf(p);
   const stated = new Set(all.filter(isFact).flatMap(({ rule: { head } }) => (head.t === 'pred' && !head.neg ? [head.p] : head.t === 'attr' && !head.neg ? [head.f] : [])));
   const out: Conflict[] = [];
   const seen = new Set<string>();

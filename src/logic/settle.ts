@@ -9,8 +9,7 @@ import { Unsayable } from '../lang/en.ts';
 import { Fault } from '../lang/fault.ts';
 import { identify } from '../lang/identity.ts';
 import type { Form, Lang, NP, RuleAst, Sense, Term, Var } from '../lang/types.ts';
-import { conflicts, type Conflict } from './conflict.ts';
-import { lawsOf } from './judge.ts';
+import { conflicts, rulesOf, type Conflict } from './conflict.ts';
 import { toRules } from './rules.ts';
 import { World } from './world.ts';
 
@@ -168,7 +167,7 @@ export function settle(p: Program, c: Conflict): Way[] {
       const items = p.items.map((x, i) => (i === loser ? { ...x, ast, sense, rules: toRules(sense) } : x));
       const changed = Object.assign(Object.create(Object.getPrototypeOf(p)) as Program, p, { items });
       // 改完以后，赢的那条在原来那个情形里得真的说了算：别为了不撞，把两条都改没了。要求不推出什么，只看让步的那条是不是不管了
-      const w = c.made && new World(p.lex, lawsOf(changed), c.made.things, c.made.told);
+      const w = c.made && new World(p.lex, rulesOf(changed), c.made.things, c.made.told);
       if (w && !(c.kind === 'torn' ? !applies(w, loser) : stands(w, winner))) continue;
       const left = conflicts(changed);
       const gone = !left.some((d) => d.sides?.[0] === yes && d.sides[1] === no);

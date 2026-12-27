@@ -21,7 +21,7 @@
 
 ```bash
 npm install                      # 顺带构建
-npm test                         # 全部测试（约 1 分钟）
+npm test                         # 全部测试（约 2 分钟）
 npm run typecheck
 npm run build                    # dist/cli.js、dist/index.js、dist/tractatus.html（网页版，单个文件，双击就能开）
 npm run figures                  # 重画 docs/media/*.svg
@@ -30,7 +30,7 @@ FUZZ=60000 node --test test/roundtrip.test.ts      # 随机造句的互译，跑
 WORLDS=20000 node --test test/exhaustive.test.ts   # 矛盾查找器对照穷举
 WORLDS=1500 node --test test/engine.test.ts        # 求值引擎对照一个又慢又笨的
 GARBAGE=20000 node --test test/garbage.test.ts     # 乱写的文字也不能崩
-BRACKETS=1 node --test test/brackets.test.ts test/sums.test.ts   # 三十万句、八万个算式的每一种断法（平时抽着查；全查约 12 分钟）
+BRACKETS=1 node --test test/brackets.test.ts test/sums.test.ts   # 三十万句、八万个算式的每一种断法（平时抽着查；全查约半小时）
 node src/cli/main.ts check examples/refund-draft.tract
 ```
 
@@ -44,11 +44,12 @@ src/lang/   语言（只有 compile.ts 用到 logic/rules.ts）
   grammar.ts     “全部读法”组合子：返回所有结果，绝不取第一个；支持左递归
   lexicon.ts     词典：定义、词形、跨语言对照（=）；没有对照的词怎么借过去
   forms.ts       英文的词形变化
+  numerals.ts    用字写的数：twelve、三十、5 万
   types.ts       AST 和逻辑式的类型
   build.ts       两种文法共用的小工具：否定、并列、名词短语
   en.ts zh.ts    两种表层：文法（文字→AST）、定义句、呈现（AST→文字）；surfaces.ts 把它们放在一起
   readings.ts    结构歧义：把一句话的每种读法展开成 AST；any/任何、并列的名字也在这里定意思
-  attach.ts      定语说的是谁；refer.ts 指代
+  attach.ts      定语说的是谁；refer.ts 指代，和“有、没有”前面省掉的是谁（adrift）
   elaborate.ts   AST→逻辑式：类型、指代、辖域、“不同的记号，不同的东西”
   canon.ts       逻辑式→最直白的 AST（列读法、写证明、翻译兜底）
   identity.ts    规范形和指纹；bones.ts 逻辑记号
