@@ -194,17 +194,24 @@ const np1: P<NP> = rule('zh.NP1', () => (c, i) => {
   return out;
 });
 /** (O2 的总额 + 5 新元) 的 10% */
-const whole1: P<NP> = alt(np1, seq([kw('('), (c: Ctx, i: number) => calc(c, i), kw(')')], (_, x) => x));
+const whole1: P<NP> = alt(np1, seq([kw('('), (c: Ctx, i: number) => calc(c, i), kw(')')], (_, x) => x), (c: Ctx, i: number) => alt(sumOf, sumOf2)(c, i));
 const part: P<NP> = alt<NP>(
   seq([whole1, kw('的'), number, kw('%')], (of, _, n) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of })),
   seq([whole1, kw('的一半')], (of) => ({ t: 'part', n: '1/2', of })),
   seq([np1, kw('的'), number, kw('倍')], (of, _, n) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: exact(n) } }, of] })),
 );
 const SIGNS = { '+': words('+', '加', '加上'), '-': words('-', '减', '减去'), '*': words('*', '乘以'), '/': words('/', '除以') };
+/**
+ * O1 的总额的 1% 加 5 新元：几成写在最前，只有一种算法；写在后面（5 新元加 O1 的总额的 1%）就有两种了。
+ * “……之和”也一样：“O3 的总额减 O1 的总额和 O2 的总额之和”，O2 的总额是减去，还是加上？
+ */
 const calc: P<NP> = rule('zh.CALC', () => (c, i) => {
-  const operand: P<NP> = alt<NP>(np1, seq([kw('('), alt(calc, part), kw(')')], (_, x) => x));
-  return (['+', '-', '*', '/'] as const).flatMap((op) =>
-    only(many(operand, SIGNS[op]), (xs) => xs.length > 1 && (op !== '/' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
+  const operand: P<NP> = alt<NP>(np1, sumOf, seq([kw('('), alt(calc, part), kw(')')], (_, x) => x));
+  return (['+', '-', '*', '/'] as const).flatMap((op) => {
+    const first = alt(operand, sumOf2, op === '+' || op === '-' ? part : () => []);
+    const rest = many(op === '+' ? alt(operand, sumOf2) : operand, SIGNS[op]);
+    return seq([first, SIGNS[op], only(rest, (xs) => op !== '/' || xs.length === 1)], (x, _, xs): NP => ({ t: 'calc', op, xs: [x, ...xs] }))(c, i);
+  });
 });
 /** 小叶和小丁的上级 */
 const named: P<NP> = seq([(c: Ctx, i: number) => several(c, i), kw('的'), many(attrNoun, kw('的'))], (s, _, as): NP => {
@@ -212,16 +219,16 @@ const named: P<NP> = seq([(c: Ctx, i: number) => several(c, i), kw('的'), many(
   // 小叶和小丁的上级：也可能是小叶，和小丁的上级
   return s.t === 'list' ? ({ ...of(s), split: { ...s, xs: [...s.xs.slice(0, -1), of(s.xs.at(-1)!)] } } as NP) : of(s);
 });
+const listed = (p: P<NP>) => only(p, (s) => s.t === 'list' && s.op === 'and') as P<Extract<NP, { t: 'list' }>>;
+/** O1 和 O2 的总额之和 */
+const sumOf: P<NP> = rule('zh.SUM', () => seq([listed(several), kw('的'), attrNoun, kw('之和')], (s, _, attr) => ({ t: 'calc', op: '+', xs: s.xs.map((of) => ({ t: 'attr', attr, of })) })));
+/** O1 的总额和 O2 的总额之和 */
+const sumOf2: P<NP> = rule('zh.SUM2', () => seq([listed(names(np1, SEP)), kw('之和')], (s) => ({ t: 'calc', op: '+', xs: s.xs })));
 /** O1 和 O2 的总额；小安提交的订单的总额：没写明是哪些、也没有“都”，可能是各自的，也可能是加在一起的。 */
 const theirs: P<NP> = rule('zh.THEIRS', () => {
   const whole: P<NP> = (c, i) =>
     seq([only(N, (n) => !!n.rel), only(ofAttr, (a) => c.lex.attrs.get(a)!.type.k === 'num')], (n, attr): NP => ({ t: 'attr', attr, of: { t: 'each', whole: true, ...n } }))(c, i);
-  // O1 和 O2 的总额之和
-  const both = only(several, (s) => s.t === 'list' && s.op === 'and') as P<Extract<NP, { t: 'list' }>>;
-  const sum = seq([both, kw('的'), attrNoun, kw('之和')], (s, _, attr): NP => ({ t: 'calc', op: '+', xs: s.xs.map((of) => ({ t: 'attr', attr, of })) }));
-  // O1 的总额和 O2 的总额之和
-  const each = seq([only(names(np1, SEP), (s) => s.t === 'list' && s.op === 'and'), kw('之和')], (s): NP => ({ t: 'calc', op: '+', xs: (s as Extract<NP, { t: 'list' }>).xs }));
-  return alt(named, whole, sum, each);
+  return alt(named, whole, sumOf, sumOf2);
 });
 const np: P<NP> = rule('zh.NP', () => alt<NP>(np1, calc, part, theirs));
 /** 名字之间：和、或、顿号。 */
@@ -335,13 +342,13 @@ const oneWord = (say: (lit: string, v: VerbForm) => string | undefined, silent =
 const COMPARE: [string, Op][] = [
   ['超过', '>'], ['大于', '>'], ['多于', '>'], ['高于', '>'], ['晚于', '>'],
   ['不超过', '<='], ['至多为', '<='], ['至多是', '<='], ['至多', '<='], ['最多', '<='], ['不大于', '<='], ['不多于', '<='], ['不高于', '<='], ['小于等于', '<='], ['不晚于', '<='],
-  ['低于', '<'], ['小于', '<'], ['少于', '<'], ['早于', '<'], ['不到', '<'], ['不足', '<'], ['不满', '<'],
-  ...['没有', '没', '未'].flatMap((no) => ([['超过', '<='], ['高于', '<='], ['多于', '<='], ['低于', '>='], ['少于', '>=']] as const).map(([w, op]): [string, Op] => [no + w, op])),
-  ['不低于', '>='], ['至少为', '>='], ['至少是', '>='], ['至少', '>='], ['不少于', '>='], ['不小于', '>='], ['大于等于', '>='], ['不早于', '>='],
+  ['低于', '<'], ['小于', '<'], ['少于', '<'], ['早于', '<'], ['不到', '<'], ['不足', '<'], ['不满', '<'], ['未满', '<'], ['达不到', '<'],
+  ...['没有', '没', '未'].flatMap((no) => ([['超过', '<='], ['高于', '<='], ['多于', '<='], ['低于', '>='], ['少于', '>='], ['达到', '<']] as const).map(([w, op]): [string, Op] => [no + w, op])),
+  ['不低于', '>='], ['至少为', '>='], ['至少是', '>='], ['至少', '>='], ['不少于', '>='], ['不小于', '>='], ['大于等于', '>='], ['不早于', '>='], ['达到', '>='], ['满', '>='],
 ];
 const gap: NP = { t: 'gap' };
-/** 不超过、不低于是“不”加上一个比较；不到、不足本身就是一个词。 */
-const notWord = (w: string): boolean => /^[不没未]/.test(w) && !['不到', '不足', '不满'].includes(w);
+/** 不超过、不低于是“不”加上一个比较；不到、不足、未满本身就是一个词。 */
+const notWord = (w: string): boolean => /^[不没未]/.test(w) && !['不到', '不足', '不满', '未满'].includes(w);
 
 const copula: P<Cond> = alt<Cond>(
   // “不超过任何订单的总额”：否定里的“任何”，就是每一个
@@ -392,7 +399,8 @@ const doer: P<NP> = rule('zh.DOER', () => {
   const bare = seq([N, owned], (n, as = []) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'new', some: 'bare', ...n }));
   // 会员或学生提交的、小安或会员提交的
   const one = alt(only(np1, (x) => x.t === 'name'), map(N, (n): NP => ({ t: 'new', some: 'bare', ...n })));
-  return alt(np1, several, named, bare, only(names(one, SEP, 'and'), (x) => x.t === 'list' && x.xs.some((y) => y.t !== 'name')));
+  // 你编辑的文件：你做的事是一步，不是一种状态
+  return alt(only(np1, subject), several, named, bare, only(names(one, SEP, 'and'), (x) => x.t === 'list' && x.xs.some((y) => y.t !== 'name')));
 });
 /** O1 是小安提交的：说的就是小安提交 O1。先说的是 O1，后说的是小安。 */
 const by: P<Cond> = rule('zh.BY', () => bind(doer, (one) => seq([all(one), gapped], (a, c): Cond => {
@@ -499,9 +507,10 @@ const rel: P<Cond> = rule('zh.REL', () => {
 /**
  * 主语配谓语。“任何顾客都……”就是“每个顾客都……”；“每个顾客都没有……”是对每一位说“没有……”。
  * all：有“都”，或者有“必须”“不得”，说的一定是全体。said：“都”是写出来的。
+ * “小叶和小丁的上级都……”：有了“都”，也还看不出是两位的上级，还是小叶本人和小丁的上级。
  */
 function attach(subj: NP, body: Cond, all: boolean, said = all): Cond {
-  const s = said && perEach(subj) ? ({ ...subj, per: true } as NP) : said && root(subj).t === 'list' ? reroot(subj, { ...root(subj), all: '都' } as NP) : all ? every(subj) : subj;
+  const s = said && perEach(subj) ? ({ ...subj, per: true } as NP) : said && root(subj).t === 'list' ? ({ ...reroot(subj, { ...root(subj), all: '都' } as NP), ...(subj.t === 'attr' && subj.split && { split: subj.split }) } as NP) : all ? every(subj) : subj;
   // “任何顾客没有提交 O1”少了“都”：一位都没有，还是有哪位没有？
   return fill(body, isNeg(body) ? alone(s) : s);
 }
@@ -831,8 +840,15 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
       const h = kindAt(from);
       if (h && (lead || i > start)) {
         const mark = stem(t[h.i]);
-        if (h.i - from === 1 && !lead && !mark && t[from].k === 'han') throw new Fault('place-or-word', { word: x.raw }, i);
-        // “订单可以是加急订单”：是“加急〔订单〕”，还是“加急订单”这个词？
+        // “把药发给病人”里的“药”，前面有“把”，一定是个位置
+        if (h.i - from === 1 && !lead && !mark && t[from].k === 'han' && !['把', '将', '给', '向', '从', '由', '对', '到', '往', '跟'].includes(t[i - 1]?.s)) throw new Fault('place-or-word', { word: x.raw }, i);
+        // “贷款可以是不良贷款”：贷款不会再牵上另一笔贷款，“不良贷款”就是一个词
+        if (!lead && !mark && h.i === t.length && lit[0]?.s === '是' && lit.length > 1 && subject.k === 'obj' && lex.isa(subject.kind, h.v.kind)) {
+          lit.push(...t.slice(i, h.i));
+          i = h.i;
+          continue;
+        }
+        // “订单可以是加急服务”：是“加急〔服务〕”，还是“加急服务”这个词？
         if (!lead && !mark && h.i === t.length && !parts.length && lit.length > 1 && lit[0].s === '是') throw new Fault('place-or-word', { word: join(t.slice(from, h.i)) }, i);
         flush();
         parts.push({ slot: places.length });

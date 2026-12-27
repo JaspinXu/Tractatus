@@ -172,8 +172,8 @@ const READINGS: [text: string, readings: string[]][] = [
   // 每人批一张就行，还是得是同一张？
   ['Both Ann and Bob must place O1 or O2.', ['It must hold that Ann places O1 or Ann places O2 and it must hold that Bob places O1 or Bob places O2.', 'It must hold that any of these holds:\n- Ann places O1 and Bob places O1\n- Ann places O2 and Bob places O2.']],
   // 后半句说的是推荐人，还是被推荐的那位？
-  ['Every customer who refers a customer that Ann refers and is a member must place O1.', ['If Ann refers customer A and A is a member and customer B refers A, then B must place O1.', 'If Ann refers customer A and customer B refers A and B is a member, then B must place O1.']],
-  ['Every customer who refers a customer who places O1 who is a member must place O2.', ['If customer A places O1 and A is a member and customer B refers A, then B must place O2.', 'If customer A places O1 and customer B refers A and B is a member, then B must place O2.']],
+  ['Every customer who refers a customer that Ann refers and is a member must place O1.', ['If Ann refers a customer and the customer is a member, then every customer who refers the customer must place O1.', 'If Ann refers a customer, then every customer who refers the customer and who is a member must place O1.']],
+  ['Every customer who refers a customer who places O1 who is a member must place O2.', ['If a customer places O1 and the customer is a member, then every customer who refers the customer must place O2.', 'If a customer places O1, then every customer who refers the customer and who is a member must place O2.']],
   ['如果 O1 的买家是推荐小安的会员或是黄金顾客，则 O1 延误。', ['如果以下任一项成立：\n- O1 的买家是会员，且 O1 的买家推荐小安\n- O1 的买家是黄金顾客\n则 O1 延误。', '如果以下各项都成立：\n- O1 的买家是会员，或 O1 的买家是黄金顾客\n- O1 的买家推荐小安\n则 O1 延误。']],
   // 逗号隔在名单里
   ['如果 O1 的状态是草稿，或已付款且 O1 延误，则为 O1 退款。', ['如果以下任一项成立：\n- O1 的状态是草稿\n- O1 的状态是已付款，且 O1 延误\n则为 O1 退款。', '如果以下各项都成立：\n- O1 的状态是草稿，或 O1 的状态是已付款\n- O1 延误\n则为 O1 退款。']],
@@ -380,6 +380,18 @@ const FINE: [text: string, same: string][] = [
   // 三样里有一样就行
   ['如果 O1 延误、O1 是损坏的或 O1 是可退款的，则 O2 延误。', 'If O1 is late or O1 is damaged or O1 is refundable, then O2 is late.'],
   ['如果 O1 延误，O1 是损坏的，或 O1 是可退款的，则 O2 延误。', 'If O1 is late or O1 is damaged or O1 is refundable, then O2 is late.'],
+  // 几成写在英文的最后、中文的最前，只有一种算法
+  ["O1's total is 5 SGD plus 1% of O2's total.", "O1's total is 5 SGD + (1% of O2's total)."],
+  ["If O1's total minus half of O2's total is more than 5 SGD, then O1 is late.", "If O1's total - (50% of O2's total) is more than 5 SGD, then O1 is late."],
+  ['O1 的总额是 O2 的总额的 1% 加 5 新元。', "O1's total is (1% of O2's total) + 5 SGD."],
+  ['如果 O1 的总额的一半减 5 新元超过 10 新元，则 O1 延误。', "If (50% of O1's total) - 5 SGD is more than 10 SGD, then O1 is late."],
+  ['如果 O1 和 O2 的总额之和的 10% 超过 5 新元，则 O1 延误。', "If (O1's total + O2's total) × 10% is more than 5 SGD, then O1 is late."],
+  ['如果 100 新元减 O1 和 O2 的总额之和超过 5 新元，则 O1 延误。', "If 100 SGD - (O1's total + O2's total) is more than 5 SGD, then O1 is late."],
+  ['如果 O1 的总额达到 100 新元，且 O1 的账龄未满 30 天，则 O1 延误。', "If O1's total reaches 100 SGD and O1's age is less than 30 days, then O1 is late."],
+  // 还是同一个词：病房是该病房的病人。“该病房”不会是病人自己的病房，那样就等于没说
+  ['对于每个顾客，担保人是该顾客的顾客的数量必须不超过 3。', "For every customer A, the number of customers whose sponsor is A must be at most 3."],
+  // 's 只跟着紧挨着的名字
+  ["Every customer who refers Ann's sponsor must place O1.", "If a customer refers Ann's sponsor, then the customer must place O1."],
   // 两个结论都提到同一对人：“不是同一个人”两边都管
   ['All of these hold:\n- Ann refers every customer\n- Ann refers no customer.', '以下各项都成立：\n- 小安推荐每个顾客\n- 小安没有推荐任何顾客。'],
   // 会延误的只有订单
@@ -486,7 +498,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['小红提交 O1。', 'undefined', '小红'],
   ['Ann buys O1.', 'undefined', 'buys'],
   ['A customer can buy a product.', 'undefined', 'product'],
-  ['订单可以是加急订单。', 'place-or-word', '订单'],
+  ['顾客可以是加急订单。', 'place-or-word', '订单'],
   ['If an oder is late, then refund the order.', 'undefined', 'oder'],
   // 一个记号只有一个意思
   ['An order is a kind of thing.', 'already-defined'],

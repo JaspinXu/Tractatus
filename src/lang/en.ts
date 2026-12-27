@@ -196,28 +196,43 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   seq([THE, attrNoun('pl'), kw('of'), alt(only(several, (s) => s.pl), only(np0, (s) => s.pl && (s.np.t === 'attr' || (s.np.t === 'each' && !!s.np.whole))))], (_, attr, __, of) => ({ np: { t: 'attr', attr, of: of.np }, pl: true })),
 ));
 
-/** Ann's … 's …，每个长度都算。 */
+/** 以 that、who 从句收尾的。 */
+const trailing = (x: NP): boolean => {
+  const r = root(x);
+  const rel = 'rel' in r ? r.rel : undefined;
+  return !!rel && (rel.t === 'and' ? [rel, ...rel.xs] : [rel]).some((y) => y.hangs === 'after');
+};
+/** Ann's … 's …，每个长度都算。every employee who helps Eve's boss：'s 跟着紧挨着的名字，不跟着整个从句。 */
 const np1: P<Sub> = rule('en.NP1', () => (c, i) => {
   const step = seq([kw("'s"), attrNoun('sg')], (_, a) => a);
   const out = [...np0(c, i)];
-  for (let k = 0; k < out.length; k++) for (const h of step(c, out[k].i)) out.push({ v: sg({ t: 'attr', attr: h.v, of: out[k].v.np }), i: h.i });
+  for (let k = 0; k < out.length; k++) if (!trailing(out[k].v.np)) for (const h of step(c, out[k].i)) out.push({ v: sg({ t: 'attr', attr: h.v, of: out[k].v.np }), i: h.i });
   return out;
 });
 
 /** 10% of (O1's total + 5 SGD) */
 const whole1: P<NP> = alt(map(np1, (s) => s.np), seq([kw('('), (c: Ctx, i: number) => calc(c, i), kw(')')], (_, x) => x));
-const part: P<NP> = alt<NP>(
+const share: P<NP> = alt<NP>(
   seq([number, kw('%'), kw('of'), whole1], (n, _, __, of) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of })),
   seq([kw('half of'), whole1], (_, of) => ({ t: 'part', n: '1/2', of })),
+);
+const part: P<NP> = alt<NP>(
+  share,
   seq([kw('twice'), np1], (_, of) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: '2' } }, of.np] })),
 );
 
 const SIGNS = { '+': words('+', 'plus'), '-': words('-', 'minus'), '*': words('*', 'times'), '/': words('/', 'divided by') };
-/** 算式只能一种运算连着写；要混用就加括号，不靠“先乘除后加减”。 */
+/**
+ * 算式只能一种运算连着写；要混用就加括号，不靠“先乘除后加减”。
+ * 5 SGD plus 1% of O1's total：几成写在最后，只有一种算法；写在前面（1% of O1's total plus 5 SGD）就有两种了。
+ */
 const calc: P<NP> = rule('en.CALC', () => (c, i) => {
   const operand: P<NP> = alt(map(np1, (s) => s.np), seq([kw('('), alt(calc, part), kw(')')], (_, x) => x));
-  return (['+', '-', '*', '/'] as const).flatMap((op) =>
-    only(many(operand, SIGNS[op]), (xs) => xs.length > 1 && (op !== '/' || xs.length === 2))(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i })));
+  return (['+', '-', '*', '/'] as const).flatMap((op) => {
+    const chain = only(many(operand, SIGNS[op]), (xs) => xs.length > 1 && (op !== '/' || xs.length === 2));
+    const last = seq([many(operand, SIGNS[op]), SIGNS[op], share], (xs, _, x) => [...xs, x]);
+    return (op === '+' || op === '-' ? alt(chain, last) : chain)(c, i).map((h) => ({ v: { t: 'calc', op, xs: h.v } as NP, i: h.i }));
+  });
 });
 
 const np: P<Sub> = rule('en.NP', () => alt(np1, map(calc, sg), map(part, sg)));
@@ -296,7 +311,7 @@ const COMPARE: [string, Op][] = [
 const passive: P<Cond> = rule('en.PASSIVE', () => {
   // by Ann or by a member
   const one = alt(map(only(np1, (s) => s.np.t === 'name'), (s) => s.np), seq([A, N('sg')], (_, n): NP => ({ t: 'new', ...n })));
-  const doer = map(only(np1, (s) => !['lit', 'const'].includes(root(s.np).t)), (s) => s.np);
+  const doer = map(only(np1, (s) => !['lit', 'const', 'you'].includes(root(s.np).t)), (s) => s.np);
   const neither = map(only(several, (s) => s.np.t === 'list' && !!s.np.none), (s) => s.np);
   const both = map(only(several, (s) => s.np.t === 'list' && s.np.all === 'both'), (s) => s.np);
   const by = seq([kw('by'), alt(doer, neither, both, names(one, seq([conj, opt(kw('by'))], (o) => o)))], (_, x) => x);
@@ -353,12 +368,11 @@ const having = (form: VForm): P<Cond> => {
   );
 };
 
-/** exceeds / equals：不用系词的比较。 */
+/** exceeds、equals、reaches：不用系词的比较。 */
 const exceeding = (form: VForm): P<Cond> => {
   if (form === 'be' || form === 'bes') return () => [];
-  const say = (w: string, op: Op) => seq([kw(form === 'sg' ? `${w}s` : w), np], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b: b.np }));
   const no = (w: string, op: Op) => (form === 'sg' || form === 'pl' ? [seq([kw(`${NOT[form].do} ${w}`), np], (_, b): Cond => ({ ...negate({ t: 'cmp', op, a: { t: 'gap' }, b: b.np })!, loose: true }))] : []);
-  return alt(say('exceed', '>'), say('equal', '='), ...no('exceed', '>'), ...no('equal', '='));
+  return alt(...([['exceed', '>'], ['equal', '='], ['reach', '>=']] as const).flatMap(([w, op]) => [seq([kw(form !== 'sg' ? w : w === 'reach' ? 'reaches' : `${w}s`), np], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b: b.np })), ...no(w, op)]));
 };
 
 const vp1 = (form: VForm): P<Cond> => rule(`en.VP1.${form}`, () => alt(verb(form), copula(form), having(form), exceeding(form)));
@@ -431,7 +445,8 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
     // that a member or a student places
     const some = alt(map(only(np1, (s) => s.np.t === 'name'), (s) => s.np), seq([A, N('sg')], (_, n): NP => ({ t: 'new', ...n })));
     const mixed = map(only(names(some, conj), (x) => x.t === 'list' && x.xs.some((y) => y.t !== 'name')), (x): Sub => ({ np: x, pl: x.t === 'list' && x.op === 'and' }));
-    const clauseWithout = bind(alt(np1, several, mixed), (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)));
+    // a file that you edit：你做的事是一步，不是一种状态
+    const clauseWithout = bind(alt(only(np1, subject), several, mixed), (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)));
     // every order that Ann places and Bob places：两人都有份的，还是有一人就算？
     const both = (c: Cond): Cond => {
       const xs = c.t === 'and' ? c.xs : [];
@@ -897,9 +912,11 @@ export class Say {
         return `${COUNT[x.op]} ${x.n} ${more(x, this.plural(x) ? 'pl' : 'sg')}`;
       }
       case 'attr': {
-        const long = 'rel' in x.of && x.of.rel;
-        if (long && x.of.t === 'notall') throw new Unsayable();
-        return long || x.of.t === 'agg' || x.of.t === 'count' ? `the ${this.attr(x.attr)} of ${this.np(x.of)}` : `${this.np(x.of)}'s ${this.attr(x.attr)}`;
+        // the rate of the hotel of every trip that has a hotel：'s 接不到从句后面
+        const r = root(x.of);
+        const long = 'rel' in r && !!r.rel;
+        if (long && r.t === 'notall') throw new Unsayable();
+        return long || r.t === 'agg' || r.t === 'count' ? `the ${this.attr(x.attr)} of ${this.np(x.of)}` : `${this.np(x.of)}'s ${this.attr(x.attr)}`;
       }
       // 只有两个才说得出 both
       case 'list': {

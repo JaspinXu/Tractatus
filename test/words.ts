@@ -23,6 +23,7 @@ An order has a buyer, which is a customer. = 订单有买家，是顾客。
 An order has a status. = 订单有状态。
 An order can have a coupon, which is a text. = 订单可以有优惠码，是文本。
 A customer has a sponsor, which is a customer. = 顾客有担保人，是顾客。
+A customer has a shop. = 顾客有商店。
 
 You can refund an order. = 你可以为订单退款。
 You can send the receipt of an order to a customer. = 你可以把订单的收据发给顾客。

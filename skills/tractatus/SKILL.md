@@ -111,6 +111,7 @@ Why is O1 refundable?
 | 30 SGD a week | `30 SGD per week × the lease's length` |
 | a customer's orders | the relation in words: `the orders that the customer places` |
 | the total weight of a courier's parcels | `the sum of the weights of the parcels that the courier carries` |
+| Every nurse gives a dose to every patient | one for each: `For every patient, there must be at least 1 dose that …`; one for all: `There must be a dose that … to every patient` |
 | the number of orders every customer places | `For every customer, the number of orders that the customer places must be …` |
 | has placed, placed, was late | the present tense: `places`, `is late` |
 | when | `If …, then …` for a condition, `After you …, …` for something you have done |

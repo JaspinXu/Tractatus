@@ -72,6 +72,7 @@ const kindOf = (x: NP) => {
   return t === 'each' || t === 'none' || t === 'notall' || t === 'count' || t === 'any' ? t : undefined;
 };
 
+const isNew = (x: NP): boolean => { const r = root(x); return r.t === 'new' && !r.letter; };
 /** 会引出东西，或者有管辖范围。 */
 const opens = (x: NP) => !!kindOf(x) || ['new', 'which', 'howmany'].includes(root(x).t);
 
@@ -393,6 +394,14 @@ class Expand {
     }
 
     const a = q.indexOf('any');
+    // 每位护士都必须给每位病人至少 1 剂：主语先说，管着后面；后面两个谁管谁，和主语是谁没有关系
+    if (c.t === 'pred' && ['each', 'none', 'notall'].includes(q[0]!) && xs.filter((x, k) => k && (q[k] || isNew(x))).length > 1 && !(a > 0 && pos === 'concl' && !neg && q[0] !== 'none')) {
+      const body = refill(c, xs.map((x, k) => (k ? x : { t: 'gap' })));
+      // 没有护士可以把每种药都发给哪位病人：“哪位”说在后面，也可以管着前面
+      const w = q[0] === 'none' ? xs.findIndex((x, k) => (q[k] === 'any' || isNew(x)) && q.slice(1, k).includes('each')) : -1;
+      const ways = [...(w > 0 ? [this.such(root(xs[w]) as Full, body, w)] : []), body];
+      if (ways.flatMap((x) => this.cond(x, 'fixed')).length > 1) return again('scope', ...ways.map((x): Cond => ({ t: 'apply', subj: xs[0], body: x, made: true })));
+    }
     if (a >= 0) return this.any(c, pos, a, { again, put, zero, q });
 
     // 双重否定：Ann does not place no order，有人当肯定，有人当加强的否定
@@ -676,27 +685,30 @@ class Expand {
   /**
    * An employee must not approve an order：禁止的事，说的是随便哪一个。把它们提到句首，后面的 unless 也指得到。
    */
-  free(c: Cond): { c: Cond; all: NP[] } {
+  free(c: Cond, later?: Cond): { c: Cond; all: NP[] } {
     const out: NP[] = [];
+    // No nurse may give a dose to more than 3 patients：两个都说多少，谁管谁就有两说。后面的 unless 指着它时，说的就是每一个
+    const twofold = c.t === 'pred' && fields(c).some((x, k) => k && ['each', 'count'].includes(kindOf(x)!)) && !/"t":"(ref|role)"/.test(JSON.stringify(later ?? ''));
     // Ann or Bob must not place an order：提到句首就成了“每个订单都有一个人不得提交”
     const s = c.t === 'pred' && root(fields(c)[0]);
     if (s && s.t === 'list' && s.op === 'or') return { c: refill(c, fields(c).map((x) => { const r = root(x); return r.t === 'new' && !r.letter && r.some !== 'certain' ? reroot(x, { t: 'any', ...plain(r) }) : x; })), all: [] };
     // 两样东西的同一个量：“某订单的总额不得低于 O1 的总额”，说的是每一个
     const twins = c.t === 'cmp' && c.a.t === 'attr' && c.b.t === 'attr' && c.a.attr === c.b.attr;
-    const up = (x: NP): NP => {
+    const up = (x: NP, k: number): NP => {
       const r = root(x);
       if (r.t !== 'new' || r.some === 'there' || r.some === 'bare') return x;
+      if (twofold && k && !r.letter && !r.some) return reroot(x, { t: 'any', ...plain(r) });
       if (r.some === 'certain') throw new Fault('needs-name', { noun: r.noun });
       if (twins && !r.letter) return reroot(x, { t: 'each', ...plain(r) });
       // 不得推荐推荐该顾客的顾客：定语里指着别的东西，提到句首就指错了
       if (!r.letter && r.rel && /"t":"(ref|role)"/.test(JSON.stringify(r.rel))) return reroot(x, { t: 'any', ...plain(r) });
       const letter = r.letter ?? `~${this.letter()}`;
-      out.push({ t: 'new', noun: r.noun, letter, ...(r.rel && { rel: r.rel }) });
+      out.push({ t: 'new', noun: r.noun, letter, banned: true, ...(r.rel && { rel: r.rel }) });
       return reroot(x, { t: 'ref', letter });
     };
     // 不得批准某订单且是主管：谓语里的“某订单”也是随便哪一个
     const low = (x: Cond): Cond => (x.t === 'and' || x.t === 'or' ? { ...x, xs: x.xs.map(low) } : ['pred', 'cmp', 'isa', 'has'].includes(x.t) ? refill(x, fields(x).map((y) => { const r = root(y); return r.t === 'new' && !r.letter && !r.some ? reroot(y, { t: 'any', ...plain(r) }) : y; })) : x);
-    const done: Cond = c.t === 'apply' ? { ...c, subj: up(c.subj), body: low(c.body) } : ['pred', 'cmp', 'isa', 'has'].includes(c.t) ? refill(c, fields(c).map(up)) : c;
+    const done: Cond = c.t === 'apply' ? { ...c, subj: up(c.subj, 0), body: low(c.body) } : ['pred', 'cmp', 'isa', 'has'].includes(c.t) ? refill(c, fields(c).map(up)) : c;
     // 提到句首以后就是指着一样东西说的，“不”管到哪里都一样
     if (done.t === 'cmp' && root(done.b).t === 'ref') delete done.flipped;
     return { c: out.length || twins ? ({ ...done, made: true } as Cond) : done, all: out };
@@ -726,6 +738,13 @@ class Expand {
       const how = n.t === 'count' ? { op: n.op, n: n.n } : { all: true as const };
       const yes = (x: Cond) => tight(negate(x)!);
       return again('not-count', this.such(r, yes(c), a, { op: '<=', n: '0' }), this.such(n, zero(a), j, how), { t: 'nor', xs: [this.such(n, yes(put(a, one(r))), j, how)], made: true });
+    }
+    // does not give any dose to more than 3 patients：每一剂都不许，还是病人不许超过 3 位？
+    const l = denies(c) && c.t === 'pred' && !before.some(Boolean) ? q.findIndex((x, k) => k > a && (x === 'count' || x === 'each')) : -1;
+    if (l > 0) {
+      const n = root(fields(c)[l]) as Full1;
+      const yes = tight(negate(c)!);
+      return again('scope', this.such(r, yes, a, { op: '<=', n: '0' }), { t: 'nor', xs: [this.such(n, tight(negate(put(a, one(r)))!), l, n.t === 'count' ? { op: n.op, n: n.n } : { all: true })], made: true });
     }
     // does not send a receipt to any customer：前面还有个 a，也在否定的管辖之下
     if (denies(c)) return this.cond(before.slice(1).some(Boolean) || fields(c).slice(1, a).some((x) => root(x).t === 'new') ? put(a, one(r)) : zero(a), pos);
@@ -913,7 +932,7 @@ function senses(raw: RuleAst | AskAst, lex: Words): Reading[] {
       if (who?.t === 'count' && (who.op === '<=' || who.op === '<') && x.c.t !== 'there') throw new Fault('most-must', { noun: who.noun, n: who.n });
       if (!x.not) return [x];
       if (who?.t === 'count') return e.tooMany(x.c).map((c) => ({ ...x, c }));
-      const { c, all } = e.free(x.c);
+      const { c, all } = e.free(x.c, ast.unless);
       front.push(...all);
       return [{ ...x, c }];
     }).map((xs) => xs.flatMap((x) => each(x.mode === 'do' ? e.commands(x.c) : each(e.cond(x.c, 'concl'), (c): Concl => ({ mode: x.mode, c })), (y): Item => ({ k: 'then', ...y }))

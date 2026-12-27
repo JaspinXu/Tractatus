@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allOf, type As, cap, type Cell, customers, CUSTOMERS, type Det, EN, every, heads, type Holds, is, judge, type Kind, many, MIXED, ORDERS, orders, PLACED, said, some, type Who, type World, ZH } from './judge.ts';
+import { allOf, type As, cap, type Cell, customers, CUSTOMERS, type Det, EN, every, heads, type Holds, is, judge, type Kind, many, MIXED, ORDERS, orders, PLACED, said, SHOPS, shops, some, type Who, type World, ZH } from './judge.ts';
 
 // ── 谁 × 提交 × 哪些订单 ──
 
@@ -115,4 +115,39 @@ for (const lang of ['en', 'zh'] as const) {
     return [cell('fact', ZH.fact(say(not ? '没有' : ''))), cell('must', ZH.must(say(not ? '不得' : '必须'))), cell('if', ZH.if(` ${say(not ? '没有' : '')}`).replace('如果 ', '如果 '))];
   })));
   judge(`${lang}：把哪些订单提供给谁`, cells, MIXED, 0.1);
+}
+
+// ── 哪些商店把哪些订单提供给谁：三个都说多少 ──
+
+for (const lang of ['en', 'zh'] as const) {
+  const plain = ([, k]: Who) => ['name', 'a', 'every', 'any', 'count'].includes(k) || (lang === 'en' && k === 'no');
+  const things = (xs: Who[]) => xs.filter(plain).filter(([t]) => !/at most|至多/.test(t));
+  /** Marina 时怎么样，换成“每个商店”“没有商店”“至少 2 个商店”也该怎么样。 */
+  const cells = shops[lang].filter(([t, k]) => ['name', 'every', 'no'].includes(k) || /at least|至少/.test(t)).flatMap((s) => things(orders[lang]).flatMap((o) => things(customers[lang]).flatMap((c) => [false, true].flatMap((not) => {
+    // 双重否定不在这张表里问
+    if ([s, o, c].filter(([, k]) => k === 'no').length + +not > 1) return [];
+    const [no, whole] = [s[1] === 'no', lang === 'zh' && s[1] === 'every'];
+    // 在“没有商店”的管辖之下，“任何”“一个”就是随便哪一个，没有别的说法
+    const plain = no && [o, c].every(([, k]) => ['name', 'a', 'any'].includes(k));
+    const cell = (as: As, text: string): Cell & { key: string; who: string } => {
+      const q = ([, k, det]: Who) => (k === 'any' && !not && !no && o[1] !== 'no' && said(as) ? every : det);
+      const [S, O, C] = [s[2], q(o), q(c)];
+      const inner = (w: World, z: string) => (lang === 'en' ? O((x) => C((y) => w.offer(x, y, z), CUSTOMERS), ORDERS) : C((y) => O((x) => w.offer(x, y, z), ORDERS), CUSTOMERS));
+      return { text, as, key: plain ? '' : JSON.stringify([o[0], c[0], not, as]), who: s[0], want: [(w) => S((z) => not !== inner(w, z), SHOPS)] };
+    };
+    if (lang === 'en') {
+      const plural = many(s[0]);
+      const be = not ? (plural ? 'do not offer' : 'does not offer') : plural ? 'offer' : 'offers';
+      return [cell('fact', EN.fact(`${s[0]} ${be} ${o[0]} to ${c[0]}`)), cell('must', EN.must(`${s[0]} ${no ? 'may' : 'must'} ${not ? 'not ' : ''}offer ${o[0]} to ${c[0]}`)), cell('if', EN.if(`${s[0]} ${be} ${o[0]} to ${c[0]}`))];
+    }
+    const say = (n: string) => `${s[0]}${whole ? '都' : ''}${n}给${c[0]}提供 ${o[0]}`.replace(/^Marina/, 'Marina ');
+    return [cell('fact', ZH.fact(say(not ? '没有' : ''))), ...(no ? [] : [cell('must', ZH.must(say(not ? '不得' : '必须')))]), cell('if', ZH.if(` ${say(not ? '没有' : '')}`).replace(/如果 (?!M)/, '如果'))];
+  }))));
+  const got = judge(`${lang}：哪些商店把哪些订单提供给谁`, cells, MIXED, 0.05);
+
+  test(`${lang}：对一家商店说不清的话，对每一家、对几家说也说不清`, () => {
+    const unclear = new Set(cells.filter((x, i) => x.who === 'Marina' && got[i].problem?.code === 'many-senses').map((x) => x.key));
+    assert.ok(unclear.size > 10);
+    assert.deepEqual(cells.filter((x, i) => unclear.has(x.key) && !got[i].problem).map((x) => x.text), []);
+  });
 }

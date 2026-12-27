@@ -90,7 +90,7 @@ function unsaid(ast: Ast): Weak | undefined {
 }
 /** 说得通、只是还没说清的：指着两样东西，或者一个词组归谁有两说。 */
 const DOUBT = new Set(['two-referents', 'unless-and', 'not-and', 'count-what', 'and-also', 'who-does', 'or-noun', 'one-of-both']);
-const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind', 'not-itself', 'not-a-number', 'and-unlike']);
+const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind', 'not-itself', 'same-again', 'not-a-number', 'and-unlike', 'whose']);
 const hasHan = (toks: Tok[]) => toks.some((t) => t.k === 'han');
 export class Program {
   readonly src: string;
@@ -312,7 +312,7 @@ export class Program {
     if (ast.t === 'def' || ast.t === 'answer') return SURFACES[lang].say(ast, this.lex);
     const want = identify(sense, this.lex).key;
     const tried: string[] = [];
-    const plain = (list: boolean, style: Style) => plainAst(sense, (a, b) => this.lex.overlap(a, b), list, style);
+    const plain = (list: boolean, style: Style, lettered = false) => plainAst(sense, (a, b) => this.lex.overlap(a, b), list, style, lettered);
     const made = JSON.stringify(ast).includes('"made":true');
     const some = sense.t === 'ask' || (sense.t === 'rule' && sense.concls.some(({ f }) => f.t === 'num' && f.op === '>=' && f.n === '1'));
     // 先照原来的句式说；说出来有歧义，或者这种语言没有这种句式，就换成最直白的说法；还不行就逐条列出
@@ -320,6 +320,8 @@ export class Program {
       ...(made ? [] : [() => ast]),
       ...(made && some ? [() => soften(plain(false, 'there'))] : []),
       ...(['in', 'there', 'such'] as const).flatMap((style) => [() => plain(false, style), () => plain(true, style)]),
+      // 车库有汽车，“该汽车”说的也可能是车库的那辆：一律用字母叫
+      ...(['in', 'such'] as const).flatMap((style) => [() => plain(false, style, true), () => plain(true, style, true)]),
       ...(made ? [() => ast] : []),
     ];
     for (const make of ways) {

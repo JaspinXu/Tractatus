@@ -163,14 +163,14 @@ function lettered(f: { v: string; kind: Id }, q: { all?: true; op?: Op; n?: stri
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
-/** 给每个变量安排称呼：同一个名词只有一个就叫“该订单”，有几个就用字母。 */
-function call(vars: Var[], overlap: (a: Id, b: Id) => boolean): Map<string, { noun: Noun; letter?: string }> {
+/** 给每个变量安排称呼：同一个名词只有一个就叫“该订单”，有几个就用字母。lettered：一律用字母。 */
+function call(vars: Var[], overlap: (a: Id, b: Id) => boolean, lettered: boolean): Map<string, { noun: Noun; letter?: string }> {
   const out = new Map<string, { noun: Noun; letter?: string }>();
   const taken = new Set(vars.flatMap((x) => (x.letter ? [x.letter] : [])));
   const free = [...LETTERS].filter((l) => !taken.has(l));
   for (const x of vars) {
     // 黄金顾客也是顾客，“该顾客”就可能指他
-    const twins = vars.some((y) => y !== x && overlap(y.kind, x.kind));
+    const twins = lettered || vars.some((y) => y !== x && overlap(y.kind, x.kind));
     out.set(x.v, { noun: { kind: x.kind }, ...(twins && { letter: x.letter ?? free.shift()! }) });
   }
   return out;
@@ -232,12 +232,24 @@ function spell<T extends Said>(s: T, style: Style): T {
   return each(s, go) as T;
 }
 
+/** 提到句首的“每个订单”，和条件里的某订单撞了名：放回结论里说。如果小安提交某订单，则小博不得提交任何订单。 */
+function lowered(s: Extract<Sense, { t: 'rule' }>, overlap: (a: Id, b: Id) => boolean): Extract<Sense, { t: 'rule' }> {
+  const late = s.vars.filter((x) => x.lifted && s.vars.some((y) => y !== x && overlap(x.kind, y.kind)));
+  if (!late.length || s.concls.length > 1) return s;
+  const about = (f: Form, x: Var) => mentions(f, x.v);
+  const [claim] = s.concls;
+  const mine = [...parts(s.body), ...parts(claim.when ?? { t: 'true' })].filter((f) => late.some((x) => about(f, x)));
+  // 每个条件跟着它提到的最后一个
+  const f = late.reduceRight<Form>((g, x, i) => ({ t: 'all', v: x.v, kind: x.kind, when: and(...mine.filter((y) => about(y, x) && !late.slice(i + 1).some((z) => about(y, z)))), f: g }), claim.f);
+  return { ...s, vars: s.vars.filter((x) => !late.includes(x)), body: and(...parts(s.body).filter((y) => !mine.includes(y))), concls: [{ mode: claim.mode, f }] };
+}
+
 /** 一句话最直白的说法。 */
-export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list = false, style: Style = 'in'): RuleAst | AskAst {
+export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list = false, style: Style = 'in', lettered = false): RuleAst | AskAst {
   if (sense.t !== 'rule' && sense.t !== 'ask') throw new Unsayable();
-  const s = spell(sense, style);
+  const s = spell(sense.t === 'rule' && style === 'in' && !lettered ? lowered(sense, overlap) : sense, style);
   if (s.t === 'rule') {
-    const names = call(s.vars, overlap);
+    const names = call(s.vars, overlap, lettered);
     const used = [...names.values()].map((n) => n.letter);
     const letters = [...LETTERS].filter((l) => !used.includes(l));
     const ref: Names = {

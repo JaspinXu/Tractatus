@@ -67,8 +67,8 @@ A customer can refer a customer. = 顾客可以推荐顾客。
 A customer can send an order to a customer. = 顾客可以把订单寄给某顾客。
 ```
 
-中文里没有冠词：两个字以上的已知名词就是空位；一个字的名词要写成“某人”才算空位；用「」括起来的一定是动词的一部分。
-Chinese has no articles: a known noun of two or more characters is a place, a one-character noun needs 某 in front, and anything in 「」 belongs to the verb.
+中文里没有冠词：两个字以上的已知名词就是空位；一个字的名词，写成“某人”或者前面有“把”“给”这类字，才算空位；用「」括起来的一定是动词的一部分。
+Chinese has no articles: a known noun of two or more characters is a place, a one-character noun needs 某 (or 把, 给 and the like) in front, and anything in 「」 belongs to the verb.
 
 **2.3** `has` / `有`：属性。`has` 是人人都有，没给就会提醒；`can have` 是可能没有。属性至多一个值。
 `has`: an attribute. `has` means everyone has one, and a missing value is reported; `can have` means there may be none. An attribute has at most one value.
@@ -137,8 +137,8 @@ If an order's buyer is a member and the buyer refers Ann, then thank the buyer. 
 **3.11** 同一句话里引出的几样东西是不同的东西；同一个关系里，不同的记号也指不同的东西（5.53）。所以“顾客甲推荐顾客乙”不会是自己推荐自己，“小安没有推荐的顾客”也不把小安算进去。
 Things introduced in one sentence are different things, and within one relation different signs stand for different things (5.53). “Customer A refers customer B” is never someone referring themselves, and “a customer that Ann does not refer” is never Ann.
 
-说的是自己，就两处写同一个记号；“每个顾客推荐该顾客”里，“该顾客”是前面说过的另一位。
-To say “themselves”, use the same words twice. In “every customer refers the customer”, *the customer* is somebody else, mentioned before.
+说的是自己，就两处写同一个记号；“每个顾客推荐该顾客”里，“该顾客”是前面说过的另一位。说一样东西就是它自己，等于没说（5.5303），所以也没有这种读法。
+To say “themselves”, use the same words twice. In “every customer refers the customer”, *the customer* is somebody else, mentioned before. To say that a thing is itself is to say nothing (5.5303), so no sentence is read that way.
 
 ```tractatus
 For every customer, the customer must not refer the customer. = 对于每个顾客，该顾客不得推荐该顾客。
@@ -207,13 +207,14 @@ If the total of O1 and O2 is more than 100 SGD, then refund O1.
 如果某订单的总额超过 O1 的总额 50%，则该订单是可退款的。
 If a customer places every order, then O1 is refundable.
 At least 2 customers must place O1 and O2.
+Every member must send at least 1 order to every customer.
 No order may be damaged and refundable.
 Every order that Ann places and Bob places is refundable.
 每个总额不低于 O1 的总额的订单都是可退款的。
 ```
 
-依次是：正好 1 个还是至少 1 个；每人 2 个还是一共 2 个；每位顾客各数各的，还是只数人人都提交过的；两张订单各自的总额，还是加在一起；没提交的人不得推荐，还是“没有哪个提交了的人不得推荐”；一位顾客提交就算，还是要人人都提交过；每张订单的总额，还是这位顾客的合计；是它的 50%，还是比它多 50%；同一位顾客提交了全部，还是每张都有顾客提交；同样的两位，还是每张订单各有两位；两样都不许，还是不许两样都有；两人都有份的，还是有一人就算；O1 自己算不算在内。
-In order: exactly 1 or at least 1; 2 orders each, or 2 between them; each customer's own count, or only the orders they all share; each order's total, or the two added up; whoever has not placed O1 must not refer Ann, or nobody who has placed it is barred from doing so; an order that one customer places, or one that every customer places; the total of each order, or of all of that customer's; 50% of it, or 50% above it; one customer who places them all, or someone or other for each order; the same two people for both, or two for each; neither of the two, or not both at once; orders they share, or his and hers; whether O1 itself counts.
+依次是：正好 1 个还是至少 1 个；每人 2 个还是一共 2 个；每位顾客各数各的，还是只数人人都提交过的；两张订单各自的总额，还是加在一起；没提交的人不得推荐，还是“没有哪个提交了的人不得推荐”；一位顾客提交就算，还是要人人都提交过；每张订单的总额，还是这位顾客的合计；是它的 50%，还是比它多 50%；同一位顾客提交了全部，还是每张都有顾客提交；同样的两位，还是每张订单各有两位；寄给大家的是同一张，还是各有各的；两样都不许，还是不许两样都有；两人都有份的，还是有一人就算；O1 自己算不算在内。
+In order: exactly 1 or at least 1; 2 orders each, or 2 between them; each customer's own count, or only the orders they all share; each order's total, or the two added up; whoever has not placed O1 must not refer Ann, or nobody who has placed it is barred from doing so; an order that one customer places, or one that every customer places; the total of each order, or of all of that customer's; 50% of it, or 50% above it; one customer who places them all, or someone or other for each order; the same two people for both, or two for each; one order that goes to everybody, or one for each of them; neither of the two, or not both at once; orders they share, or his and hers; whether O1 itself counts.
 
 **3.3** 条件用 `and` / `且` 或 `or` / `或` 连接；`or` 包括两样都有。两种混用时，用括号或逐条列出。英文里每个 `that`、`who`、`whose` 自成一段，段里的 `or` 不会管到段外，可以直接写。
 Conditions are joined by `and` or `or` (which includes both). To mix them, use brackets or a list. In a relative clause, each `that`, `who` or `whose` makes a group of its own, so an `or` inside it stays inside.
@@ -291,11 +292,12 @@ If an order's status is not draft or paid, then the order's fee is 2 SGD. = 如�
 If an order's total is more than every order's total, then the order's fee is 0 SGD. = 如果某订单的总额超过每个订单的总额，则该订单的费用是 0 新元。
 ```
 
-**3.51** 算式用 `+ - × /`，也可以写成字（`plus`、`minus`、`3 times …`、`half of …` / 加、减、……的 3 倍、……的一半），比例写 `5% of …` / `……的 5%`。数是精确的分数，没有误差。几种运算写在一起必须加括号。日期相减得天数；每天多少钱，乘上天数就是钱。
-Sums use `+ - × /`, in signs or in words (`plus`, `minus`, `3 times …`, `half of …`), and `5% of …`. Numbers are exact fractions. Different operations in one sum need brackets. The difference of two dates is a number of days; so much a day, times a number of days, is an amount.
+**3.51** 算式用 `+ - × /`，也可以写成字（`plus`、`minus`、`3 times …`、`half of …` / 加、减、……的 3 倍、……的一半），比例写 `5% of …` / `……的 5%`。数是精确的分数，没有误差。几种运算写在一起必须加括号；只有一种算法的可以不加：英文把几成写在最后，中文把几成写在最前。日期相减得天数；每天多少钱，乘上天数就是钱。
+Sums use `+ - × /`, in signs or in words (`plus`, `minus`, `3 times …`, `half of …`), and `5% of …`. Numbers are exact fractions. Different operations in one sum need brackets, unless there is only one way to work it out: in English when the percentage comes last, in Chinese when it comes first. The difference of two dates is a number of days; so much a day, times a number of days, is an amount.
 
 ```tractatus
 If an order's status is shipped, then the order's fee is (5% of the order's total) + 2 SGD.
+If an order's status is paid, then the order's fee is 2 SGD plus 1% of the order's total. = 如果某订单的状态是已付款，则该订单的费用是该订单的总额的 1% 加 2 新元。
 如果某订单的状态是草稿，且该订单的到期日 - 今天低于 7 天，则该订单的费用是 1 新元。
 If an order is damaged, then the order's fee is 0.5 SGD per day × the order's age. = 如果某订单是损坏的，则该订单的费用是每天 0.5 新元 × 该订单的账龄。
 If an order's total is more than 3 times O1's total, then the order is refundable. = 如果某订单的总额超过 O1 的总额的 3 倍，则该订单是可退款的。
@@ -370,10 +372,11 @@ There must be at least 1 customer.
 There must not be any order that is damaged. = 不得有任何损坏的订单。
 Every member must place at least 1 order and must not refer Bob. = 每个会员都必须提交至少 1 个订单且不得推荐小博。
 A customer must not refer Ann, unless the customer is a member. = 对于每个顾客，如果该顾客不是会员，则该顾客不得推荐小安。
+If a customer refers Bob, then Ann must not refer a customer. = 如果某顾客推荐小博，则小安不得推荐任何顾客。
 ```
 
-禁止的事，说的是随便哪一个：`must not refer a member` 就是一个会员都不得推荐。不要求的事不用写：`No customer must …`“没有顾客必须……”只是说没有这个要求，不收。
-A prohibition is about any of them: `must not refer a member` means no member at all. What is not required needs no sentence: `No customer must …` only says that nothing requires it, and is not accepted.
+禁止的事，说的是随便哪一个，前面提到过的那个也算：`must not refer a member` 就是一个会员都不得推荐。不要求的事不用写：`No customer must …`“没有顾客必须……”只是说没有这个要求，不收。
+A prohibition is about any of them, the one mentioned before included: `must not refer a member` means no member at all. What is not required needs no sentence: `No customer must …` only says that nothing requires it, and is not accepted.
 
 **4.4** 吩咐：直接用动词开头。`After you …` / `在你……之后` 规定先后。
 Commands start with the verb. `After you …` puts them in order.

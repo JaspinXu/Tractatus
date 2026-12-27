@@ -40,6 +40,8 @@ export class Maker {
     if (kind === CUSTOMER && o.depth > 0 && this.maybe(25)) return { t: 'attr', attr: 'a:order.buyer', of: this.np(ORDER, { ...o, quant: false, depth: o.depth - 1 }) };
     // 顾客的担保人还是顾客：定语说的是谁，就看怎么说了
     if (kind === CUSTOMER && o.depth > 0 && this.maybe(20)) return { t: 'attr', attr: 'a:customer.sponsor', of: this.np(CUSTOMER, { ...o, quant: false }) };
+    // 顾客的商店：属性和事物同名，“该商店”就可能指两样
+    if (kind === 'k:shop' && o.depth > 0 && this.maybe(40)) return { t: 'attr', attr: 'a:customer.shop', of: this.np(CUSTOMER, { ...o, quant: false, depth: o.depth - 1 }) };
     return { t: 'name', id: this.pick(NAMES[kind]) };
   }
   private refTo(r: Ref): NP { return r.letter ? { t: 'ref', letter: r.letter } : { t: 'ref', noun: { kind: r.kind } }; }

@@ -55,18 +55,25 @@ class Show {
     return x && 'lit' in x ? x.lit : '';
   }
   /** 这个动词造的一个半句话：a customer places an order。只用在英文句子的诊断里。 */
-  example(id: Id): string {
-    const args = this.lex.preds.get(id)!.places.map((t): NP => (t.k === 'obj' && t.kind !== 'k:#you' ? { t: 'new', noun: { kind: t.kind } } : { t: 'you' }));
-    return this.en.clause({ t: 'pred', pred: id, args });
-  }
+  example(id: Id): string { return this.en.clause({ t: 'pred', pred: id, args: this.lex.preds.get(id)!.places.map(filler) }); }
   /** 说全了是什么样：某员工批准某订单、你为某订单退款。中文句子的诊断用。 */
   whole(id: Id): string {
-    return (this.lang === 'en' ? this.en : this.zh).clause({ t: 'pred', pred: id, args: this.lex.preds.get(id)!.places.map((t): NP => (t.k === 'obj' && t.kind !== 'k:#you' ? { t: 'new', noun: { kind: t.kind } } : { t: 'you' })) });
+    return (this.lang === 'en' ? this.en : this.zh).clause({ t: 'pred', pred: id, args: this.lex.preds.get(id)!.places.map(filler) });
   }
   verb(id: Id): string {
     const p = this.lex.preds.get(id)!;
     const parts = this.lex.verb(p, this.lang).parts;
     return pangu(parts.map((x) => ('lit' in x ? x.lit : '…')).join(this.lang === 'en' ? ' ' : ''));
+  }
+}
+
+/** 举例子时，这个位置上放什么。 */
+function filler(t: Type): NP {
+  switch (t.k) {
+    case 'obj': return t.kind === 'k:#you' ? { t: 'you' } : { t: 'new', noun: { kind: t.kind } };
+    case 'date': return { t: 'lit', v: { t: 'date', d: '2027-01-31' } };
+    case 'num': return { t: 'lit', v: { t: 'num', n: '5', ...(t.dim && { unit: t.dim }), ...(t.per && { per: t.per }) } };
+    case 'text': return { t: 'lit', v: { t: 'text', s: '…' } };
   }
 }
 
@@ -449,6 +456,11 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `“The ${s.attr(a.attr)} of ${a.n} ${s.nouns(a.noun)}”: what is counted, the ${s.nouns(a.noun)} or whoever is their ${s.attr(a.attr)}? Two ${s.nouns(a.noun)} can share one. Give them a letter: “there are at least ${a.n} ${s.nouns(a.noun)} A such that A's ${s.attr(a.attr)} …”.`,
     zh: (a, s) => `“${a.n} 个${s.noun(a.noun)}的${s.attr(a.attr)}”数的是${s.noun(a.noun)}，还是${s.attr(a.attr)}？两个${s.noun(a.noun)}的${s.attr(a.attr)}可能是同一个。用字母说清：“有至少 ${a.n} 个${s.noun(a.noun)}甲使得甲的${s.attr(a.attr)}……”。`,
   },
+  'same-again': {
+    ref: '5.5303',
+    en: () => 'Both sides are the very same thing, so this says nothing. If you mean another one, introduce it first: “For every …, …”, or with a letter: “every order A …, order B …”.',
+    zh: () => '两边说的是同一个，这话等于没说。说的是另一个，就先把它引出来：“对于每个……，……”，或者起个字母：“订单甲……订单乙……”。',
+  },
   'not-itself': {
     ref: '5.53',
     en: (a, s) => `Within one relation, different words stand for different things, so “the ${s.noun(a.noun)}” cannot be the very one just mentioned beside it. If it means itself, use the same words twice: “For every ${s.noun(a.noun)}, the ${s.noun(a.noun)} … the ${s.noun(a.noun)}”; if it means another one, introduce that one first.`,
@@ -565,6 +577,16 @@ const TEXTS: Record<string, Text> = {
     ref: '1.13',
     en: (a, s) => `“${a.word}” says when it happened. Sentences here only say what is the case: “${s.example(a.pred)}”. If the time matters, make it an attribute, such as a date or an age.`,
     zh: (a, s) => `“${a.word}”说的是什么时候的事。这里的句子只说事情是什么样，用现在时：“${s.example(a.pred)}”。时间要紧的话，写成属性，例如日期、天数。`,
+  },
+  'has-who': {
+    ref: '3.24',
+    en: (a, s) => `Say first that there is one, then what it is like: “… has ${/^[aeiou]/i.test(s.attr(a.attr)) ? 'an' : 'a'} ${s.attr(a.attr)}”, and “the ${s.noun({ kind: a.of })}'s ${s.attr(a.attr)} is …”.`,
+    zh: (a, s) => `先说有，再说它怎么样：“……有${s.attr(a.attr)}”，“该${s.noun({ kind: a.of })}的${s.attr(a.attr)}……”。`,
+  },
+  'needs-more': {
+    ref: '3.24',
+    en: (a, s) => `“${s.verb(a.pred)}” needs all its places filled: “${s.example(a.pred)}”. Here “${a.word} …” is missing.`,
+    zh: (a, s) => `“${s.verb(a.pred)}”的每个位置都要填上：“${s.example(a.pred)}”。这里少了“${a.word} ……”。`,
   },
   'of-what': {
     ref: '4.002',

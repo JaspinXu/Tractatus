@@ -136,6 +136,60 @@ const conduct: Check = (x) => {
   return x.toks.slice(0, at).some((t) => ['if', 'unless'].includes(t.s)) ? new Fault('and-do', { word: x.text(at + 1, at + 3) }, at) : undefined;
 };
 
+/** 小王有权限、小王在休假：定义的是“是有权限的”。 */
+const sayHas: Check = (x) => {
+  for (const p of x.en ? [] : x.verbs()) {
+    const inner = /^是([有在].+)的$/.exec(x.head(p) ?? '')?.[1];
+    const at = inner ? x.toks.findIndex((_, i) => x.near(i, 2) && x.has(i, inner) && x.toks[i - 1]?.s !== '是') : -1;
+    if (at >= 0) return new Fault('say-is', { word: inner!, full: x.head(p)! }, at);
+  }
+  return undefined;
+};
+
+/** must have a sponsor who is active、必须有活跃的担保人：先说有，再说那一位怎么样。 */
+const hasWho: Check = (x) => {
+  const { toks } = x;
+  for (let i = 0; i < toks.length; i++) {
+    if (x.en) {
+      const h = ['has', 'have'].includes(toks[i].s) && ['a', 'an'].includes(toks[i + 1]?.s) ? x.attrs(i + 2)[0] : undefined;
+      if (h && ['who', 'that', 'whose', 'which', 'with'].includes(toks[h.i]?.s) && x.near(h.i, 1, 2)) return new Fault('has-who', { attr: h.v, of: x.L.attrs.get(h.v)!.of }, i);
+      continue;
+    }
+    // 有活跃的担保人：“有”和属性之间隔着“……的”
+    if (toks[i].s !== '有' || !(x.atEnd || x.near(i, 8, 2))) continue;
+    const k = toks.findIndex((t, j) => j > i + 1 && j < i + 14 && t.s === '的' && x.attrs(j + 1).some((h) => x.L.attrs.get(h.v)!.type.k === 'obj') && !toks.slice(i, j).some((y) => y.s === ','));
+    if (k > 0) { const [h] = x.attrs(k + 1); return new Fault('has-who', { attr: h.v, of: x.L.attrs.get(h.v)!.of }, i); }
+  }
+  return undefined;
+};
+
+/** Ann must not work a shift：定义里说的是 work a shift on a date，还差一截。 */
+const needsMore: Check = (x) => {
+  // 半句话在哪里收尾
+  const ends = !x.en ? [] : [...x.toks.keys(), x.toks.length].filter((i) => i > 1 && i <= (x.atEnd ? Infinity : x.far + 1) && (i === x.toks.length || [',', 'then', 'unless', 'and', 'or'].includes(x.toks[i].s)));
+  for (const p of ends.length ? x.verbs() : []) {
+    if (p.places.length < 3) continue;
+    const [first, , ...rest] = x.L.verb(p, 'en').parts;
+    const words = 'lit' in first ? inflections(x.L.verb(p, 'en')) : [];
+    const verb = x.toks.findIndex((t) => words.includes(t.s));
+    if (verb < 0) continue;
+    const tail = rest.map((y) => ('lit' in y ? y.lit : { date: '2026-01-01', num: '1', text: '“x”', obj: '' }[p.places[y.slot].k] || `an ${x.L.noun(x.L.kinds.get((p.places[y.slot] as { kind: Id }).kind)!, 'en').sg}`));
+    for (const at of ends.filter((i) => i > verb)) for (let k = rest.length - 1; k >= 0; k--) {
+      const next = rest[k];
+      if ('lit' in next && x.reach(x.put(at, tail.slice(k).join(' '))) === Infinity) return new Fault('needs-more', { word: next.lit, pred: p.id }, at - 1);
+    }
+  }
+  return undefined;
+};
+
+/** 每个公司的负债 + 该公司的或有负债都必须……：算式里说不开“每个”。 */
+const sumEvery: Check = (x) => {
+  const at = x.toks.findIndex((_, i) => i <= x.far && x.has(i, ...x.pick(['every', 'any', 'no'], ['每个', '任何'])));
+  if (at < 0 || !x.toks.slice(at, x.far).some((_, i) => x.has(at + i, ...SIGNS))) return undefined;
+  const n = [1, 2, 3].flatMap((k) => x.nouns(at + k))[0];
+  return n ? new Fault('quantified-sum', { noun: n.v }, at) : undefined;
+};
+
 /** 说惯了、这里却读不出唯一意思的说法。要就在读不下去的地方附近，才怪得到它。 */
 const idiom: Check = (x) => {
   const { toks, c } = x;
@@ -147,15 +201,16 @@ const idiom: Check = (x) => {
   }
   if (x.end === '?') said += '?';
   const span = ([a, b]: [number, number]) => [from.findLastIndex((y) => y <= a), from.findLastIndex((y) => y < b) + 1] as const;
-  for (const trap of IDIOMS[x.lang]) {
-    const m = trap.re.exec(said);
-    if (!m) continue;
+  // “和解协议”里的“和”是那个词的一部分
+  const inWord = (a: number, b: number) => !x.en && toks.some((_, k) => k >= a - 8 && k <= a && k + x.known(k) >= b && x.known(k) > b - a);
+  for (const trap of IDIOMS[x.lang]) for (const m of said.matchAll(new RegExp(trap.re, 'dg'))) {
     const [i, j] = span([m.index, m.index + m[0].trimEnd().length]);
     if (!x.atEnd && (c.far < i - 1 || c.far > j + 1)) continue;
     // 里面还有没定义的词，那才是头一个毛病
     if (toks.some((t, k) => k >= i && k < j && x.isStrange(k) && !trap.re.source.includes(t.s))) continue;
     const at = m.indices!.groups?.at;
     const [a, b] = at ? span(at) : [i, j];
+    if (at && inWord(a, b)) continue;
     return new Fault('phrase', { word: x.text(a, b), trap }, a);
   }
   return undefined;
@@ -181,7 +236,9 @@ const mixedSum: Check = (x) => {
   const { toks, far } = x;
   const sign = (i: number) => x.has(i, ...SIGNS);
   const before = toks.slice(0, far).some((_, i) => sign(i));
-  if (sign(far) && (before || toks.slice(0, far).some((t) => t.s === '%' || (!x.en && t.s === '倍')))) return new Fault('mixed-sum', {}, far);
+  if (sign(far) && (before || toks.slice(0, far).some((t) => ['%', ...x.pick(['half', 'twice'], ['倍'])].includes(t.s)))) return new Fault('mixed-sum', {}, far);
+  // O3 的总额减 O1 的总额和 O2 的总额之和
+  if (!x.en && before && ['和', '与'].includes(toks[far].s) && x.find('之和') > far) return new Fault('mixed-sum', {}, far);
   const share = (i: number) => (toks[i + 1]?.k === 'num' && ['倍', '%'].includes(toks[i + 2]?.s)) || x.has(i + 1, '一半');
   const more = !x.en && ((toks[far].s === '的' && share(far)) || share(far - 1) || toks[far].s === '倍' || toks[far - 1]?.s === '倍');
   return more && before ? new Fault('mixed-sum', {}, far) : undefined;
@@ -237,7 +294,8 @@ const attrKind: Check = (x) => {
     if (x.en) return ['a', 'an', 'every', 'no', 'any'].includes(before) && !['has', 'have'].includes(toks[i - 2]?.s);
     return ['个', '某', '何'].includes(before) || (before === '的' && !x.nounBefore(i - 1) && toks.slice(0, i).some((t) => t.s === '每' || t.s === '某'));
   };
-  const at = toks.findIndex((_, i) => i > 0 && x.near(i, 3) && x.attrs(i).some((h) => L.attrs.get(h.v)!.type.k === 'obj') && led(i));
+  // 理赔有保单，保单自己也是一种事物：“每个保单”没有毛病
+  const at = toks.findIndex((_, i) => i > 0 && x.near(i, 3) && x.attrs(i).some((h) => L.attrs.get(h.v)!.type.k === 'obj') && !x.nouns(i).length && led(i));
   if (at < 0) return undefined;
   const attr = L.attrs.get(x.attrs(at)[0].v)!;
   return new Fault('attr-kind', { attr: attr.id, of: attr.of, type: attr.type }, at);
@@ -292,13 +350,16 @@ const missing: Check = (x) => {
       const upTo = (j: number) => src.slice(toks[i].a, toks[j - 1].b);
       const tries: [string, () => Fault][] = [];
       const own = here.attrs(i)[0];
-      if (own) {
+      const bare = (): void => {
+        if (!own) return;
         const { id, of } = L.attrs.get(own.v)!;
         const whose = L.noun(L.kinds.get(of)!, lang).sg;
         // 前面说的是 O1，就补 O1 的
         const [name] = toks.slice(0, i).flatMap((_, k) => L.nameWords(toks, k).filter((h) => L.isa(L.names.get(h.v)!.kind, of)).map((h) => src.slice(toks[k].a, toks[h.i - 1].b))).reverse();
         tries.push([x.pick(`the ${whose}'s`, `该${whose}的`), () => new Fault('bare-attr', { word: upTo(own.i), attr: id, of, whose: name })]);
-      }
+      };
+      // 又是属性又是一种事物的（保单），先当作事物
+      if (!here.nouns(i).length) bare();
       // 名词可能带着定语：“批准损坏的订单”“refund late orders”，补在定语前面
       if (x.en) {
         const [h] = [0, 1, 2, 3].flatMap((k) => (['sg', 'pl'] as const).flatMap((n) => L.nouns('en', n, toks, i + k).map((h) => ({ ...h, n }))));
@@ -310,6 +371,7 @@ const missing: Check = (x) => {
         const lead = n > i && toks[n - 1].s === '的' && (L.nameWords(toks, i).length || here.nouns(i).length) ? upTo(n) : undefined;
         if (h) for (const d of ['某', '任何']) tries.push([d, () => new Fault('bare-noun', { word: upTo(h.i), noun: h.v, own: lead })]);
       }
+      if (here.nouns(i).length) bare();
       for (const [d, fault] of tries) {
         const next = x.put(i, d, toks);
         const got = x.reach(next) - (next.length - toks.length);
@@ -355,6 +417,7 @@ function tensed(i: number, { toks, L }: Look): boolean {
   const next = toks[i + 1];
   return !!next && (next.k === 'num' || /^[A-Z]$/.test(next.raw) || ['a', 'an', 'the', 'every', 'no', 'any', 'at', 'exactly', 'more', 'fewer', 'all', 'some', 'one'].includes(next.s) || L.nameWords(toks, i + 1).length > 0);
 }
+const pluralBefore = (x: Look, i: number) => x.toks.slice(0, i).some((_, k) => x.L.nouns('en', 'pl', x.toks, k).some((h) => h.i === i));
 /** 从头到尾，头一个易歧义的词，或者没定义的词。 */
 const wordsEn: Check = (x) => {
   const { toks, L, far } = x;
@@ -364,7 +427,8 @@ const wordsEn: Check = (x) => {
     const known = x.isWord(t);
     // every order that Ann places 里的 that 连着前面的名词；refund that order 才是在指
     // placed by Ann 里的 by 说的是谁做的；by 2026-03-31 才说不清那天算不算
-    const plain = (t.s === 'that' && (!L.nouns('en', 'sg', toks, i + 1).length || !!x.nounBefore(i))) || (t.s === 'by' && !['num', 'date'].includes(toks[i + 1]?.k) && !L.constWords('en', toks, i + 1).some((h) => L.consts.get(h.v)!.type.k === 'date'));
+    // users who … 里的 who 也一样
+    const plain = (t.s === 'that' && (!L.nouns('en', 'sg', toks, i + 1).length || !!x.nounBefore(i))) || (['who', 'whom', 'which', 'whose'].includes(t.s) && (!!x.nounBefore(i) || !!pluralBefore(x, i))) || (t.s === 'by' && !['num', 'date'].includes(toks[i + 1]?.k) && !L.constWords('en', toks, i + 1).some((h) => L.consts.get(h.v)!.type.k === 'date'));
     const trap = plain ? undefined : x.trap(i);
     if (trap && (!known || t.s === 'by' || (i >= far - 1 && i <= far + 1 && !x.known(i)))) return new Fault('trap', { word: x.text(i, i + trap.n), trap: trap.trap }, i);
     if (known) continue;
@@ -473,7 +537,7 @@ const unknownZh: Check = (x) => {
 };
 
 /** 按这个次序去找，头一个找到的就是要说的。 */
-const BOTH: Check[] = [oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, commaAnd, idiom, listPlace, listHead, mixedSum, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, ofWhat];
+const BOTH: Check[] = [oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, mixedSum, sumEvery, sayHas, hasWho, idiom, needsMore, commaAnd, listPlace, listHead, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, ofWhat];
 const CHECKS: Record<Lang, Check[]> = {
   en: [...BOTH, forEvery, wordsEn, theOne, missing],
   zh: [...BOTH, wordsZh, byWhom, oneWay, missing, sayIs, unknownZh],

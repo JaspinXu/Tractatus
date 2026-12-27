@@ -11,10 +11,11 @@ import type { Form, Sense, Term } from '../src/lang/types.ts';
 import { WORDS } from './words.ts';
 
 export type Holds = (x: string) => boolean;
-export interface World { place: (c: string, o: string) => boolean; offer: (o: string, c: string) => boolean; late: Holds; damaged: Holds; member: Holds; total: (o: string) => number }
+export interface World { place: (c: string, o: string) => boolean; offer: (o: string, c: string, s?: string) => boolean; late: Holds; damaged: Holds; member: Holds; total: (o: string) => number }
 
 export const CUSTOMERS = ['Ann', 'Bob', '?c'];
 export const ORDERS = ['O1', 'O2', '?o'];
+export const SHOPS = ['Marina', '?s'];
 
 /** 谁提交了什么，一共 512 种，一种不落。 */
 export const PLACED: World[] = Array.from({ length: 512 }, (_, w) => ({
@@ -29,9 +30,9 @@ export const MIXED: World[] = (() => {
     const often = [0.2, 0.4, 0.5, 0.6, 0.8][i % 5];
     const pick = (xs: string[]) => { const s = new Set(xs.filter(() => random() < often)); return (x: string) => s.has(x); };
     const placed = pick(CUSTOMERS.flatMap((c) => ORDERS.map((o) => `${c} ${o}`)));
-    const offered = pick(CUSTOMERS.flatMap((c) => ORDERS.map((o) => `${c} ${o}`)));
+    const offered = pick(SHOPS.flatMap((s) => CUSTOMERS.flatMap((c) => ORDERS.map((o) => `${s} ${c} ${o}`))));
     const totals = new Map(ORDERS.map((o) => [o, 1 + Math.floor(random() * 3)]));
-    return { place: (c, o) => placed(`${c} ${o}`), offer: (o, c) => offered(`${c} ${o}`), late: pick(ORDERS), damaged: pick(ORDERS), member: pick(CUSTOMERS), total: (o) => totals.get(o)! };
+    return { place: (c, o) => placed(`${c} ${o}`), offer: (o, c, s = 'Marina') => offered(`${s} ${c} ${o}`), late: pick(ORDERS), damaged: pick(ORDERS), member: pick(CUSTOMERS), total: (o) => totals.get(o)! };
   });
 })();
 
@@ -50,7 +51,7 @@ export interface Cell { text: string; as: As; want: ((w: World) => boolean)[] }
 /** 编译出来的意思在一种情形里成不成立。条件句后面那件事（O2 可退款）当作没有：整句成立，就是条件不成立。 */
 function holds(s: Sense, w: World, as: As): boolean {
   type Env = Record<string, string>;
-  const all = (kind: string) => (kind.includes('customer') ? CUSTOMERS : ORDERS);
+  const all = (kind: string) => (kind.includes('customer') ? CUSTOMERS : kind.includes('shop') ? SHOPS : ORDERS);
   const at = (t: Term, e: Env): string | number => {
     switch (t.t) {
       case 'var': return e[t.v];
@@ -67,7 +68,7 @@ function holds(s: Sense, w: World, as: As): boolean {
       case 'pred': {
         const [a, b, c] = f.xs.map((x) => at(x, e) as string);
         const p = ['place', 'offer', 'late', 'damaged', 'member'].find((x) => f.p.includes(x));
-        return p === 'place' ? w.place(a, b) : p === 'offer' ? w.offer(b, c) : p ? w[p as 'late'](a) : false;
+        return p === 'place' ? w.place(a, b) : p === 'offer' ? w.offer(b, c, a) : p ? w[p as 'late'](a) : false;
       }
       case 'cmp': {
         const [a, b] = [at(f.a, e), at(f.b, e)];
@@ -169,6 +170,7 @@ const nouns = (en: boolean, [one, plural]: [string, string], [x, y]: [string, st
     [n('not every', '不是每个'), 'not every', (f, xs) => !xs.every(f)],
   ];
 };
+export const shops = { en: nouns(true, ['shop', 'shops'], ['Marina', 'Marina']), zh: nouns(false, ['商店', '商店'], ['Marina', 'Marina']) };
 export const customers = { en: nouns(true, ['customer', 'customers'], ['Ann', 'Bob']), zh: nouns(false, ['顾客', '顾客'], ['小安', 'Bob']) };
 export const orders = { en: nouns(true, ['order', 'orders'], ['O1', 'O2']), zh: nouns(false, ['订单', '订单'], ['O1', 'O2']) };
 export const is = (s: string) => (many(s) ? 'are' : 'is');

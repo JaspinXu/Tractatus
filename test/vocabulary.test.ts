@@ -1,0 +1,114 @@
+/**
+ * 3.263 词的意思由作者自己定。词和词碰到一起，会不会生出新的歧义？
+ *
+ * 别的测试共用一套词（顾客、订单、商店）。这里每一组自带词汇，都是写真文件时会用的那种：
+ * 属性和事物同名（还款有贷款）、词里包着“和”“或”“有”、一个词套着另一个词。
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { compile } from '../src/index.ts';
+
+const HOSPITAL = `A nurse is a kind of thing. = 护士是一种事物。
+A patient is a kind of thing. = 病人是一种事物。
+A dose is a kind of thing. = 剂次是一种事物。
+A ward is a kind of thing. = 病房是一种事物。
+A nurse can give a dose to a patient. = 护士可以把剂次发给病人。
+A patient has a ward. = 病人有病房。
+A ward has a capacity, which is a number. = 病房有容量，是数字。
+N1 is a nurse.`;
+const LOANS = `A borrower is a kind of thing. = 借款人是一种事物。
+A loan is a kind of thing. = 贷款是一种事物。
+SGD is a unit. = 新元是一种单位。
+A loan has a borrower. = 贷款有借款人。
+A loan has a principal in SGD. = 贷款有本金，以新元计。
+A borrower can renew a loan. = 借款人可以续借贷款。
+You can freeze a loan. = 你可以冻结贷款。`;
+const GARAGE = `A garage is a kind of thing. = 车库是一种事物。
+A car is a kind of thing. = 汽车是一种事物。
+A garage has a car. = 车库有汽车。
+A garage can wash a car. = 车库可以清洗汽车。`;
+const ROSTER = `An employee is a kind of thing. = 员工是一种事物。
+A shift is a kind of thing. = 班次是一种事物。
+An employee can work a shift on a date.
+An employee has a boss, which is an employee. = 员工有上级，是员工。
+An employee has a level, which is a number. = 员工有级别，是数字。
+An employee can have a sponsor, which is an employee. = 员工可以有保荐人，是员工。
+An employee can be ready. = 员工可以是就绪的。
+Ann is an employee. = 小安是员工。
+Bob is an employee. = 小博是员工。`;
+const LAW = `当事人是一种事物。和解协议是一种事物。当事人可以签署和解协议。
+公司是一种事物。新元是一种单位。公司有负债，以新元计。公司有或有负债，以新元计。
+员工是一种事物。员工可以是有权限的。员工可以是在休假的。小王是员工。
+贷款是一种事物。贷款可以是不良贷款。你可以核销贷款。
+护士是一种事物。药是一种事物。病人是一种事物。护士可以把药发给病人。`;
+const CODE = `A test is a kind of thing. = 测试是一种事物。
+A file is a kind of thing. = 文件是一种事物。
+A test can cover a file. = 测试可以覆盖文件。
+You can edit a file. = 你可以编辑文件。
+You can run a test. = 你可以运行测试。`;
+
+const last = (words: string, text: string) => {
+  const p = compile(`${words}\n${text}`);
+  const bad = p.problems.find((x) => x.item !== p.items.length - 1);
+  assert.equal(bad, undefined, `${bad?.text}`);
+  return { p, x: p.items.at(-1)!, problem: p.problems[0] };
+};
+
+/** 收下的：说成另一种话再读回来，还是这个意思。 */
+const TAKEN: [words: string, text: string, en: string, zh: string][] = [
+  // “病房是该病房的病人”：“该病房”不会是病人自己的病房，那样就等于没说（5.5303）
+  [HOSPITAL, 'For every ward, the number of patients whose ward is the ward must be at most the ward\'s capacity.', 'For every ward, the number of patients whose ward is the ward must be at most the ward\'s capacity.', '对于每个病房，病房是该病房的病人的数量必须不超过该病房的容量。'],
+  [LOANS, '如果某借款人续借某贷款，则该贷款的借款人必须是该借款人。', 'If a borrower renews a loan, then the loan\'s borrower must be the borrower.', '如果某借款人续借某贷款，则该贷款的借款人必须是该借款人。'],
+  // “该汽车”说的也可能是车库的那辆，换成字母来叫
+  [GARAGE, 'A garage must not wash a car unless the car is the garage\'s car.', 'For every garage A and every car B, if B is not A\'s car, then A must not wash B.', '对于每个车库甲和每个汽车乙，如果乙不是甲的汽车，则甲不得清洗乙。'],
+  // 禁止的是随便哪个班次，条件里说过的那个也算
+  [ROSTER, 'If Ann works a shift on 2027-01-05, then Ann must not work a shift on 2027-01-06.', 'If Ann works a shift on 2027-01-05, then Ann must work no shift on 2027-01-06.', '如果小安 work 某班次 on 2027-01-05，则小安不得 work 任何班次 on 2027-01-06。'],
+  // 上级也是员工，可“该员工”说的还是前面那一位
+  [ROSTER, '任何员工的上级的级别都必须超过该员工的级别。', 'Every employee\'s boss\'s level must be more than the employee\'s level.', '每个员工的上级的级别都必须超过该员工的级别。'],
+  // 词里的“和”“或”“有”不是连词，也不是动词
+  [LAW, '任何当事人都不得签署任何和解协议。', 'Every 当事人 must 签署 no 和解协议.', '任何当事人都不得签署任何和解协议。'],
+  [LAW, '对于每个公司，该公司的负债 + 该公司的或有负债必须低于 100 新元。', 'For every 公司, the 公司\'s 负债 + the 公司\'s 或有负债 must be less than 100 新元.', '对于每个公司，该公司的负债 + 该公司的或有负债必须低于 100 新元。'],
+  [LAW, '小王是有权限的。', '小王 is 有权限.', '小王是有权限的。'],
+  [LAW, '核销每个不良贷款。', '核销 every 不良贷款.', '核销每个不良贷款。'],
+];
+for (const [words, text, en, zh] of TAKEN) {
+  test(`收下：${text}`, () => {
+    const { p, x, problem } = last(words, text);
+    assert.equal(problem, undefined, problem?.text);
+    assert.equal(p.say(x, 'en'), en);
+    assert.equal(p.say(x, 'zh'), zh);
+  });
+}
+
+/** 有几种意思的：每一种都列出来。 */
+const SPLIT: [words: string, text: string, readings: string[]][] = [
+  // 给每位病人的是不是同一剂？主语是谁，都一样说不清
+  [HOSPITAL, 'N1 must give at least 1 dose to every patient.', ['There must be a dose that N1 gives to every patient.', 'For every patient, there must be a dose that N1 gives to the patient.']],
+  [HOSPITAL, 'Every nurse must give at least 1 dose to every patient.', ['For every nurse, there must be a dose that the nurse gives to every patient.', 'For every nurse and every patient, there must be a dose that the nurse gives to the patient.']],
+  [HOSPITAL, 'No nurse may give more than 3 doses to any patient.', ['For every nurse, there must be at most 3 doses that the nurse gives to at least 1 patient.', 'For every nurse and every patient, the nurse must give at most 3 doses to the patient.']],
+  [HOSPITAL, '每个护士都必须把至少 1 个剂次发给每个病人。', ['对于每个护士，必须有至少 1 个该护士发给每个病人的剂次。', '对于每个护士和每个病人，必须有至少 1 个该护士发给该病人的剂次。']],
+  // “都”只说明两个都算，没说是两位的上级，还是小安本人和小博的上级
+  [ROSTER, '小安和小博的上级都是就绪的。', ['小安的上级是就绪的，且小博的上级是就绪的。', '小安是就绪的，且小博的上级是就绪的。']],
+];
+for (const [words, text, want] of SPLIT) test(`说不清：${text}`, () => assert.deepEqual(last(words, text).problem?.readings?.map((r) => r.text), want));
+
+/** 不收的：说得出真正的缘故。 */
+const WHY: [words: string, text: string, code: string, hint: string][] = [
+  [LOANS, 'Freeze every loan whose borrower is the borrower.', 'no-referent', 'has not introduced a borrower'],
+  [HOSPITAL, 'N1 must give a dose.', 'needs-more', '“to …” is missing'],
+  [ROSTER, 'Every employee must have a sponsor who is ready.', 'has-who', 'the employee\'s sponsor is'],
+  [ROSTER, 'Every employee who frobs Ann must be ready.', 'undefined', 'frobs'],
+  [ROSTER, 'The boss of every employee who is ready\'s level must be 5.', 'phrase', 'goes with the word right before it'],
+  [CODE, 'Run every test that covers a file that you edit.', 'phrase', 'a step, not a state of things'],
+  [CODE, '运行每个覆盖你编辑的文件的测试。', 'phrase', '你做的事是一步'],
+  [LAW, '任何当事人都不得签署和解协议。', 'bare-noun', '任何和解协议'],
+  [LAW, '每个公司的负债 + 该公司的或有负债都必须低于 100 新元。', 'quantified-sum', '对于每个公司'],
+  [LAW, '小王有权限。', 'say-is', '是有权限的'],
+];
+for (const [words, text, code, hint] of WHY) {
+  test(`说得出缘故：${text}`, () => {
+    const { problem } = last(words, text);
+    assert.equal(problem?.code, code, problem?.text);
+    assert.ok(problem.text.includes(hint), problem.text);
+  });
+}

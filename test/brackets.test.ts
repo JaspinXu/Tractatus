@@ -112,7 +112,11 @@ const EN = (() => {
       // the boss of every employee that …：说的也可能是那位上级
       { s: `the boss of every employee ${r.s[0]}`, more: false, q: thoseBosses(r.is) },
     ]) : []),
-    ...(n > 0 ? who(n - 1).flatMap((x): Who[] => [{ s: `the boss of ${x.s}`, more: false, one: x.one, q: bossOf(x.q) }, ...(x.more ? [{ s: `the bosses of ${x.s}`, more: true, q: bossOf(x.q) }] : []), { s: `${x.s}'s boss`, more: false, one: x.one, q: bossOf(x.q) }]) : []),
+    ...(n > 0 ? who(n - 1).flatMap((x): Who[] => [
+      { s: `the boss of ${x.s}`, more: false, one: x.one, q: bossOf(x.q) }, ...(x.more ? [{ s: `the bosses of ${x.s}`, more: true, q: bossOf(x.q) }] : []),
+      // every employee that helps Ann's boss：'s 只跟着 Ann，没有人会接到整个从句上
+      ...(/\b(that|whose)\b/.test(x.s) ? [] : [{ s: `${x.s}'s boss`, more: false, one: x.one, q: bossOf(x.q) }]),
+    ]) : []),
     ...pairs(n, who, who, (a, b): Who[] => [{ s: `${a.s} and ${b.s}`, more: true, q: (w, f) => and(a.q(w, f), b.q(w, f)) }, ...(a.one && b.one ? [{ s: `${a.s} or ${b.s}`, more: false, one: true, q: (w, f) => or(a.q(w, f), b.q(w, f)) } as Who] : [])]),
   ]);
   const how = memo((n: number): How[] => [

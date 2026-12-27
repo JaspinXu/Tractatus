@@ -43,7 +43,7 @@ export type NP =
    * some：there 是“有顾客提交……”，说的只能是有这么一个；bare 是定语里不带“某”的“顾客提交的订单”，
    * 随便哪位都算，否定时就是一位都没有；certain 是“某”，不在条件里说时，说的是心里有数的那一个。
    */
-  | { t: 'new'; noun: Noun; letter?: string; rel?: Cond; some?: 'there' | 'bare' | 'certain' }
+  | { t: 'new'; noun: Noun; letter?: string; rel?: Cond; some?: 'there' | 'bare' | 'certain'; /** 从禁止的话里提出来的：说的是随便哪一个。 */ banned?: true }
   /** 指回已经引入的东西：the customer / 该顾客 / 甲。 */
   | { t: 'ref'; noun?: Noun; letter?: string }
   /** whole：“the orders that Ann places”，把那些当一批来说。说它们的总额，可能是各自的，也可能是加在一起的。all：后面有“都”。 */
