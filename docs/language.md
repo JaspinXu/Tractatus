@@ -250,7 +250,11 @@ Relative clauses follow the noun (`that`, `who`, `whose`); in Chinese they stand
 Every order whose total is more than 100 SGD and that Ann places is refundable.
 每个总额超过 100 新元的订单都是可退款的。
 Every damaged order Ann places is refundable. = 每个小安提交的损坏订单都是可退款的。
+Every order whose total is at least 5 SGD and at most 10 SGD is refundable. = 每个总额不低于 5 新元且不超过 10 新元的订单都是可退款的。
 ```
+
+“the boss of an employee who is a manager”“是主管的员工的上级”：当主管的是这位员工，还是他的上级？词的种类定得下来（“延误的订单的买家”，延误的只能是订单），就照收；定不下来，就不收。
+In “the boss of an employee who is a manager”, who is the manager? Where the kinds of things settle it (“the buyer of an order that is late”: only an order can be late) the sentence is accepted; where they do not, it is refused.
 
 **3.41** 被动的说法，只要说出了是谁做的，和主动的是一回事；没说是谁，就不收。
 A passive that names the doer says the same as the active. One that leaves the doer out is not accepted.
@@ -268,6 +272,13 @@ If an order's age is at most the refund window, then the order is refundable.
 如果某订单的到期日早于今天，则该订单的费用是 5 新元。
 ```
 
+一样东西不会同时是两样（6.3751）：“状态是草稿和已付款”永远不成立，不收，哪一样都行就写“或”。所以“状态不是草稿或已付款”也只有一种意思：两样都不是。
+One thing is never two things at once (6.3751). “The status is draft and paid” can never come true and is refused; write `or`. And so “the status is not draft or paid” has only one meaning: neither.
+
+```tractatus
+If an order's status is not draft or paid, then the order's fee is 2 SGD. = 如果某订单的状态不是草稿或已付款，则该订单的费用是 2 新元。
+```
+
 “超过每个订单的总额”说的是别的订单：自己超过不了自己。
 “More than every order's total” is about the other orders: nothing exceeds itself.
 
@@ -283,6 +294,13 @@ If an order's status is shipped, then the order's fee is (5% of the order's tota
 如果某订单的状态是草稿，且该订单的到期日 - 今天低于 7 天，则该订单的费用是 1 新元。
 If an order is damaged, then the order's fee is 0.5 SGD per day × the order's age. = 如果某订单是损坏的，则该订单的费用是每天 0.5 新元 × 该订单的账龄。
 If an order's total is more than 3 times O1's total, then the order is refundable. = 如果某订单的总额超过 O1 的总额的 3 倍，则该订单是可退款的。
+```
+
+算式里不能随手引出一样东西，也不能放“每个”。先在前面说好是哪些。
+A sum cannot hold “a …” or “every …”. Say first which ones are meant.
+
+```tractatus
+For every order that is damaged, the order's total + 5 SGD must be at most 100 SGD. = 对于每个损坏的订单，该订单的总额 + 5 新元必须不超过 100 新元。
 ```
 
 **3.52** 合计：`the number of`、`the sum of the … of the`、`the largest`、`the smallest`。
