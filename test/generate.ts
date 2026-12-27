@@ -4,6 +4,7 @@ import type { AskAst, Cond, Id, Lit, Mode, NP, Op, RuleAst } from '../src/lang/t
 
 
 const CUSTOMER = 'k:customer';
+const GOLD = 'k:gold customer';
 const ORDER = 'k:order';
 interface PredInfo { id: Id; places: Id[] }
 const PREDS: PredInfo[] = [
@@ -62,6 +63,7 @@ export class Maker {
   rel(kind: Id, depth: number): Cond {
     const one = (): Cond => {
       if (kind === ORDER && this.maybe(35)) return this.compare({ t: 'gap' }, depth);
+      if (kind === CUSTOMER && this.maybe(8)) return this.kindOf({ t: 'gap' });
       const fits = PREDS.filter((p) => p.places.includes(kind));
       const p = this.pick(fits);
       const seats = p.places.flatMap((k, i) => (k === kind ? [i] : []));
@@ -71,6 +73,18 @@ export class Maker {
     const n = this.maybe(30) ? 2 : 1;
     const xs = Array.from({ length: n }, one);
     return n === 1 ? xs[0] : { t: this.pick(['and', 'or'] as const), xs };
+  }
+
+  /** 是（不是）黄金顾客 */
+  private kindOf(a: NP): Cond { return { t: 'isa', a, kind: GOLD, ...(this.maybe(35) && { neg: true }) }; }
+  /** O1 和 O2、O1 或 O2；intro：还可以是“某订单或 O1”。 */
+  private list(kind: Id, intro: boolean): NP {
+    const [a, b] = NAMES[kind].map((id): NP => ({ t: 'name', id }));
+    if (intro && this.maybe(50)) {
+      const some = (): NP => ({ t: 'new', noun: { kind }, ...(this.maybe(60) && { rel: this.rel(kind, 0) }) });
+      return { t: 'list', op: 'or', xs: this.maybe(50) ? [some(), a] : [some(), some()] };
+    }
+    return { t: 'list', op: this.pick(['and', 'or'] as const), xs: [a, b] };
   }
 
   private money(): Lit { return { t: 'num', n: String(5 * (1 + this.int(40))), unit: 'u:SGD' }; }
@@ -104,9 +118,11 @@ export class Maker {
         ? { t: 'cmp', op: this.pick<Op>(['>=', '>', '<', '=']), a: { t: 'agg', op, noun: { kind }, ...rel }, b: { t: 'lit', v: { t: 'num', n: String(this.int(5)) } } }
         : { t: 'cmp', op: this.pick<Op>(['>=', '>', '<']), a: { t: 'agg', op, attr: 'a:order.total', noun: { kind: ORDER }, ...rel }, b: { t: 'lit', v: this.money() } };
     }
+    if (this.maybe(6)) return this.kindOf(this.np(CUSTOMER, { intro, depth: 0 }));
     const p = this.pick(PREDS);
     const neg = this.maybe(20);
-    const args = p.places.map((k, i) => this.np(k, { intro: intro && (!neg || i === 0), quant: !neg && (i > 0 || !intro), depth }));
+    const listed = this.maybe(8);
+    const args = p.places.map((k, i) => (listed && i === 1 && NAMES[k].length > 1 ? this.list(k, intro) : this.np(k, { intro: intro && (!neg || i === 0), quant: !neg && (i > 0 || !intro), depth })));
     return { t: 'pred', pred: p.id, args, ...(neg && { neg }) };
   }
 
@@ -135,6 +151,18 @@ export class Maker {
     }
     // 以下各项都成立：……
     if (mode === 'is' && this.maybe(10)) return { t: 'and', xs: [this.clause(false), this.clause(false)] };
+    // 必须……且不得……：一个主语，几条要求
+    if (mode === 'must' && this.maybe(15)) {
+      const kind = this.pick([CUSTOMER, ORDER]);
+      const subj = quant ? this.quantified(kind, 1, ['each']) : this.np(kind, { depth: 0 });
+      const one = (): Cond => {
+        if (kind === CUSTOMER && this.maybe(25)) return this.kindOf({ t: 'gap' });
+        const p = this.pick(PREDS.filter((x) => x.places[0] === kind));
+        return { t: 'pred', pred: p.id, args: [{ t: 'gap' }, ...p.places.slice(1).map((k) => this.np(k, { depth: 0 }))], ...(this.maybe(50) && { neg: true }) };
+      };
+      return { t: 'apply', subj, body: { t: 'and', xs: [one(), one()] } };
+    }
+    if (mode === 'must' && this.maybe(8)) return this.kindOf(quant ? this.quantified(CUSTOMER, 1, ['each']) : this.np(CUSTOMER, { depth: 0 }));
     if (mode === 'must' && this.maybe(40)) {
       if (this.maybe(20)) return { t: 'there', np: this.quantified(this.pick(['k:shop', CUSTOMER]), 1, ['count']) };
       return this.compare(quant ? this.quantified(ORDER, 1, ['each']) : this.np(ORDER, { depth: 0 }), 0);
@@ -142,6 +170,7 @@ export class Maker {
     const p = this.pick(PREDS);
     const args = p.places.map((k, i): NP => (quant && i === 0 ? this.quantified(k, 1, ['each', 'none']) : this.np(k, { depth: 1 })));
     if (mode === 'must' && p.places.length === 2 && args[0].t !== 'none' && this.maybe(50)) args[1] = this.quantified(p.places[1], 1, ['count']);
+    else if (mode === 'must' && p.places.length > 1 && this.maybe(12)) args[1] = this.list(p.places[1], false);
     return { t: 'pred', pred: p.id, args, ...(args[0].t !== 'each' && args[0].t !== 'none' && this.maybe(25) && { neg: true }) };
   }
 
@@ -153,7 +182,12 @@ export class Maker {
     if (this.maybe(10)) out.after = [{ t: 'pred', pred: 'p:refund', args: [{ t: 'you' }, this.np(ORDER, { intro: true, depth: 0 })], done: true }];
     if (this.maybe(70)) out.if = this.condition();
     const mode = this.pick<Mode>(['is', 'is', 'must', 'do']);
-    out.then.push({ mode, c: this.conclusion(mode, !out.if && this.maybe(70)) });
+    // 不得推荐某会员、不得提交 O1 或某延误的订单：说的是随便哪一个
+    if (mode === 'must' && this.maybe(15)) {
+      const p = this.pick(PREDS.filter((x) => x.places.length === 2));
+      const [who, what] = p.places;
+      out.then.push({ mode, not: true, c: { t: 'pred', pred: p.id, neg: true, args: [this.np(who, { depth: 0 }), this.maybe(50) ? this.list(what, true) : { t: 'new', noun: { kind: what }, ...(this.maybe(50) && { rel: this.rel(what, 0) }) }] } });
+    } else out.then.push({ mode, c: this.conclusion(mode, !out.if && this.maybe(70)) });
     if (this.maybe(15)) out.then.push({ mode: 'is', c: this.conclusion('is', false) });
     // 有两个结论时，“除非”管哪一个说不清
     if (out.then.length === 1 && this.maybe(15)) out.unless = this.clause(false, 0);

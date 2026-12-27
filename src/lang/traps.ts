@@ -64,7 +64,7 @@ const ZH: Trap[] = [
   { words: ['只有', '只能', '只', '仅限', '仅', '唯有'], why: { en: '“只有会员……” rules out the others; it does not say that every member does', zh: '“只有会员免运费”排除了别人，但没说清会员是不是人人都免' }, say: { en: '“任何不是会员的顾客都不……”, and if you also mean it, “每个是会员的顾客都……”', zh: '“任何不是会员的顾客都不……”；如果也是这个意思，再加一句“每个是会员的顾客都……”' } },
   { words: ['可以', '能够', '可能', '能', '准许', '允许'], why: { en: 'a permission, an ability or a possibility?', zh: '是允许、有能力，还是有可能？' }, say: { en: '“……不得……” to forbid; what is not forbidden is allowed (“可以” only introduces new words)', zh: '要禁止就写“……不得……”，没禁止的就是允许（“可以”只用来定义新词）' } },
   { words: ['应该', '应当', '应', '宜', '最好', '建议', '尽量', '原则上'], why: { en: 'a duty, an expectation or a wish?', zh: '是义务、预期，还是希望？' }, say: { en: '“必须” if it is a duty; otherwise leave it out', zh: '是义务就写“必须”，不是就别写' } },
-  { words: ['不必', '不用', '无需', '无须', '不需要', '需要', '须', '应须'], why: { en: '“不必” only says that nothing requires it', zh: '“不必”只是说没有这个要求' }, say: { en: '“必须” for a requirement; what nothing requires need not be written', zh: '要求写“必须”；没有要求的，不用写' } },
+  { words: ['不必', '不用', '无需', '无须', '不需要', '需要', '须要', '须', '应须'], why: { en: '“不必” only says that nothing requires it', zh: '“不必”只是说没有这个要求' }, say: { en: '“必须” for a requirement; what nothing requires need not be written', zh: '要求写“必须”；没有要求的，不用写' } },
   { words: ['不能', '不应', '不可以', '不许', '不准', '勿', '请勿', '切勿'], why: { en: 'forbidden, or impossible?', zh: '是不允许，还是做不到？' }, say: { en: '“不得” to forbid', zh: '禁止就写“不得”' } },
   { words: ['他们', '她们', '它们', '他', '她', '它', '其', '彼此', '互相', '自己', '本人'], why: { en: 'a pronoun points at whatever the reader picks', zh: '代词指谁，由读的人去挑' }, say: { en: 'the noun again: “该订单”“该顾客”', zh: '把名词再说一遍：“该订单”“该顾客”' } },
   { words: ['这个', '那个', '这些', '那些', '此', '这', '那', '上述', '前述', '下述', '后者', '前者', '本'], why: { en: 'what it points at depends on where the reader is looking', zh: '指的是什么，要看读的人正看着哪里' }, say: { en: '“该订单”, after “某订单” earlier in the same sentence', zh: '同一句里先说“某订单”，再说“该订单”' } },
@@ -105,6 +105,7 @@ const EN_IDIOMS: Idiom[] = [
   { re: /\b(?:has|have) (?:(?:at least|at most|more than|fewer than|less than|exactly) )?\d+\b/d, why: { en: 'how are the two related: does one place them, receive them, own them?', zh: '两者是什么关系：是提交、收到，还是拥有？' }, say: { en: 'the verb (“places at least 3 orders”), or say it in the clause (“has at most 2 patients who stay in the ward”)', zh: '写出动词（“places at least 3 orders”），或者在从句里说清（“has at most 2 patients who stay in the ward”）' } },
   { re: /\b(?:has|have) (?:an?|no) [\w-]+/d, why: { en: 'how are the two related: does one place it, receive it, own it?', zh: '两者是什么关系：是提交、收到，还是拥有？' }, say: { en: 'the verb: “places an order”', zh: '写出动词：“places an order”' } },
   { re: /\b(?:if|that|which|whom|by) you(?: do not)?\b|(?<=\b(?:an?|every|any|no) [\w-]+ )you\b(?! must)/d, why: { en: 'what you do is a step, not a state of things', zh: '你做的事是一步，不是一种状态' }, say: { en: '“After you refund an order, …”', zh: '“After you refund an order, …”' } },
+  { re: /^after you (?<at>(?:do|did|have) not|[\w-]+ no\b)[^,]*/d, why: { en: 'what you have not done is not a step', zh: '没做的事不算一步' }, say: { en: 'the step you did take: “After you refund O1, thank Ann.”; what must hold goes into an “if”', zh: '做过的那一步：“After you refund O1, thank Ann.”；要什么成立才做，写进 “if”' } },
   { re: /^after (?!you\b)[\w-]+/d, why: { en: '“after” follows your own steps; what others do is a condition', zh: 'after 只跟着你自己做的事；别人做的事是条件' }, say: { en: '“If an employee approves an order, then …”', zh: '“If an employee approves an order, then …”' } },
   { re: /\bbefore (?:you|an?|the|every|any)\b/d, why: { en: 'must the step wait for the other thing, or does it only come first?', zh: '是要等那件事成了才做，还是只说先后？' }, say: { en: '“Do not refund an order unless an employee approves the order.”', zh: '“Do not refund an order unless an employee approves the order.”' } },
   { re: /\bthen\b.*(?<at>\band if)\b/d, why: { en: 'one sentence has one condition', zh: '一句话一个条件' }, say: { en: 'a second sentence: “If …, then …”', zh: '另起一句：“If …, then …”' } },
@@ -141,6 +142,7 @@ const EN_IDIOMS: Idiom[] = [
 ];
 
 const ZH_IDIOMS: Idiom[] = [
+  { re: /^在?你(?<at>没有|没|不)[^,]*?(?:之后|以后|后)(?=,)/d, why: { en: 'what you have not done is not a step', zh: '没做的事不算一步' }, say: { en: 'the step you did take: “在你为 O1 退款之后，感谢小安。”; what must hold goes into “如果”', zh: '做过的那一步：“在你为 O1 退款之后，感谢小安。”；要什么成立才做，写进“如果”' } },
   { re: /(?<at>如果|除非).*\?$/d, why: { en: 'a question asks how things are; what follows from a condition is for a rule to say', zh: '问句问的是事情怎么样；有条件的话要写成规则' }, say: { en: 'the question on its own', zh: '只留问的那一半' } },
   { re: /[^,]*的话/d, why: { en: 'where the condition ends is not said', zh: '条件到哪里为止，没有说清' }, say: { en: '“如果……，则……”', zh: '“如果……，则……”' } },
   { re: /^每[^,]*(?<at>,(?:如果|若|除非))/d, why: { en: 'what comes before the comma is not a sentence yet', zh: '逗号前面还不是一句话' }, say: { en: '“对于每个订单，如果……，则……”', zh: '“对于每个订单，如果……，则……”' } },

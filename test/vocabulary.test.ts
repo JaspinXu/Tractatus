@@ -76,6 +76,7 @@ const TAKEN: [words: string, text: string, en: string, zh: string][] = [
   [ROSTER, '任何员工的上级的级别都必须超过该员工的级别。', 'Every employee\'s boss\'s level must be more than the employee\'s level.', '每个员工的上级的级别都必须超过该员工的级别。'],
   // 词里的“和”“或”“有”不是连词，也不是动词
   [LAW, '任何当事人都不得签署任何和解协议。', 'Every 当事人 must 签署 no 和解协议.', '任何当事人都不得签署任何和解协议。'],
+  [LAW, '任何当事人都不得签署和解协议。', 'Every 当事人 must 签署 no 和解协议.', '任何当事人都不得签署任何和解协议。'],
   [LAW, '对于每个公司，该公司的负债 + 该公司的或有负债必须低于 100 新元。', 'For every 公司, the 公司\'s 负债 + the 公司\'s 或有负债 must be less than 100 新元.', '对于每个公司，该公司的负债 + 该公司的或有负债必须低于 100 新元。'],
   [LAW, '小王是有权限的。', '小王 is 有权限.', '小王是有权限的。'],
   [LAW, '核销每个不良贷款。', '核销 every 不良贷款.', '核销每个不良贷款。'],
@@ -152,7 +153,7 @@ const WHY: [words: string, text: string, code: string, hint: string][] = [
   [ROSTER, 'The boss of every employee who is ready\'s level must be 5.', 'phrase', 'goes with the word right before it'],
   [CODE, 'Run every test that covers a file that you edit.', 'phrase', 'a step, not a state of things'],
   [CODE, '运行每个覆盖你编辑的文件的测试。', 'phrase', '你做的事是一步'],
-  [LAW, '任何当事人都不得签署和解协议。', 'bare-noun', '任何和解协议'],
+  [LAW, '每个当事人都必须签署和解协议。', 'bare-noun', '任何和解协议'],
   [LAW, '每个公司的负债 + 该公司的或有负债都必须低于 100 新元。', 'quantified-sum', '对于每个公司'],
   [LAW, '小王有权限。', 'say-is', '是有权限的'],
   [WARDS, 'Every ward must have at most 2 patients.', 'has-what', '“at most 2 patients stay in the ward”'],

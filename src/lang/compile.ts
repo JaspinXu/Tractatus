@@ -18,7 +18,7 @@ import { readings, type Reading } from './readings.ts';
 import { adrift, shared } from './refer.ts';
 import { EN_WORDS } from './look.ts';
 import { blocks, lineCol, pieces, type Tok } from './text.ts';
-import type { Ast, Lang, Noun, Rule, Sense } from './types.ts';
+import type { Ast, Id, Lang, Noun, NP, Rule, Sense } from './types.ts';
 import { SURFACES } from './surfaces.ts';
 import { toRules } from '../logic/rules.ts';
 
@@ -83,10 +83,27 @@ interface Read {
 
 type Weak = { noun: Noun; unsaid: [number, number] };
 type Found = Read & { code?: string; hung?: number; weak?: Weak };
-/** 语法树里没写明是哪些的那个名词短语。 */
-function unsaid(ast: Ast): Weak | undefined {
+/**
+ * 语法树里没写明是哪些的那个名词短语。
+ * 禁止的话里不写也说得清（不得提交延误的订单）；可要是前面已经说到过一个订单，说的也可能是它。
+ */
+function unsaid(ast: Ast, lex: Lexicon): Weak | undefined {
   let out: Weak | undefined;
-  JSON.stringify(ast, (_, x) => { if (x?.unsaid) out = x; return x; });
+  const all: { kind: Id; x: NP }[] = [];
+  /** 同一个动词的别的位置：说的不会是它自己。 */
+  const beside = new Map<NP, NP[]>();
+  JSON.stringify(ast, (_, x) => {
+    if (x?.t === 'pred') for (const y of x.args) beside.set(y, x.args);
+    const kind = x?.t === 'name' ? lex.names.get(x.id)?.kind : ['new', 'ref', 'each', 'any', 'none', 'count', 'notall'].includes(x?.t) ? x.noun?.kind : undefined;
+    if (kind) all.push({ kind, x });
+    return x;
+  });
+  for (const { kind, x } of all) {
+    const y = x as Extract<NP, { t: 'any' }>;
+    if (!y.unsaid) continue;
+    const met = all.some((z) => z.x !== x && lex.overlap(z.kind, kind) && !beside.get(x)?.includes(z.x));
+    if (!y.banned || met) out = y as unknown as Weak;
+  }
   return out;
 }
 /** 说得通、只是还没说清的：指着两样东西，或者一个词组归谁有两说。 */
@@ -253,7 +270,7 @@ export class Program {
       const ctx = new Ctx(toks, this.lex);
       main ??= ctx;
       for (const tree of SURFACES[lang].parse(ctx, end, afterAsk)) {
-        const weak = unsaid(tree);
+        const weak = unsaid(tree, this.lex);
         const loose = tree.t === 'rule' || tree.t === 'ask' ? [...adrift(tree, (id) => this.lex.solid(id))].find(([c]) => c.led) : undefined;
         let all: Reading[] = [];
         try {
@@ -329,16 +346,18 @@ export class Program {
     if (ast.t === 'def' || ast.t === 'answer') return SURFACES[lang].say(ast, this.lex);
     const want = identify(sense, this.lex).key;
     const tried: string[] = [];
-    const plain = (list: boolean, style: Style, lettered = false) => plainAst(sense, (a, b) => this.lex.overlap(a, b), list, style, lettered);
+    const plain = (list: boolean, style: Style, lettered = false, order?: 'shared' | 'boxed') => plainAst(sense, (a, b) => this.lex.overlap(a, b), list, style, lettered, order);
     const made = JSON.stringify(ast).includes('"made":true');
     const some = sense.t === 'ask' || (sense.t === 'rule' && sense.concls.some(({ f }) => f.t === 'num' && f.op === '>=' && f.n === '1'));
     // 先照原来的句式说；说出来有歧义，或者这种语言没有这种句式，就换成最直白的说法；还不行就逐条列出
     const ways = [
       ...(made ? [] : [() => ast]),
       ...(made && some ? [() => soften(plain(false, 'there'))] : []),
-      ...(['in', 'there', 'such'] as const).flatMap((style) => [() => plain(false, style), () => plain(true, style)]),
+      ...(sense.t === 'rule' && sense.concls.length > 1 ? [() => plain(false, 'in', false, 'shared')] : []),
+      ...(['in', 'there', 'mix', 'such'] as const).flatMap((style) => [() => plain(false, style), () => plain(true, style)]),
       // 车库有汽车，“该汽车”说的也可能是车库的那辆：一律用字母叫
       ...(['in', 'such'] as const).flatMap((style) => [() => plain(false, style, true), () => plain(true, style, true)]),
+      () => plain(false, 'such', false, 'boxed'),
       ...(made ? [() => ast] : []),
     ];
     for (const make of ways) {
@@ -376,8 +395,22 @@ export class Program {
     try {
       return this.voice(f.ast, f.sense, lang);
     } catch {
-      return bones(f.sense, this.lex);
+      return this.asMust(f.sense, lang) ?? bones(f.sense, this.lex);
     }
+  }
+
+  /** 吩咐里没说是哪一个的（至少留 2 个订单不退、感谢某会员或某学生），照要求的样子说给人看：必须有至少 2 个你没有退款的订单。 */
+  private asMust(sense: Sense, lang: Lang): string | undefined {
+    if (sense.t !== 'rule' || !sense.concls.some((c) => c.mode === 'do')) return undefined;
+    const said: Sense = { ...sense, concls: sense.concls.map((c) => ({ ...c, mode: 'must' })) };
+    for (const style of ['in', 'there', 'mix', 'such'] as const) {
+      try {
+        return SURFACES[lang].say(plainAst(said, (a, b) => this.lex.overlap(a, b), false, style), this.lex);
+      } catch (e) {
+        if (!(e instanceof Unsayable)) throw e;
+      }
+    }
+    return undefined;
   }
 }
 

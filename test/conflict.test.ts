@@ -283,6 +283,19 @@ If a baker works a shift, then the shift is night.`);
   assert.equal(c.scene, 'There is a baker.');
 });
 
+test('人人都必须做，那边只许几个人做：多一位就做不到', () => {
+  const DESK = 'An officer is a kind of thing. A loan is a kind of thing. An officer can approve a loan. A loan can be large. An officer can be senior. Lee is an officer.\n';
+  const all = clash(`${DESK}Every officer must approve every loan. For every loan, at most 1 officer may approve the loan.`);
+  assert.deepEqual(all.map((c) => [c.kind, c.scene, c.text]), [['torn', 'There is officer A, and there is a loan, and there is officer B.', 'It must hold that A approves the loan and B approves the loan, and there must be at most 1 officer who approves the loan. Both cannot be met.']]);
+  // 两边都有条件：资深的才数，大额的才要
+  const [c, ...more] = clash(`${DESK}Every senior officer must approve every large loan. For every loan, at most 2 senior officers may approve the loan.`);
+  assert.equal(more.length, 0);
+  assert.equal(c.scene, 'Officer A is senior, and a loan is large, and officer B is senior, and officer C is senior.');
+  // 只有一位必须做，或者数的是另一种人，就不冲突
+  assert.deepEqual(clash(`${DESK}Lee must approve every loan. For every loan, at most 1 officer may approve the loan.`), []);
+  assert.deepEqual(clash(`${DESK}Every senior officer must approve every loan. For every loan, at most 1 officer who is not senior may approve the loan.`), []);
+});
+
 test('一条要求，一条明说了“不”，也做不到', () => {
   const TRIAL = '人是一种事物。人可以是入组的。人可以是退出的。人可以是服药的。药是一种事物。人可以服用某药。\n';
   assert.deepEqual(clash(`${TRIAL}如果某人是退出的，则该人不是服药的。

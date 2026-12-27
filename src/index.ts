@@ -5,7 +5,7 @@ export { compile, Program, type Heading, type Item, type Options, type Problem }
 export const suggest = (p: Program, text: string, lang: 'en' | 'zh'): string[] => next(p.lex, text, lang);
 export { complete } from './lang/suggest.ts';
 export { ask, judge, type Answer, type Finding, type Report, type Todo } from './logic/judge.ts';
-export { render } from './lang/render.ts';
+export { render, unsaid } from './lang/render.ts';
 export { run, type Done, type Run, type RunOptions, type ToolContext, type Tools } from './logic/run.ts';
 export { conflicts, type Conflict } from './logic/conflict.ts';
 export { settle, type Way } from './logic/settle.ts';

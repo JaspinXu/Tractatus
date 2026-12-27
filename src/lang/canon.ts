@@ -19,12 +19,12 @@ interface Names {
   hole?: string;
   /** 已经落座的量词，由外到内：说的时候也要按这个先后。 */
   seated?: string[];
-  /** 量词怎么说：塞进句子里；用“有……的……”；或者起个字母，用“……使得……”。 */
+  /** 量词怎么说：塞进句子里；用“有……的……”；或者起个字母，用“……使得……”，mix 是只有最外面那一层起字母。 */
   style?: Style;
   /** 还没用过的字母。 */
   letters?: string[];
 }
-export type Style = 'in' | 'there' | 'such';
+export type Style = 'in' | 'there' | 'mix' | 'such';
 
 function termToNP(t: Term, names: Names): NP {
   switch (t.t) {
@@ -118,6 +118,7 @@ export function toCond(f: Form, names: Names): Cond {
     case 'and':
     case 'or': {
       const xs = f.fs.filter((x) => !isAuto(x)).map((x) => toCond(x, names));
+      if (!xs.length) throw new Unsayable();
       return xs.length > 1 ? { t: f.t, xs } : xs[0];
     }
     case 'not': {
@@ -127,7 +128,7 @@ export function toCond(f: Form, names: Names): Cond {
       return { t: 'nor', xs: g.t === 'or' ? g.fs.map((x) => toCond(x, names)) : [toCond(g, names)] };
     }
     case 'all': {
-      if (names.style === 'such') return lettered(f, { all: true }, f.f, names, and(...parts(f.when).filter((x) => !isAuto(x))));
+      if (names.style === 'such' || names.style === 'mix') return lettered(f, { all: true }, f.f, inside(names), and(...parts(f.when).filter((x) => !isAuto(x))));
       // “没有一个没有顾客提交的订单”绕了两层；说“对于每个订单甲，有顾客提交甲”
       if (names.style === 'there' && f.when.t === 'true' && f.f.t === 'num' && f.f.op === '>=') return lettered(f, { all: true }, f.f, { ...names, style: 'in' });
       if (names.style && names.style !== 'in') return toCond({ t: 'num', v: f.v, kind: f.kind, when: f.when, f: not(f.f), op: '<=', n: '0' }, names);
@@ -137,7 +138,7 @@ export function toCond(f: Form, names: Names): Cond {
     }
     case 'num': {
       const items = [...parts(f.when), ...parts(f.f)].filter((x, i, all) => !isAuto(x) && all.findIndex((y) => JSON.stringify(y) === JSON.stringify(x)) === i);
-      if (names.style === 'such' && items.length) return lettered(f, { op: f.op, n: f.n }, items.length > 1 ? { t: 'and', fs: items } : items[0], names);
+      if ((names.style === 'such' || names.style === 'mix') && items.length) return lettered(f, { op: f.op, n: f.n }, items.length > 1 ? { t: 'and', fs: items } : items[0], inside(names));
       const make = (r: { rel?: Cond }): NP => (f.op === '<=' && f.n === '0' ? { t: 'none', noun: { kind: f.kind }, ...r } : { t: 'count', op: f.op, n: f.n, noun: { kind: f.kind }, ...r });
       // 主干用最后一个能让它落座的条件，其余的写成定语；都不行就说“有……”
       // “至少 2 个小叶没有批准的订单必须延误”听着像在要求它们延误；说“必须有至少 2 个延误且小叶没有批准的订单”
@@ -153,6 +154,7 @@ export function toCond(f: Form, names: Names): Cond {
   }
 }
 
+const inside = (names: Names): Names => (names.style === 'mix' ? { ...names, style: 'in' } : names);
 /** 起个字母：对于每个商店甲，…… / 有至少 2 个商店甲使得……。 */
 function lettered(f: { v: string; kind: Id }, q: { all?: true; op?: Op; n?: string }, body: Form, names: Names, when: Form = { t: 'true' }): Cond {
   const [letter, ...letters] = names.letters ?? [];
@@ -185,6 +187,23 @@ const together = (cs: Claim[], late: boolean): { mode: Claim['mode']; fs: Form[]
 /** 说的是“每个……”“没有……”。rel：只看带着定语的。 */
 const sweeping = (c: Cond, rel = false): boolean =>
   (c.t === 'pred' ? c.args : c.t === 'cmp' ? [c.a, c.b] : c.t === 'there' ? [c.np] : []).some((x) => { const r = root(x); return (r.t === 'each' || r.t === 'none') && (!rel || !!r.rel); });
+
+/** 几条要求说的是同一位：该顾客不得提交 O1，且不得推荐小安。合成一条，别的结论跟在后面。说的不是同一位，就没有这种说法。 */
+function shared(all: RuleAst['then']): RuleAst['then'] {
+  const who = (c: Cond) => (c.t === 'pred' && !c.order ? c.args[0] : c.t === 'cmp' || c.t === 'isa' ? c.a : c.t === 'has' ? c.of : undefined);
+  const musts = all.filter((x) => x.mode === 'must');
+  const subj = musts.length > 1 ? who(musts[0].c) : undefined;
+  if (!subj || !['ref', 'name'].includes(subj.t) || !musts.every((x) => JSON.stringify(who(x.c)) === JSON.stringify(subj))) throw new Unsayable();
+  const gap: NP = { t: 'gap' };
+  const open = (c: Cond): Cond => (c.t === 'pred' ? { ...c, args: [gap, ...c.args.slice(1)] } : c.t === 'has' ? { ...c, of: gap } : { ...c, a: gap } as Cond);
+  return [{ mode: 'must', c: { t: 'apply', subj, body: { t: 'and', xs: musts.map((x) => open(x.c)) } } }, ...tail(all.filter((x) => x.mode !== 'must'))];
+}
+
+/** 每个结论都是要求，又没法各说各的：必须满足：以下各项都成立：…… */
+function boxed(all: RuleAst['then']): RuleAst['then'] {
+  if (all.length < 2 || !all.every((x) => x.mode === 'must')) throw new Unsayable();
+  return [{ mode: 'must', c: { t: 'and', list: true, xs: all.map((x) => x.c) } }];
+}
 
 /**
  * 几个结论怎么排。说得简单的先说；说不进一行的收在一张表里，放在后面：
@@ -245,7 +264,7 @@ function lowered(s: Extract<Sense, { t: 'rule' }>, overlap: (a: Id, b: Id) => bo
 }
 
 /** 一句话最直白的说法。 */
-export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list = false, style: Style = 'in', lettered = false): RuleAst | AskAst {
+export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list = false, style: Style = 'in', lettered = false, order: 'tail' | 'shared' | 'boxed' = 'tail'): RuleAst | AskAst {
   if (sense.t !== 'rule' && sense.t !== 'ask') throw new Unsayable();
   const s = spell(sense.t === 'rule' && style === 'in' && !lettered ? lowered(sense, overlap) : sense, style);
   if (s.t === 'rule') {
@@ -300,7 +319,7 @@ export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list 
       ...(all?.length && { all }),
       ...(done.length && { after: done.map((f) => toCond(f, ref)) }),
       ...(xs.length && { if: xs.length > 1 || list ? { t: 'and', xs, ...(list && { list }) } : xs[0] }),
-      then: tail(together(s.concls, late.length > 0).map(({ mode, fs }) => ({
+      then: { tail, shared, boxed }[order](together(s.concls, late.length > 0).map(({ mode, fs }) => ({
         mode,
         c: late.reduceRight<Cond>((c, x, i) => {
           const when = i === late.length - 1 ? parts(s.body).filter((g) => !isAuto(g) && about(g)).map((g) => toCond(g, ref)) : [];

@@ -5,6 +5,8 @@
  * 定义句两种语言都写上，译文因此还能一字不差地译回来。
  */
 import type { Item, Program } from './compile.ts';
+import { Fault } from './fault.ts';
+import { explain } from './messages.ts';
 import { SURFACES } from './surfaces.ts';
 import type { DefAst, Lang } from './types.ts';
 
@@ -27,9 +29,23 @@ function both(p: Program, d: DefAst): boolean {
   return ok(L.kinds.get(d.id) ?? L.preds.get(d.id) ?? L.attrs.get(d.id) ?? L.units.get(d.id) ?? L.consts.get(d.id));
 }
 
+/** 说不出来就返回 undefined：收得下却换不了语言，是编译器的毛病（docs/design.md 第 7 节列了知道的几种）。 */
+function said(p: Program, x: Item, lang: Lang): string | undefined {
+  try {
+    return p.say(x, lang);
+  } catch (e) {
+    if (e instanceof Fault && e.code === 'internal') return undefined;
+    throw e;
+  }
+}
+/** 换不了语言的那几句，各说明一行。译文里留着它们的原文。 */
+export const unsaid = (p: Program, lang: Lang, ui = lang): string[] => p.items
+  .filter((x) => x.sense && x.ast && x.ast.t !== 'def' && said(p, x, lang) === undefined)
+  .map((x) => `${x.no}. ${explain(new Fault('internal', { lang }), p.lex, ui).text}`);
+
 export function sentence(p: Program, x: Item, lang: Lang): string {
   if (!x.ast || !x.sense) return x.text;
-  if (x.ast.t !== 'def') return p.say(x, lang);
+  if (x.ast.t !== 'def') return said(p, x, lang) ?? x.text;
   const mine = SURFACES[lang].say(x.ast, p.lex);
   if (!both(p, x.ast)) return mine;
   return `${mine} = ${SURFACES[lang === 'en' ? 'zh' : 'en'].say(x.ast, p.lex)}`;

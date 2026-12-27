@@ -119,6 +119,17 @@ export class Look {
     const at = toks[Math.min(i, toks.length - 1)];
     return [...toks.slice(0, i), ...lexWords(words).map((t) => ({ ...t, a: at.a, b: at.a })), ...toks.slice(i)];
   }
+  /** 换成这几个词，就是一句收得下的话：一处毛病也没有。 */
+  fine(ts: Tok[]): boolean {
+    return SURFACES[this.lang].parse(new Ctx(ts, this.L), '.', false).some((tree) => {
+      try {
+        return readings(tree, this.L).some((r) => !!elaborate(r.ast, this.L));
+      } catch (e) {
+        if (e instanceof Fault) return false;
+        throw e;
+      }
+    });
+  }
   /** 不光读得下来，词和词也对得上。 */
   sound(ts: Tok[]): boolean {
     return SURFACES[this.lang].parse(new Ctx(ts, this.L), '.', false).some((tree) => {

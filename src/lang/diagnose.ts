@@ -10,9 +10,11 @@ import { past } from './forms.ts';
 import type { Ctx } from './grammar.ts';
 import type { Lexicon, Pred } from './lexicon.ts';
 import { Look } from './look.ts';
-import { join, ODD, pieces, type Tok } from './text.ts';
+import { numberEn, numberZh } from './numerals.ts';
+import { join, lex as lexWords, ODD, pieces, type Tok } from './text.ts';
 import { IDIOMS, TRAPS, type Trap } from './traps.ts';
 import type { Id, Lang, Noun, NP, Op } from './types.ts';
+import { pangu } from './zh.ts';
 
 type Check = (x: Look) => Fault | undefined;
 
@@ -379,8 +381,9 @@ const missing: Check = (x) => {
         const [name] = toks.slice(0, i).flatMap((_, k) => L.nameWords(toks, k).filter((h) => L.isa(L.names.get(h.v)!.kind, of)).map((h) => src.slice(toks[k].a, toks[h.i - 1].b))).reverse();
         tries.push([x.pick(`the ${whose}'s`, `该${whose}的`), () => new Fault('bare-attr', { word: upTo(own.i), attr: id, of, whose: name })]);
       };
-      // 又是属性又是一种事物的（保单），先当作事物
-      if (!here.nouns(i).length) bare();
+      // 又是属性又是一种事物的（保单），先当作事物；状态是列举出来的，说的总是谁的状态
+      const thing = here.nouns(i).some((h) => !L.kinds.get(h.v.kind)!.values);
+      if (!thing) bare();
       // 名词可能带着定语：“批准损坏的订单”“refund late orders”，补在定语前面
       if (x.en) {
         const [h] = [0, 1, 2, 3].flatMap((k) => (['sg', 'pl'] as const).flatMap((n) => L.nouns('en', n, toks, i + k).map((h) => ({ ...h, n }))));
@@ -392,7 +395,7 @@ const missing: Check = (x) => {
         const lead = n > i && toks[n - 1].s === '的' && (L.nameWords(toks, i).length || here.nouns(i).length) ? upTo(n) : undefined;
         if (h) for (const d of ['某', '任何']) tries.push([d, () => new Fault('bare-noun', { word: upTo(h.i), noun: h.v, own: lead })]);
       }
-      if (here.nouns(i).length) bare();
+      if (thing) bare();
       for (const [d, fault] of tries) {
         const next = x.put(i, d, toks);
         const got = x.reach(next) - (next.length - toks.length);
@@ -547,8 +550,8 @@ const wordsZh: Check = (x) => {
     const plain = toks[i].s === '被' || (['又', '也'].includes(toks[i].s) && toks.slice(0, i).some((t) => t.s === '既'))
       // 5 本旧书：“本”数的是书，不认得的是“旧”；定义过的“今天”“元”也没有毛病
       || (toks[i - 1]?.k === 'num' && x.phrase(i) >= (x.trap(i)?.n ?? 0)) || x.known(i) >= (x.trap(i)?.n ?? 0)
-      // 二手、三好、零件：那个数字是词的一部分
-      || (/^[零一二两三四五六七八九十百千万亿]$/.test(toks[i].s) && x.isStrange(i + 1));
+      // 二手、零件、过期、过敏：那个字是词的一部分
+      || (x.trap(i)?.n === 1 && !/^[和与及或而]$/.test(toks[i].s) && toks[i + 1]?.k === 'han' && x.isStrange(i + 1));
     const trap = i >= far - 2 && !plain ? x.trap(i) : undefined;
     // “经过审批”是个没定义的词，不能怪里面的“过”
     if (trap && trap.n >= n && (!n || i >= far - 1) && !(lost && trap.n < 2)) return new Fault('trap', { word: x.text(i, i + trap.n), trap: trap.trap }, i);
@@ -574,6 +577,30 @@ const otherPrep: Check = (x) => {
   return undefined;
 };
 /** 未批准的订单、被提交、延误的订单必须退款：没有说是谁。 */
+/** 任何订单，小安都不得提交：东西说在了最前面。放回动词那里就读得懂。 */
+const objectFirst: Check = (x) => {
+  const { toks, L } = x;
+  const det = ['任何', '每一个', '每个', '所有的', '所有'].find((w) => x.has(0, w));
+  const from = det ? pieces(det).length : 0;
+  const comma = toks.findIndex((t) => t.s === ',');
+  for (const { i: at } of [...(det ? x.nouns(from) : L.nameWords(toks, 0)), ...(comma > 0 ? [{ i: comma }] : [])]) {
+    const who = toks[at]?.s === ',' ? at + 1 : at;
+    const must = toks.findIndex((_, i) => i > who && x.has(i, '必须', '不得'));
+    if (must < 0) continue;
+    const no = x.has(must, '不得');
+    for (const p of x.verbs()) {
+      const { parts } = L.verb(p, 'zh');
+      const last = parts.findLast((y) => 'lit' in y && !!y.lit) as { lit: string } | undefined;
+      const n = last ? x.starts(must + 2, last.lit) : 0;
+      if (!n || toks[must + 2 + n] || parts.filter((y) => 'slot' in y).length !== 1) continue;
+      const thing = det ? `${no ? '任何' : '每个'}${x.text(from, at)}` : x.text(0, at);
+      const say = pangu(`${x.text(who, must).replace(/都$/, '')}${no ? '不得' : '必须'}${parts.map((y) => ('lit' in y ? y.lit : thing)).join('')}`);
+      if (x.fine(lexWords(say))) return new Fault('object-first', { thing: x.text(0, at), say }, 0);
+    }
+  }
+  return undefined;
+};
+
 const byWhom: Check = (x) => {
   const { toks, far } = x;
   const verb = (i: number) => Math.max(0, ...x.verbs().map((p) => (x.head(p) ? x.starts(i, x.head(p)!) : 0)));
@@ -657,7 +684,8 @@ const hasOf: Check = (x) => {
     if (!owner || !thing || thing.v.prop || x.far < i - 1 || x.far > end + (before ? 3 : 7)) continue;
     // 照抄作者写的那几个字：超过 3 个延误的订单
     const said = asked ? '' : x.text(i + 1, end).replace(x.pick(/^(?:any|no) /, /^(?:任何|一个|某个?)/), '');
-    const [, limit, n] = x.pick(/^(at least|at most|more than|fewer than|less than|exactly)? ?(\d+) /, /^(至少|至多|最多|超过|不到|恰好|正好)? ?(\d+) ?个/).exec(said) ?? [];
+    const limit = Object.keys(LIMITS).find((w) => x.starts(i + 1, w)) ?? '';
+    const n = x.pick(numberEn, numberZh)({ ...x.c, toks, lex: L, miss: () => [] } as unknown as Ctx, i + 1 + (limit ? x.starts(i + 1, limit) : 0)).at(-1)?.v;
     const np: NP = none ? { t: 'none', noun: thing.v } : { t: 'count', op: n ? LIMITS[limit] ?? '=' : '>=', n: n ?? '1', noun: thing.v };
     const some = !!n || /^(?:an? |多少)/.test(said);
     return new Fault('has-what', { who: owner.who, c: { t: 'there', np }, said: none ? said && x.pick('', `任何${said}`) : some ? said : x.en || !said ? '' : `至少 1 个${said}` }, start);
@@ -669,7 +697,7 @@ const hasOf: Check = (x) => {
 const BOTH: Check[] = [oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, mixedSum, sumEvery, sayHas, hasWho, hasOf, idiom, needsMore, commaAnd, listPlace, listHead, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, ofWhat];
 const CHECKS: Record<Lang, Check[]> = {
   en: [...BOTH, forEvery, wordsEn, theOne, missing],
-  zh: [...BOTH, otherPrep, wordsZh, byWhom, oneWay, missing, sayIs, unknownZh],
+  zh: [...BOTH, otherPrep, wordsZh, objectFirst, byWhom, oneWay, missing, sayIs, unknownZh],
 };
 
 export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang, end: string): Fault {

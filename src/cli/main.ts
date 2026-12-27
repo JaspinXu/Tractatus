@@ -6,7 +6,7 @@ import { createInterface, type Interface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ask, compile, conflicts, judge, render, run, settle, type Conflict, type Program, type Report, type Tools } from '../index.ts';
-import { sentence } from '../lang/render.ts';
+import { sentence, unsaid } from '../lang/render.ts';
 import { lineCol } from '../lang/text.ts';
 import type { Id, Lang } from '../lang/types.ts';
 import { lawsOf } from '../logic/judge.ts';
@@ -288,7 +288,9 @@ async function main(argv: string[]): Promise<number> {
       const rows = p.items.filter((x) => x.logic).map((x) => `${x.no.padEnd(6)} ${x.id}  ${x.logic}`);
       console.log(v.json ? JSON.stringify(p.items.map((x) => ({ no: x.no, id: x.id, text: x.text, logic: x.logic || undefined })), null, 2) : rows.join('\n'));
     } else console.log(v.json ? JSON.stringify(p.items.map((x) => ({ no: x.no, id: x.id, from: x.text, to: sentence(p, x, to) })), null, 2) : render(p, to).trimEnd());
-    return 0;
+    const left = to === 'logic' ? [] : unsaid(p, to, lang);
+    if (left.length) console.error(left.join('\n'));
+    return left.length ? 1 : 0;
   }
   if (cmd === 'words') {
     console.log(v.json ? JSON.stringify(words(p), null, 2) : wordTable(p, lang));

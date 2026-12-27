@@ -40,7 +40,9 @@ export function hung(ast: Ast, lex: Words): Ast[] {
     const from = news.find((y, i) => parts(y.rel).loose.some((z) => (z.hangs === 'after' ? i === news.length - 1 : i === 0)));
     if (!from || news.length < 2) return [x];
     const { loose } = parts(from.rel);
-    return [x, { ...x, xs: x.xs.map((y) => (y.t === 'new' && y !== from ? { ...y, rel: join([...(y.rel ? [y.rel] : []), ...loose]) } : y)) }];
+    // 某延误的订单或某订单：后一个自己带着“某”，前面的定语管不到它
+    const reach = (y: NP): y is Extract<NP, { t: 'new' }> => y.t === 'new' && y !== from && (y.some === 'bare' || loose[0].hangs === 'after');
+    return x.xs.some(reach) ? [x, { ...x, xs: x.xs.map((y) => (reach(y) ? { ...y, rel: join([...(y.rel ? [y.rel] : []), ...loose]) } : y)) }] : [x];
   };
   /** is a member or a student who refers Ann、是推荐小安的会员或是学生 */
   const over = (x: Extract<Cond, { t: 'or' }>): Cond[] => {

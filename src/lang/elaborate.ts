@@ -78,6 +78,8 @@ function meets(x: Form, apart: Form): boolean {
  * 所以“不是小安”只跟着“推荐小安”这半句，不管另外半句；不拆开，这句话就永远不成立。
  */
 function every(all: Extract<Form, { t: 'all' }>): Form {
+  const free = others(all.f);
+  if (free) return every({ ...all, f: free });
   const { v, kind, when, f } = all;
   const parts = f.t === 'and' ? f.fs : [f];
   const autos = parts.filter((x) => isAuto(x) && JSON.stringify(x).includes(`{"t":"var","v":"${v}"}`));
@@ -89,6 +91,24 @@ function every(all: Extract<Form, { t: 'all' }>): Form {
     groups.set(key, { own, fs: [...(groups.get(key)?.fs ?? []), x] });
   }
   return and(...[...groups.values()].map(({ own, fs }): Form => ({ t: 'all', v, kind, when: and(when, ...own), f: and(...fs) })));
+}
+
+/**
+ * 每个顾客都没有推荐小安，或是会员：小安推荐不了自己，“没有推荐小安”在她身上本来就成立，不能反过来要她是会员。
+ * 所以说到每一个的时候，“或”里“没有……”那一支带着的“不是小安”提到外面去，说的就是小安以外的每一个；
+ * 那一支要是说了两样（既没有推荐小安，也没有推荐小博），就分成两条，各管各的。
+ */
+function others(f: Form): Form | undefined {
+  if (f.t !== 'or') return undefined;
+  const apart: Form[] = [];
+  const ways = f.fs.map((x) => {
+    const own = x.t === 'and' ? x.fs.filter(isAuto) : [];
+    const rest = x.t === 'and' ? x.fs.filter((y) => !isAuto(y)) : [];
+    if (!own.length || !rest.length || !rest.every((y) => y.t === 'not')) return [x];
+    apart.push(...own);
+    return rest;
+  });
+  return apart.length ? and(...apart, ...ways.reduce<Form[][]>((out, xs) => out.flatMap((a) => xs.map((x) => [...a, x])), [[]]).map((fs) => or(...fs))) : undefined;
 }
 
 /** 列在一起的几条结论里，“没有延误的订单损坏”和“每个延误的订单都不损坏”是一回事，写成同一个样子。 */
@@ -433,6 +453,8 @@ class Elab {
         // 余额是 0：零不分单位
         [a, b] = [nil(a, b.type), nil(b, a.type)];
         this.comparable(c.op, a.type, b.type);
+        // 5 新元必须低于 10 新元：两边都是写定的数，成不成立早就定了
+        if (!this.asking && fixed(a.x) && fixed(b.x)) throw new Fault('fixed-already');
         // 借款人是该借款人的贷款：“该借款人”要是说这笔贷款自己的借款人，这话就等于没说。
         // 两边都是名字的不管：“O1 的总额不低于 O1 和 O2 的总额”，一个一个地比，头一个就是和自己比
         if (JSON.stringify(a.x) === JSON.stringify(b.x) && /"t":"(role|ref)"/.test(JSON.stringify([c.a, c.b]))) throw new Fault('same-again');
@@ -560,15 +582,18 @@ class Elab {
           lift(f.v, f.kind, c);
           body.push(f.when);
           f = not(f.f);
-        } else if (f.t === 'or' && f.fs.some(same)) {
+        } else if (others(f)) {
+          f = others(f)!;
+        } else if (f.t === 'or' && f.fs.some(same) && !(mode === 'must' && f.fs.every(same))) {
           // “甲就是乙，或者……”：如果甲不是乙，则……
           body.push(...f.fs.filter(same).map((x): Form => ({ ...x, op: '!=' } as Form)));
           f = or(...f.fs.filter((x) => !same(x)));
         } else break;
       }
-      // “每个顾客都是会员，且每个订单都延误”是两条规则，不能共用一个前提
-      if (r.then.length > 1 && vars.length > from) throw new Fault('two-in-one');
-      const parts = f.t === 'and' ? f.fs : [f];
+      // “每个顾客都是会员，且每个订单都延误”是两条规则，不能共用一个前提；不得推荐任何会员且不得推荐小博，且 O2 延误，也是
+      const own = mode === 'must' && f.t === 'and' && f.fs.some((x) => (x.t === 'all' || x.t === 'num') && x.when.t !== 'true');
+      if (r.then.length > 1 && (own || vars.length > from)) throw new Fault('two-in-one');
+      const parts = pieces(f).flatMap((x) => pieces(others(x) ?? x));
       const said = parts.filter((x) => !isAuto(x)).map((x) => (parts.length > 1 ? swept(x) : x));
       const apart = said.map((): Form[] => []);
       for (const y of parts.filter(isAuto)) {
@@ -578,6 +603,8 @@ class Elab {
       }
       return said.map((x, i) => claim(mode, x, apart[i]));
     });
+    // “小安不得推荐某会员，且 O2 延误”：会员提到了句首，O2 延误就平白多了个“如果有会员”。没说到他的那个结论是另一条规则
+    if (banned.some((x) => concls.some(({ f }) => !JSON.stringify(f).includes(`"v":"${x.v}"`)))) throw new Fault('two-in-one');
     // 如果某顾客提交某订单，则该顾客不得提交某订单：连刚说的那个也算，就成了提交了又不许提交；说的是别的订单。
     // “则任何顾客都不得提交该订单”也一样，说的是别的顾客
     for (const x of [...banned, ...late]) for (const y of vars) {
@@ -585,7 +612,8 @@ class Elab {
       if (x !== y && concls.some(({ f }) => f.t === 'not' && body.flatMap((b) => (b.t === 'and' ? b.fs : [b])).some((b) => b.t === 'pred' && JSON.stringify(b) === as(f.f)))) body.push({ t: 'cmp', op: '!=', a: { t: 'var', v: x.v }, b: { t: 'var', v: y.v }, auto: true });
     }
     if (r.unless) body.push(not(this.local(r.unless, { bind: null })));
-    const sense: Sense = { t: 'rule', vars, body: settled(and(...body)), concls: settled(concls) };
+    // “每个顾客都推荐小安且推荐小博”拆开以后是两条，各成一个结论
+    const sense: Sense = { t: 'rule', vars, body: settled(and(...body)), concls: settled(concls).flatMap((c) => pieces(c.f).map((f) => ({ ...c, f }))) };
     this.guards(sense);
     return sense;
   }
@@ -705,6 +733,11 @@ function findNoun(c: Cond, kind: Id): Noun | undefined {
 }
 
 /** 一句话的意思。说不清就抛 Fault。 */
+/** 写定的数，和它们之间的算式。 */
+const fixed = (t: Term): boolean => t.t === 'val' || (t.t === 'calc' && fixed(t.a) && fixed(t.b));
+/** 一层层“且”起来的，摊平成一条一条。 */
+const pieces = (f: Form): Form[] => (f.t === 'and' ? f.fs.flatMap(pieces) : [f]);
+
 export function elaborate(ast: Ast, lex: Lexicon): Sense {
   if (ast.t === 'def') return { t: 'def', ast };
   if (ast.t === 'answer') return { t: 'answer', a: ast.a };

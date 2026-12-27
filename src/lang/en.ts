@@ -272,10 +272,22 @@ const coord: P<Sub> = rule('en.COORD', () => {
   const name = map(only(np1, (s) => root(s.np).t === 'name'), (s) => s.np);
   return map(only(names(alt(some, name), conj), (x) => x.t === 'list' && x.op === 'and' && x.xs.some((y) => root(y).t !== 'name')), (np) => ({ np: { ...np, also: true } as NP, pl: true }));
 });
+/** refers a member or a student：和 by a member or a student 一样，就是把动词各说一遍。 */
+const either: P<Sub> = rule('en.EITHER', () => {
+  const one = map(only(np0, (s) => s.np.t === 'name' || (s.np.t === 'new' && !s.np.letter)), (s) => s.np);
+  // a customer who is a member or a student：a student 接着 is a member 说；另起一样，意思也还是这个
+  const open = (c: Ctx, x: NP): boolean => {
+    const rel = x.t === 'new' ? x.rel : undefined;
+    const last = rel?.t === 'and' || rel?.t === 'or' ? rel.xs.at(-1) : rel;
+    return (last?.t === 'isa' && !last.neg) || (last?.t === 'pred' && !last.neg && !!c.lex.verb(c.lex.preds.get(last.pred)!, 'en').noun);
+  };
+  return (c, i) => map(only(names(one, conj), (x) => x.t === 'list' && x.op === 'or' && x.xs.some((y) => y.t === 'new') && !x.xs.slice(0, -1).some((y) => open(c, y))), sg)(c, i);
+});
 const np2: P<Sub> = alt(np, several, coord);
+const object: P<Sub> = alt(np2, either);
 
 /** 句式：固定的字对上，空位里放名词短语；skip 是从句里挖掉的那个空位。 */
-function pattern(parts: Part[], skip?: number): P<NP[]> {
+function pattern(parts: Part[], skip?: number, loose = false): P<NP[]> {
   return (c, i) => {
     let open: { args: NP[]; i: number }[] = [{ args: [{ t: 'gap' }], i }];
     for (const p of parts) {
@@ -286,7 +298,8 @@ function pattern(parts: Part[], skip?: number): P<NP[]> {
           if (j >= 0) next.push({ args: s.args, i: j });
           else c.miss(s.i, p.lit);
         } else {
-          for (const h of p.slot === skip ? [{ v: sg({ t: 'gap2' }), i: s.i }] : np2(c, s.i)) {
+          const plain = loose ? N('pl')(c, s.i).map((h) => ({ v: { np: { t: 'any', ...h.v, banned: true } as NP, pl: true }, i: h.i })) : [];
+          for (const h of p.slot === skip ? [{ v: sg({ t: 'gap2' }), i: s.i }] : [...object(c, s.i), ...plain]) {
             const args = [...s.args];
             args[p.slot] = h.v.np;
             next.push({ args, i: h.i });
@@ -315,6 +328,12 @@ const verb = (form: VForm, skip?: 'one'): P<Cond> => eachPred('en', (p, v) => {
     return out;
   });
 });
+
+/** must not place late orders、do not refund late orders：前面什么也没写，禁止的就是随便哪一个。 */
+const unnamed = (form: 'base' | 'bases'): P<Cond> => rule(`en.UNNAMED.${form}`, () => eachPred('en', (p, v) => {
+  const yes = inflect(v, form);
+  return yes ? [map(only(pattern(yes, undefined, true), (args) => args.some((x) => x.t === 'any' && x.banned)), (args): Cond => ({ t: 'pred', pred: p.id, args, ...mention(v.parts) }))] : [];
+}));
 
 const COMPARE: [string, Op][] = [
   ...SYMBOLS,
@@ -559,24 +578,31 @@ const you: NP = { t: 'you' };
 const isAction = (c: Ctx, x: Cond) => x.t === 'pred' && c.lex.preds.get(x.pred)!.action;
 const actions = (p: P<Cond>, bare?: 'en'): P<Concl> => (c, i) => p(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { mode: 'do', c: fill(h.v, you), ...(bare && { bare }) }, i: h.i }));
 const order: P<Concl> = alt(
-  actions(alt(act('base'), seq([kw('do not'), act('base')], (_, x) => negate(x)!)), 'en'),
-  actions(alt(seq([kw('you must'), act('base')], (_, x) => x), seq([kw('you must not'), act('base')], (_, x) => negate(x)!))),
+  actions(alt(act('base'), seq([kw('do not'), alt(act('base'), unnamed('base'))], (_, x) => negate(x)!)), 'en'),
+  actions(alt(seq([kw('you must'), act('base')], (_, x) => x), seq([kw('you must not'), alt(act('base'), unnamed('base'))], (_, x) => negate(x)!))),
 );
 
 /** must place O1 and must not refer Ann：一个主语，几条要求 */
-const duties = (f: VForm): P<Cond> => map(only(many(alt(seq([MUST, vp1(f)], (_, c) => c), map(only(seq([MUST_NOT, vp1(f)], (_, c) => ban(c)), Boolean), (c): Cond => c!)), kw('and')), (xs) => xs.length > 1), (xs): Cond => ({ t: 'and', xs }));
+const duties = (f: VForm): P<Concl> => map(
+  only(many(alt(seq([MUST, vp1(f)], (_, c) => ({ c, not: false })), map(only(seq([MUST_NOT, vp1(f)], (_, c) => ban(c)), Boolean), (c) => ({ c: c!, not: true }))), kw('and')), (xs) => xs.length > 1),
+  (xs): Concl => ({ mode: 'must', ...(xs.every((x) => x.not) && { not: true }), c: { t: 'and', xs: xs.map((x) => x.c) } }),
+);
 const must: P<Concl> = alt(
   bind(only(np2, (s) => subject(s) && root(s.np).t !== 'none'), (s) => alt(
     seq([MUST, vp(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
-    map(duties(s.pl ? 'bases' : 'base'), (c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
-    seq([MUST_NOT, vp1(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', not: true, c: fill(negate(c)!, s.np) })),
+    map(duties(s.pl ? 'bases' : 'base'), (x): Concl => ({ ...x, c: fill(x.c, s.np) })),
+    seq([MUST_NOT, alt(vp1(s.pl ? 'bases' : 'base'), unnamed(s.pl ? 'bases' : 'base'))], (_, c): Concl => ({ mode: 'must', not: true, c: fill(negate(c)!, s.np) })),
     // must not be both damaged and late：不许两样都有
     seq([MUST_NOT, twofold(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', not: true, c: fill({ t: 'or', xs: c.xs.map((x) => negate(x)!) }, s.np) })),
-    // must not be damaged or refundable：两样都不许，还是不许都……？
-    seq([MUST_NOT, alt(only(together(s.pl ? 'bases' : 'base'), (c) => c.t !== 'mixed'), parallel(s.pl ? 'bases' : 'base'))], (_, c): Concl => ({ mode: 'must', not: true, c: fill({ ...(c as Cond & { t: 'and' }), xs: (c as { xs: Cond[] }).xs.map((x) => negate(x)!), either: 'list-not' }, s.np) })),
+    // must not be damaged and refundable：两样都不许，还是不许都……？
+    seq([MUST_NOT, alt(only(together(s.pl ? 'bases' : 'base'), (c) => c.t !== 'mixed'), parallel(s.pl ? 'bases' : 'base'))], (_, c): Concl => {
+      // must not be damaged or late：两样都不许
+      const xs = (c as { xs: Cond[] }).xs.map((x) => negate(x)!);
+      return { mode: 'must', not: true, c: fill(c.t === 'or' ? { t: 'and', xs } : { ...(c as Cond & { t: 'and' }), xs, either: 'list-not' }, s.np) };
+    }),
   )),
   // No order may be damaged and late：两样都不许，还是不许两样都有？
-  seq([only(np2, (s) => { const r = root(s.np); return r.t === 'none' || (r.t === 'list' && !!r.none); }), kw('may'), alt(map(vp('base'), (c): Cond => (c.t === 'and' && !c.joint ? { ...c, either: 'list-not' } : c)))], (s, _, c): Concl => ({ mode: 'must', not: true, may: true, c: fill(c, s.np) })),
+  seq([only(np2, (s) => { const r = root(s.np); return r.t === 'none' || (r.t === 'list' && !!r.none); }), kw('may'), alt(map(vp('base'), (c): Cond => (c.t === 'and' && !c.joint ? { ...c, either: 'list-not' } : c)), unnamed('base'))], (s, _, c): Concl => ({ mode: 'must', not: true, may: true, c: fill(c, s.np) })),
   // No more than 5 orders may be late：至多 5 个
   bind(only(np0, (s) => s.np.t === 'count' && ['<=', '<'].includes(s.np.op)), (s) => seq([kw('may'), vp(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', may: true, c: fill(c, s.np) }))),
   // No customer must …：只是说没有这个要求
@@ -596,7 +622,8 @@ const concls = alt(many(concl, andSep), orClaim);
 const unless = seq([opt(kw(',')), kw('unless'), S], (_, __, c) => c);
 
 const after: P<Cond[]> = (() => {
-  const done: P<Cond> = (c, i) => act('base')(c, i).filter((h) => isAction(c, h.v)).map((h) => ({ v: { ...fill(h.v, you), done: true } as Cond, i: h.i }));
+  // After you refund no order：什么也没做，不是一步
+  const done: P<Cond> = (c, i) => act('base')(c, i).filter((h) => isAction(c, h.v) && !(h.v as Extract<Cond, { t: 'pred' }>).args.some((x) => root(x).t === 'none')).map((h) => ({ v: { ...fill(h.v, you), done: true } as Cond, i: h.i }));
   return seq([kw('after you'), many(done, kw('and')), kw(',')], (_, xs) => xs);
 })();
 const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond; unless?: Cond; early?: boolean }> = (() => {
@@ -1064,7 +1091,9 @@ export class Say {
       case 'isa': {
         if (be === null) throw new Unsayable();
         const n = this.noun({ kind: c.kind }, isPlural(form) ? 'pl' : 'sg');
-        return [be, c.neg ? 'not' : '', isPlural(form) ? '' : article(n), n].filter(Boolean).join(' ');
+        // must not be a gold customer：“不”在 be 前面
+        const no = !c.neg ? [be] : form === 'base' || form === 'bases' ? ['not', be] : [be, 'not'];
+        return [...no, isPlural(form) ? '' : article(n), n].filter(Boolean).join(' ');
       }
       case 'has': {
         if (form === 'be' || form === 'bes') throw new Unsayable();

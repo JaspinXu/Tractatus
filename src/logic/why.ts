@@ -113,7 +113,7 @@ export class Teller {
       return { t: 'new', noun };
     };
     const none = (x: Form) => x.t === 'num' && x.op === '<=' && x.n === '0';
-    const ways = (['in', 'there', 'such'] as Style[]).map((style) => () => toCond(f, { of: name, style, letters: [...'ABCDEFGH'], raw: (v) => this.np(v) }));
+    const ways = (['in', 'there', 'mix', 'such'] as Style[]).map((style) => () => toCond(f, { of: name, style, letters: [...'ABCDEFGH'], raw: (v) => this.np(v) }));
     // 没有哪个订单是没有人批准的 → 对于每个订单甲，至少 1 个员工批准甲
     if (f.t === 'num' && none(f) && (none(f.f) || (f.f.t === 'all' && f.f.f.t === 'not'))) ways.unshift(() => {
       const of = (v: string): NP => (v === f.v ? { t: 'ref', letter: 'A' } : name(v));
@@ -153,9 +153,11 @@ export class Teller {
   }
   /** 要求，说成半句话：该学生必须选至少 1 个课程。 */
   private must(f: Form, env: Env): string {
-    for (const style of ['in', 'there', 'such'] as Style[]) {
+    for (const style of ['in', 'there', 'mix', 'such'] as Style[]) {
       try {
         const c = toCond(f, { of: (v) => this.known(v, env), style, letters: [...'ABCDEFGH'], raw: (v) => this.np(v) });
+        // “至多 1 个员工必须批准”听着像只要求 1 个；说成“必须有至多 1 个员工批准”
+        if (style === 'in' && c.t === 'pred' && c.args[0].t === 'count' && c.args[0].op === '<=') continue;
         const s = SURFACES[this.lang].say({ t: 'rule', then: [{ mode: 'must', c }] }, this.p.lex).replace(/[.。]$/, '');
         return cap(s);
       } catch (e) {
@@ -349,7 +351,7 @@ export class Teller {
   }
   /** 这个量实际是多少。里面套着量词说不进一句话的，换别的句式；都不行就写成式子。 */
   private valued(a: Term, v: V, env: Env): string {
-    for (const style of ['in', 'there', 'such'] as Style[]) {
+    for (const style of ['in', 'there', 'mix', 'such'] as Style[]) {
       try {
         return this.clause(toCond({ t: 'cmp', op: '=', a, b: { t: 'raw', v } }, { of: (x) => this.known(x, env), raw: (x) => this.np(x, a), style, letters: [...'ABCDEFGH'] }));
       } catch (e) {

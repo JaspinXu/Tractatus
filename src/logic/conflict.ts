@@ -755,7 +755,7 @@ function torn(q: Search, kinds: Map<string, Id>, a: Law, b: Law): Tear | null {
   if (x?.least !== undefined && y?.most !== undefined) {
     // 要的是说定了的一件事，那边不许：“每个发布都必须经过评审”“冻结的发布不得经过评审”
     if (x.one) {
-      if (y.most > 0) return null;
+      if (y.most > 0) return crowd(q, kinds, a, ra, rb, y, said);
       const no = y.one ?? y.all.find((f) => f.t === 'pred' && x.one!.t === 'pred' && f.p === x.one!.p);
       const args = (f: typeof x.one) => (f.t === 'pred' ? f.xs : [f.x]);
       if (!no || no.t !== x.one.t || (no.t === 'pred' ? no.p !== (x.one as typeof no).p || !!no.done !== !!(x.one as typeof no).done : (no as { f: Id }).f !== (x.one as { f: Id }).f)) return null;
@@ -791,6 +791,30 @@ function torn(q: Search, kinds: Map<string, Id>, a: Law, b: Law): Tear | null {
     }
   }
   return null;
+}
+/**
+ * “每个审批员都必须批准每笔贷款”，那边“每笔贷款至多 1 个审批员批准”：一位还行，多一位就做不到了。
+ * 那边许 n 个，这边就摆出 n + 1 个来。
+ */
+function crowd(q: Search, kinds: Map<string, Id>, a: Law, ra: Rule, rb: Rule, y: Demand, said: boolean): Tear | null {
+  const one = (r: Rule) => ((r.head as Extract<Head, { t: 'need' }>).f as Demand['one'])!;
+  const first = one(ra);
+  const no = y.all.find((f): f is Extract<Form, { t: 'pred' }> => f.t === 'pred' && first.t === 'pred' && f.p === first.p && !!f.done === !!first.done);
+  if (!y.v || y.most! > 3 || !no || first.t !== 'pred') return null;
+  const at = no.xs.findIndex((t) => t.t === 'var' && t.v === y.v);
+  const who = first.xs[at];
+  // 数的那一位，要是“每一个”里随便哪一个，别处没有把他说定
+  if (at < 0 || who?.t !== 'var' || first.xs.some((t, i) => i !== at && about(t, who.v)) || !q.lex.isa(kinds.get(who.v)!, y.kind!)) return null;
+  const all = [ra, ...Array.from({ length: y.most! }, () => q.fresh(a.rule, kinds))];
+  const each = all.map((r) => (one(r) as typeof first).xs);
+  const eq = (op: '=' | '!=', x: Term, z: Term): Extract<Form, { t: 'cmp' }> => ({ t: 'cmp', op, a: x, b: z });
+  const as = (f: Form, t: Term): Form => JSON.parse(JSON.stringify(f).replaceAll(JSON.stringify({ t: 'var', v: y.v }), JSON.stringify(t)));
+  return {
+    same: each.flatMap((xs) => xs.flatMap((t, i) => (i === at ? [] : [eq('=', t, no.xs[i])]))),
+    given: [...all.map((r) => r.body), rb.body, ...each.flatMap((xs) => y.all.filter((f) => f !== no).map((f) => as(f, xs[at]))), ...each.flatMap((xs, i) => each.slice(0, i).map((zs) => eq('!=', zs[at], xs[at])))],
+    asks: [and(...all.map(one)), (rb.head as Extract<Head, { t: 'need' }>).f],
+    said, also: [],
+  };
 }
 /** 里面数了个数、加了合计：那是大家做出来的，不是给定的，不能拿它来造“做不到”的情形。 */
 const hasSum = (t: Term) => JSON.stringify(t).includes('"t":"agg"');
@@ -940,7 +964,7 @@ function describe(p: Program, w: World, b: { things: Thing[]; told: Told[] }, la
     if (!facts.includes(x)) facts.push(x);
   }
   facts.push(...told.filter(isDone).map(say));
-  for (const x of own) if (!seen.has(x.v)) facts.unshift(t.clause({ t: 'there', np: alias(x.v)! }));
+  facts.unshift(...own.filter((x) => !seen.has(x.v)).map((x) => t.clause({ t: 'there', np: alias(x.v)! })));
   const last = told.filter(isDone).length;
   const scene = facts.map((f, i) => {
     if (!i) return f;

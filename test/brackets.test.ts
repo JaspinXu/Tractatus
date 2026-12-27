@@ -174,11 +174,15 @@ const ZH = (() => {
 
 // ── 对一遍 ──
 
-/** 每一种都查要好几分钟，平时隔几句抽一句；BRACKETS=1 一句不漏。 */
+/**
+ * 每一种都查要一个多小时，平时隔几句抽一句。BRACKETS=1 一句不漏；分给几个进程一起查：
+ * BRACKETS=zh:1/4 只查中文的第 1 份（共 4 份）。
+ */
+const [, only, part = '1', of = '1'] = /^(?:(en|zh):)?(?:(\d+)\/(\d+))?/.exec(process.env.BRACKETS ?? '') ?? [];
 const MANY = process.env.BRACKETS ? Infinity : 1500;
-const sample = <T,>(xs: T[]): T[] => { const step = Math.max(1, Math.ceil(xs.length / MANY)); return xs.filter((_, i) => i % step === 0); };
+const sample = <T,>(xs: T[]): T[] => { const step = MANY === Infinity ? +of : Math.max(1, Math.ceil(xs.length / MANY)); return xs.filter((_, i) => i % step === (MANY === Infinity ? +part - 1 : 0)); };
 
-for (const [lang, G] of [['en', EN], ['zh', ZH]] as const) {
+for (const [lang, G] of ([['en', EN], ['zh', ZH]] as const).filter(([lang]) => !only || lang === only)) {
   /** 一句话 → 它的几种意思（在每种情形里成不成立）。 */
   const said = new Map<string, Set<string>>();
   for (const [a, v] of upto(2, (n) => upto(n, (k) => G.who(k).flatMap((x) => G.how(n - k).map((y): [Who, How] => [x, y]))))) {

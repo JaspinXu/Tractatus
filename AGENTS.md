@@ -21,7 +21,7 @@
 
 ```bash
 npm install                      # 顺带构建
-npm test                         # 全部测试（约 2 分钟）
+npm test                         # 全部测试（约 3 分钟）
 npm run typecheck
 npm run build                    # dist/cli.js、dist/index.js、dist/tractatus.html（网页版，单个文件，双击就能开）
 npm run figures                  # 重画 docs/media/*.svg
@@ -30,7 +30,8 @@ FUZZ=60000 node --test test/roundtrip.test.ts      # 随机造句的互译，跑
 WORLDS=20000 node --test test/exhaustive.test.ts   # 矛盾查找器对照穷举
 WORLDS=1500 node --test test/engine.test.ts        # 求值引擎对照一个又慢又笨的
 GARBAGE=20000 node --test test/garbage.test.ts     # 乱写的文字也不能崩
-BRACKETS=1 node --test test/brackets.test.ts test/sums.test.ts   # 三十万句、八万个算式的每一种断法（平时抽着查；全查约半小时）
+BRACKETS=1 node --test test/brackets.test.ts test/sums.test.ts   # 三十万句、八万个算式的每一种断法（平时抽着查；全查一个多小时）
+BRACKETS=zh:1/8 node --test test/brackets.test.ts                 # 分给几个进程一起查：中文的第 1 份，共 8 份
 node src/cli/main.ts check examples/refund-draft.tract
 ```
 
@@ -83,6 +84,7 @@ bench/    模型实验：材料、跑法、结果、报告     scripts/  构建�
 - `docs/language.md`、README、技能说明里的 ```` ```tractatus ```` 例子和 ```` ```console ```` 命令由 `test/docs.test.ts` 核对；写错了测试会红。
 - README 开头两段（中文、英文）是作者的原话，一个字都不要改。
 - 引用《逻辑哲学论》用 Ogden 1922 英译和 1921 德文原文（均在公共领域），不要凭记忆引。
+- 语言在第十四轮定稿（2026-12-27）。知道而没有修的毛病列在 docs/design.md 第 7 节；再修之前先看那张表，修掉一条就划掉一条。
 - 对外说法要守住：受控语言加逻辑不是我们发明的（ACE、Logical English、GF 都在前面），见 docs/design.md 第 6 节。
 - 实验数字只从 `bench/results/` 来，不手填。`bench/tasks.ts` 里 held 那组跑过之后，不为它改语言；要再改，就另出新题。
 - 跑实验的密钥只从环境变量读，绝不写进仓库、日志或提交。

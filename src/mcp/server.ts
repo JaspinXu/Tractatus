@@ -5,6 +5,7 @@ import * as z from 'zod/v4';
 import { asset } from '../cli/files.ts';
 import { toJson } from '../cli/report.ts';
 import { ask, compile, conflicts, judge, render } from '../index.ts';
+import { unsaid } from '../lang/render.ts';
 import { lineCol } from '../lang/text.ts';
 
 const TEXT = z.string().describe('The whole text in Tractatus, definitions included.');
@@ -42,7 +43,8 @@ function createServer(): McpServer {
   }, async (a) => {
     const p = compile(a.text);
     if (p.problems.length) return text(p.problems.map((x) => `${x.line}:${x.col} ${x.text}`).join('\n'), true);
-    return text(render(p, a.in));
+    // 换不了语言的句子留着原文，另说明一行
+    return text([render(p, a.in), ...unsaid(p, a.in)].join('\n'));
   });
   return server;
 }

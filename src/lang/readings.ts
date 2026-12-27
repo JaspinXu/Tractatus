@@ -80,6 +80,12 @@ const plain = (n: Full): { noun: Noun; rel?: Cond } => ({ noun: n.noun, ...(n.re
 const none = (n: Full): NP => ({ t: 'none', ...plain(n) });
 /** 至少一个。 */
 const one = (n: Full): NP => ({ t: 'count', op: '>=', n: '1', ...plain(n) });
+/** 不得推荐某会员或某学生：禁止的话里，说的是随便哪个会员、随便哪个学生。 */
+const anyOf = (x: List): List => (x.op === 'or' && x.xs.some((y) => y.t === 'new') ? { ...x, xs: x.xs.map((y) => {
+  if (y.t !== 'new' || y.letter) return y;
+  if (y.some === 'certain') throw new Fault('needs-name', { noun: y.noun });
+  return { t: 'any', ...plain(y) };
+}) } : x);
 const isWhole = (x: NP): boolean => { const r = root(x); return r.t === 'each' && !!r.whole; };
 type Full1 = Extract<NP, { noun: Noun; rel?: Cond }>;
 /** 这个名词短语里，带着“每个顾客提交的”这种定语的那一个。“任何顾客提交的”另有办法（any），除非后面写了“都”。 */
@@ -558,6 +564,8 @@ class Expand {
     // neither Ann nor Bob：两个都不
     if (no) {
       // Neither Ann nor Bob does not place every order、O1 is not placed by neither Ann nor Bob：绕了几层，谁也说不准
+      // No customer may refer neither Ann nor Bob：也是两层“不”
+      if (at > 0 && ['none', 'notall'].includes(root(xs[0]).t)) throw new Fault('list-mixed');
       if (denies(c) && (at > 0 || xs.some((x, i) => i !== at && (opens(x) || x.t === 'list')))) throw new Fault('list-mixed');
       const yes = refill(c, xs.map((x, i) => (i === at ? { ...more, op, xs: names, all: '都' } : x)));
       const no = negate(yes);
@@ -603,7 +611,9 @@ class Expand {
     if (said) return this.cond(all('and'), pos);
     // 超过 O1 的总额和 O2 的总额：两个都超过，还是超过加起来的？
     if (c.t === 'cmp' && op === 'and' && at === 1 && !['=', '!='].includes(c.op)) return again('each-or-sum', all('and'), { ...c, b: { t: 'calc', op: '+', xs: names } });
-    if (not) return again('list-not', all('and'), all('or'));
+    // 不得推荐会员或学生：会员一个都不许，学生一个都不许
+    const never = (x: NP): Cond => { const no = put(x, { t: 'gap' }); return x.t === 'any' ? refill(negate(no)!, fields(no).map((y, i) => (i === at ? { t: 'none', ...plain(x) } : y))) : no; };
+    if (not) return c.ban && op === 'or' ? this.cond({ t: 'apply', subj: xs[0], body: { t: 'and', xs: names.map(never) } }, pos) : again('list-not', all('and'), all('or'));
     if (kindOf(xs[0]) === 'none' && op === 'and') return again('list-not', all('or'), all('and'));
     return this.cond(all(op), pos);
   }
@@ -709,6 +719,7 @@ class Expand {
     const twins = c.t === 'cmp' && c.a.t === 'attr' && c.b.t === 'attr' && c.a.attr === c.b.attr;
     const up = (x: NP, k: number): NP => {
       const r = root(x);
+      if (k && r.t === 'list') return anyOf(r) === r ? x : reroot(x, anyOf(r));
       if (r.t !== 'new' || r.some === 'there' || r.some === 'bare') return x;
       if (twofold && k && !r.letter && !r.some) return reroot(x, { t: 'any', ...plain(r) });
       if (r.some === 'certain') throw new Fault('needs-name', { noun: r.noun });
@@ -726,6 +737,7 @@ class Expand {
       if (!['pred', 'cmp', 'isa', 'has'].includes(x.t)) return x;
       return refill(x, fields(x).map((y, k) => {
         const r = root(y);
+        if (k && r.t === 'list') return anyOf(r) === r ? y : reroot(y, anyOf(r));
         if (r.t !== 'new' || r.letter || r.some) return y;
         return JSON.stringify(later).includes(`{"t":"ref","noun":${JSON.stringify(r.noun)}}`) ? up(y, k) : reroot(y, { t: 'any', ...plain(r) });
       }));
@@ -819,6 +831,9 @@ class Expand {
     if (c.t !== 'pred') return as(this.cond(c, 'concl'));
     const xs = fields(c);
     const at = (t: NP['t']) => xs.findIndex((x) => root(x).t === t);
+    // 不要为 O1 或 O2 退款：两样都不要
+    const either = c.neg ? xs.findIndex((x) => x.t === 'list' && x.op === 'or') : -1;
+    if (either > 0) return as(this.cond({ t: 'and', xs: anyOf(xs[either] as List).xs.map((y) => refill(c, xs.map((x, i) => (i === either ? y : x)))), apart: true }, 'concl'));
     if (c.neg && at('list') > 0) throw new Fault('not-every-do');
     if (!c.neg) return at('new') < 0 ? as(this.cond(c, 'concl')) : [{ v: { mode: 'do', c } }];
     // 不要为每个订单退款：一个都不退，还是不必全退？
@@ -993,7 +1008,7 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
       if (who?.t === 'count') return e.tooMany(x.c).map((c) => ({ ...x, c }));
       const { c, all } = e.free(x.c, ast.unless);
       front.push(...all);
-      return [{ ...x, c }];
+      return [{ ...x, c: { ...c, ban: true as const } }];
     }).map((xs) => xs.flatMap((x) => each(x.mode === 'do' ? e.commands(x.c) : each(e.cond(x.c, 'concl'), (c): Concl => ({ mode: x.mode, c })), (y): Item => ({ k: 'then', ...y }))
       .map((y) => (xs.length > 1 ? { ...y, code: xs[0].not ? 'not-count' : 'any' } : y)))),
     ...(ast.unless ? [each(e.cond(ast.unless, 'intro'), (c): Item => ({ k: 'unless', c }))] : []),
@@ -1002,9 +1017,17 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
   const out = fronts.length > 1 ? fronts.flatMap((f) => product(items).map((x) => ({ ...x, code: 'each-own', heads: f }))) : product(items);
   // 条件之外的“某”：心里有数的那一个，还是随便哪个都行？
   if (alone(out)) for (const x of ast.then) if (x.mode === 'must') unnamed(x.c);
+  /** 小安必须提交 O1 和 O2，除非……：本来就是一个结论，不拆成两个，“除非”两个都管。 */
+  const split = (c: Cond, one = ast.then.length === 1 && !!ast.unless): Cond[] => {
+    if (c.t !== 'and' || !c.apart) return [c];
+    if (!one) return c.xs;
+    const [who, ...rest] = c.xs.map(subjectOf);
+    const same = who && rest.every((x) => JSON.stringify(x) === JSON.stringify(who));
+    return [same ? { t: 'apply', subj: who, body: { t: 'and', xs: c.xs.map((x) => refill(x, fields(x).map((y, i) => (i ? y : { t: 'gap' })))) } } : { t: 'and', xs: c.xs }];
+  };
   return (out as (V<Item[]> & { heads?: NP[] })[]).map(({ v, code, ahead, after, heads = ast.all }) => {
     const { if: _, unless: __, ...rest } = ast;
-    const rule: RuleAst = { ...rest, ...((heads || front.length) && { all: [...(heads ?? []), ...front] }), then: v.flatMap((x) => (x.k === 'then' ? (x.c.t === 'and' && x.c.apart ? x.c.xs : [x.c]).map((c) => ({ mode: x.mode, c })) : [])) };
+    const rule: RuleAst = { ...rest, ...((heads || front.length) && { all: [...(heads ?? []), ...front] }), then: v.flatMap((x) => (x.k === 'then' ? split(x.c).map((c) => ({ mode: x.mode, c })) : [])) };
     for (const x of v) if (x.k !== 'then') rule[x.k] = x.c;
     // 结论里托出来的，放到条件的最后引入
     if (ahead?.length) rule.if = all(rule.if, ...ahead, ...(after ?? []));

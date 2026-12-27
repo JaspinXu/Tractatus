@@ -49,6 +49,16 @@ test('空的文字、只有注的文字：没有问题，也不出错', () => {
   }
 });
 
+test('say：换不了语言的那一句留着原文，说明一行，退出码 1，不抛调用栈', () => {
+  // docs/design.md 第 7 节列着的一种
+  const text = 'A customer is a kind of thing. = 顾客是一种事物。\nAn order is a kind of thing. = 订单是一种事物。\nA customer can place an order. = 顾客可以提交订单。\nYou can refund an order. = 你可以为订单退款。\n你为哪些顾客提交的订单甲退款？';
+  const r = cli(['say', '-', '--in', 'en'], text);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /你为哪些顾客提交的订单甲退款？/);
+  assert.match(r.err, /^5\. I could not say this again in English/);
+  assert.doesNotMatch(r.err, /at .*\.ts:/);
+});
+
 test('ask、say、words', () => {
   assert.equal(cli(['ask', 'examples/refund.tract', 'Which orders are refundable?']).out.trim(), 'O1 and O3.');
   assert.equal(cli(['ask', 'examples/refund.tract', '小安是会员吗？']).out.trim(), '是。');

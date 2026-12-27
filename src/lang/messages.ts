@@ -97,7 +97,9 @@ class Show {
       mine = more && (c.t === 'pred' ? { ...c, args: [y, ...c.args.slice(1)] } : c.t === 'cmp' || c.t === 'isa' ? { ...c, a: y } : c.t === 'apply' ? { ...c, subj: y } : c.t === 'has' ? { ...c, of: y } : undefined);
     }
     const own = mine && tried(() => { const said = must ? say.concl({ mode: 'must', c: mine }) : say.clause(mine); return lang === 'zh' ? pangu(said) : said; });
-    return { who: say.np(he), no, ...(world && { world }), ...(own && { mine: own }) };
+    // 英文的 Ann and Bob 单说有两说，要写 both；这里只是叫出名字
+    const called = he.t === 'list' ? he.xs.map((x) => say.np(x)).join(lang === 'en' ? ` ${he.op} ` : he.op === 'and' ? '和' : '或') : tried(() => say.np(he)) ?? '';
+    return { who: called, no, ...(world && { world }), ...(own && { mine: own }) };
   }
   /** 某顾客有超过 3 个订单 → 该顾客提交超过 3 个订单。 */
   relate({ who, c, said }: { who?: NP; c?: Extract<Cond, { t: 'there' }>; said?: string }): string | undefined {
@@ -145,6 +147,8 @@ const q = (s: string) => `“${s}”`;
 /** 两段原文接起来：汉字挨着汉字不空格。 */
 const apart = (x: string, y: string) => (/\p{Script=Han}$/u.test(x) && /^\p{Script=Han}/u.test(y) ? x + y : `${x} ${y}`);
 const stop = (s: string, mark: string) => (/[?？]$/.test(s) ? s : s + mark);
+/** 拿一样东西和光秃秃的一个数比：多半说的是有几个。 */
+const howMany = (a: Args): boolean => a.a.k === 'obj' && a.b.k === 'num' && !a.b.dim;
 const each = (xs: string[], or: string) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(or === '、' ? '、' : ', ')}${or === '、' ? '、' : ' or '}${xs.at(-1)}`);
 
 /** 两种读法分在哪里。 */
@@ -367,6 +371,11 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `${q(a.word)}: by whom, and to what? Say it in full, for example “${s.whole(a.pred)}”.`,
     zh: (a, s) => `${q(a.word)}：是谁做，对什么做？写完整，例如“${s.whole(a.pred)}”。`,
   },
+  'object-first': {
+    ref: '4.032',
+    en: (a) => `Put ${q(a.thing)} next to its verb: ${q(a.say)}.`,
+    zh: (a) => `把${q(a.thing)}放回动词那里说：${q(a.say)}。`,
+  },
   'list-apart': {
     ref: '3.25',
     en: () => 'Say it of each in turn, with its own verb: “After you refund O1 and refund O2, …”.',
@@ -474,8 +483,8 @@ const TEXTS: Record<string, Text> = {
   },
   'not-comparable': {
     ref: '5.5303',
-    en: (a, s) => `${cap(s.type(a.a))} is never ${s.type(a.b)}; comparing them says nothing.${s.numbers(a.a, a.b).length ? ` Do you mean its ${each(s.numbers(a.a, a.b), 'or')}?` : ''}`,
-    zh: (a, s) => `${s.type(a.a)}不会是${s.type(a.b)}，拿来比较什么也没说。${s.numbers(a.a, a.b).length ? `说的是它的${s.numbers(a.a, a.b).join('，还是')}吗？写出来：“${s.numbers(a.a, a.b)[0]}超过……的${s.type(a.a)}”。` : ''}`,
+    en: (a, s) => `${cap(s.type(a.a))} is never ${s.type(a.b)}; comparing them says nothing.${s.numbers(a.a, a.b).length ? ` Do you mean its ${each(s.numbers(a.a, a.b), 'or')}?` : howMany(a) ? ` Do you mean how many there are? “the number of ${s.nouns({ kind: a.a.kind })} that … is more than 5”.` : ''}`,
+    zh: (a, s) => `${s.type(a.a)}不会是${s.type(a.b)}，拿来比较什么也没说。${s.numbers(a.a, a.b).length ? `说的是它的${s.numbers(a.a, a.b).join('，还是')}吗？写出来：“${s.numbers(a.a, a.b)[0]}超过……的${s.type(a.a)}”。` : howMany(a) ? `说的是有几个吗？写“……的${s.noun({ kind: a.a.kind })}的数量超过 5”；要说其中的几个，个数写在最前面：“至少 2 个……的${s.noun({ kind: a.a.kind })}”。` : ''}`,
   },
   'no-order': {
     ref: '2.0141',
@@ -523,6 +532,11 @@ const TEXTS: Record<string, Text> = {
     ref: '5.5303',
     en: () => 'Both sides are the very same thing, so this says nothing. If you mean another one, introduce it first: “For every …, …”, or with a letter: “every order A …, order B …”.',
     zh: () => '两边说的是同一个，这话等于没说。说的是另一个，就先把它引出来：“对于每个……，……”，或者起个字母：“订单甲……订单乙……”。',
+  },
+  'fixed-already': {
+    ref: '4.461',
+    en: () => 'Both sides are fixed values, so this is settled before anything happens and says nothing. Compare something that can differ: “the order\'s total is less than 10 SGD”.',
+    zh: () => '两边都是写定的数，成不成立早就定了，这句话什么也没说。拿会变的东西来比：“该订单的总额低于 10 新元”。',
   },
   'not-itself': {
     ref: '5.53',

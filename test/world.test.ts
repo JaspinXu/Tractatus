@@ -339,3 +339,18 @@ A1 and A2 are loans. A1 is flagged. A2 is flagged. A2 is a mortgage. A2 is old.`
   assert.deepEqual(r.clashes.map((c) => c.items.map((i) => r.program.items[i].no).join('×')), ['6×7', '6×8']);
   assert.deepEqual([r.sound, r.todo.map((t) => t.text)], [false, ['Freeze A1.']], '又说做又说不做的，不列进要做的');
 });
+
+test('推荐不了自己：“没有推荐小安”在小安身上本来就成立，不能算她违反了要求', () => {
+  const broken = (rule: string, facts = '') => judge(compile(`A customer is a kind of thing. A customer can be a member. A customer can refer a customer. Ann is a customer. Bob is a customer. Cat is a customer.
+${facts}
+${rule}`)).broken.map((x) => x.text);
+  for (const rule of [
+    'Every customer must be a member or refer neither Ann nor Bob.',
+    'No customer may both refer Ann and be referred by Bob.',
+    'It must hold that for every customer A, for every customer B, B does not refer A or A does not refer B.',
+  ]) assert.deepEqual(broken(rule), [], rule);
+  // 真违反了的，照样报出来
+  assert.equal(broken('Every customer must be a member or refer neither Ann nor Bob.', 'Ann refers Bob.').length, 1);
+  assert.equal(broken('No customer may both refer Ann and be referred by Bob.', 'Cat refers Ann. Bob refers Cat.').length, 1);
+  assert.ok(broken('It must hold that for every customer A, for every customer B, B does not refer A or A does not refer B.', 'Ann refers Bob. Bob refers Ann.').length > 0);
+});

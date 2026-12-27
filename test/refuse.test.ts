@@ -68,7 +68,7 @@ const READINGS: [text: string, readings: string[]][] = [
   ['The customers who place the late orders are members.', ['Every customer who places every order that is late is a member.', 'Every customer who places at least 1 order that is late is a member.']],
   ['Every order that is not placed by every customer is late.', ['For every order, if there is at least 1 customer who does not place the order, then the order is late.', 'Every order that no customer places is late.']],
   ['The total of the late orders does not exceed 5 SGD.', ['The total of no order that is late is more than 5 SGD.', 'At least 1 order whose total is at most 5 SGD is late.', 'The sum of the totals of the orders that are late is at most 5 SGD.']],
-  ['The late orders must not be damaged or refundable.', ['Every order that is late must not be damaged and must not be refundable.', 'If an order is late, then it must hold that the order is not damaged or the order is not refundable.']],
+  ['The late orders must not be damaged and refundable.', ['Every order that is late must not be damaged and must not be refundable.', 'If an order is late, then it must hold that the order is not damaged or the order is not refundable.']],
   ['小安是会员，或者小安提交 O1，并且小安提交 O2。', ['以下任一项成立：\n- 小安是会员\n- 小安提交 O1，且小安提交 O2。', '以下各项都成立：\n- 小安是会员，或小安提交 O1\n- 小安提交 O2。']],
   [
     "Every order's total must not exceed the total of at least 2 orders.",
@@ -103,7 +103,7 @@ const READINGS: [text: string, readings: string[]][] = [
     ],
   ],
   ['No customer may refer Ann and place O1.', ['No customer may both refer Ann and place O1.', 'No customer may refer Ann or place O1.']],
-  ['任何订单都不得是损坏的或延误。', ['任何订单都不得是损坏的且不得延误。', '每个订单都必须不是损坏的或没有延误。']],
+  ['任何订单都不得是损坏的且延误。', ['任何订单都不得是损坏的且不得延误。', '每个订单都必须不是损坏的或没有延误。']],
   ['Every order must not be placed by every customer.', ['For every order, there must be a customer who does not place the order.', 'For every order and every customer, the customer must not place the order.']],
   ['O1 和 O2 不是损坏的或可退款的。', ['O1 不是损坏的且不是可退款的，且 O2 不是损坏的且不是可退款的。', 'O1 不是损坏的或不是可退款的，且 O2 不是损坏的或不是可退款的。']],
   // 不得超过至少 2 个……：两说
@@ -120,8 +120,10 @@ const READINGS: [text: string, readings: string[]][] = [
   ['Any customer must not place at least 2 orders.', ['For every customer, the customer must place at most 1 order.', 'For every customer, there must be at least 2 orders that the customer does not place.']],
   ['每个顾客都不得提交至少 2 个订单。', ['对于每个顾客，该顾客必须提交至多 1 个订单。', '对于每个顾客，必须有至少 2 个该顾客没有提交的订单。']],
   ['每个顾客都没有提交 O1 或 O2。', ['每个顾客都没有提交 O1 且没有提交 O2。', '每个顾客都没有提交 O1 或没有提交 O2。']],
-  ['任何顾客都不得提交 O1 或 O2。', ['任何顾客都不得提交 O1 且不得提交 O2。', '每个顾客都必须没有提交 O1 或没有提交 O2。']],
+  ['任何顾客都不得提交 O1 和 O2。', ['任何顾客都不得提交 O1 且不得提交 O2。', '每个顾客都必须没有提交 O1 或没有提交 O2。']],
   ['Ann and Bob must not place every order.', ['There must be an order that Ann does not place and there must be an order that Bob does not place.', 'For every order, Ann must not place the order and Bob must not place the order.']],
+  // “或”跟着的“的担保人”：两位的，还是只有后一位的？禁止的话里也不能少了这一问
+  ['O1 不得由小安或 Bob 的担保人提交。', ['小安的担保人不得提交 O1，且 Bob 的担保人不得提交 O1。', '小安不得提交 O1，且 Bob 的担保人不得提交 O1。']],
   ['小安和 Bob 都不得提交每个订单。', ['必须有至少 1 个小安没有提交的订单，且必须有至少 1 个 Bob 没有提交的订单。', '对于每个订单，小安不得提交该订单，且 Bob 不得提交该订单。']],
   ['Neither Ann nor Bob places an order.', ['For every order, Ann does not place the order and Bob does not place the order.', 'There is an order that Ann does not place and that Bob does not place.']],
   ['Neither Ann nor Bob places no order.', ['Ann places at least 1 order and Bob places at least 1 order.', 'For every order, Ann does not place the order and Bob does not place the order.']],
@@ -683,7 +685,7 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['No customer must place O1.', 'not-must'],
   ['没有顾客提交的订单不得延误。', 'bare-noun', '没有顾客提交的订单'],
   ['没有提交 O1 的顾客不得推荐小安。', 'bare-noun', '没有提交 O1 的顾客'],
-  ['小安不得推荐没有提交 O1 的顾客。', 'bare-noun', '没有提交 O1 的顾客'],
+  ['如果小安推荐没有提交 O1 的顾客，则 O1 延误。', 'bare-noun', '没有提交 O1 的顾客'],
   ['至多 1 个顾客必须提交 O1。', 'most-must'],
   ['At most 1 customer must place O1.', 'most-must'],
   // “the customer”是哪一位
@@ -705,11 +707,12 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['某顾客提交的订单都延误。', 'needs-name'],
   ['某顾客提交至少 2 个订单。', 'needs-name'],
   // 名词前面要写明是哪些，属性前面要写明是谁的
-  ['任何顾客都不得提交订单。', 'bare-noun', '订单'],
+  // 前面说到过一个订单，后面的“订单”说的也可能是它
+  ['如果某订单延误，则小安不得提交订单。', 'bare-noun', '订单'],
   ['每个顾客都没有提交订单。', 'bare-noun', '订单'],
   ['哪些顾客提交订单？', 'bare-noun', '订单'],
   ['顾客必须提交至少 1 个订单。', 'bare-noun', '顾客'],
-  ['任何顾客都不得提交损坏的订单。', 'bare-noun', '损坏的订单'],
+  ['每个顾客都必须提交损坏的订单。', 'bare-noun', '损坏的订单'],
   ['如果某订单是损坏的且账龄超过 7 天，则该订单是可退款的。', 'bare-attr', '账龄'],
   ['Customers must place at least 1 order.', 'bare-noun', 'Customers'],
   ['Customers must be members.', 'bare-noun', 'Customers'],
@@ -738,7 +741,23 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['If an order is late, then refund the order, send the receipt of the order to Ann.', 'comma-and'],
   // 订单不是数
   ['每个超过 100 新元的订单都延误。', 'not-comparable'],
-  ['任何顾客都不得提交超过 100 新元的订单。', 'bare-noun', '超过 100 新元的订单'],
+  ['任何顾客都不得提交超过 100 新元的订单。', 'not-comparable'],
+  // 禁止的那一样提到了句首，后一个结论就平白多了个“如果有会员”：是两条规则
+  ['If O1 is late, then Ann must not refer a member and O2 is late.', 'two-in-one'],
+  ['如果 O1 延误，则小安不得推荐会员，且 O2 延误。', 'two-in-one'],
+  ['A customer must not place O1 and O2 is late.', 'two-in-one'],
+  ['If O1 is late, then Ann must not refer a member or a gold customer and O2 is late.', 'two-in-one'],
+  // 东西说在了最前面
+  ['任何订单，小安都不得提交。', 'object-first', '任何订单'],
+  ['每个延误的订单，小安都必须提交。', 'object-first', '每个延误的订单'],
+  ['O1，小安不得提交。', 'object-first', 'O1'],
+  // 没做的事不算一步；两层“不”；两种问法；写定的数
+  ['After you refund no order, refund O1.', 'phrase'],
+  ['在你没有为 O1 退款之后，为 O2 退款。', 'phrase'],
+  ['No customer may refer neither Ann nor Bob.', 'list-mixed'],
+  ['哪些订单是不是损坏的？', 'cannot-read'],
+  ['It must hold that 5 SGD is not 10 SGD.', 'fixed-already'],
+  ['5 新元必须低于 10 新元。', 'fixed-already'],
   ['如果某订单的总额比 O1 的总额多 10 新元，则该订单延误。', 'phrase', '比'],
   ['如果某订单的总额低于 O1 的总额 3 倍，则该订单延误。', 'cannot-read'],
   ['Orders placed by Ann are refundable.', 'bare-noun', 'Orders'],
@@ -746,7 +765,6 @@ const REFUSED: [text: string, code: string, word?: string][] = [
   ['Every customer with at least 3 orders is a member.', 'trap', 'with'],
   ['What does Ann place?', 'trap', 'What'],
   ['小安提交什么？', 'trap', '什么'],
-  ['Do not refund late orders.', 'bare-noun', 'late orders'],
   ['Refund late orders.', 'bare-noun', 'late orders'],
   ['What is the total of O1 and O2?', 'one-value'],
   ['What is the number of orders that every customer places?', 'one-value'],
@@ -811,6 +829,20 @@ test('读法里有一种还不能当事实说：没说是哪一个', () => {
   const { problem } = one('Ann does not place an order.');
   assert.deepEqual(problem.readings!.map((r) => !!r.open), [false, true]);
   assert.deepEqual(one('If a customer does not place an order, then the customer is a member.').problem.readings!.map((r) => !!r.open), [false, false]);
+});
+
+test('吩咐里没说是哪几个：照要求的样子说给人看，不露逻辑记号', () => {
+  const said = (text: string, lang: 'en' | 'zh') => one(text).problem.readings!.map((r) => r[lang]);
+  assert.deepEqual(said('Do not refund at least 2 orders.', 'en'), ['Refund at most 1 order.', 'There must be at least 2 orders that you do not refund.']);
+  for (const lang of ['en', 'zh'] as const) for (const text of ['Do not refund at least 2 orders.', 'You must not refund exactly 1 order.']) for (const x of said(text, lang)) assert.doesNotMatch(x, /[∀∃¬□]/);
+});
+
+test('不得、必须、都后面的“是”，不是给它起名字', () => {
+  // 以前“小安不得是黄金顾客”会给“小安不得”起名字
+  for (const text of ['小安不得是黄金顾客。', '小安必须是黄金顾客。']) assert.equal(one(text).p.items.at(-1)!.ast!.t, 'rule', text);
+  assert.equal(one('小安都是黄金顾客。').problem.code, 'one-all');
+  // 成都是一座城市的名字
+  assert.equal(one('成都是地址。').p.items.at(-1)!.ast!.t, 'def');
 });
 
 test('不光列出读法，还说清分歧在哪里', () => {

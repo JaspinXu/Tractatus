@@ -50,8 +50,8 @@ export function bones(s: Sense, lex: Lexicon): string {
       case 'has': return `∃${word(f.f)}(${term(f.x)})`;
       case 'cmp': return `${term(f.a)} ${OPS[f.op]} ${term(f.b)}`;
       case 'not': return `¬${group(f.f)}`;
-      case 'and': return f.fs.map(part).join(' ∧ ');
-      case 'or': return f.fs.map(part).join(' ∨ ');
+      case 'and': return f.fs.map(part).join(' ∧ ') || '⊤';
+      case 'or': return f.fs.map(part).join(' ∨ ') || '⊥';
       case 'all': {
         const b = bind(f.v, f.kind);
         return `∀${b}${f.when.t === 'true' ? '' : `[${form(f.when)}]`} ${group(f.f)}`;

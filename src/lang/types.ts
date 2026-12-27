@@ -54,7 +54,7 @@ export type NP =
    * unsaid：“没有员工批准的订单”，前面没有写明是哪些，只拿来和别的读法比；值是它在句子里的位置。
    * alone：“任何顾客没有……”，后面没有写“都”。
    */
-  | { t: 'any'; noun: Noun; rel?: Cond; unsaid?: [number, number]; alone?: true }
+  | { t: 'any'; noun: Noun; rel?: Cond; unsaid?: [number, number]; alone?: true; /** 不得批准该工程师提交的版本：禁止的话里没写明是哪些，说的就是随便哪一个。 */ banned?: true }
   | { t: 'notall'; noun: Noun; rel?: Cond }
   | { t: 'which'; noun: Noun; rel?: Cond }
   | { t: 'howmany'; noun: Noun; rel?: Cond }
@@ -116,6 +116,8 @@ export type Cond = (
   hangs?: 'before' | 'after';
   /** “每个顾客提交的……”没有写“都”：可能是顾客各自提交的，也可能是每个顾客都提交过的。 */
   own?: true;
+  /** 禁止的话：不得提交 O1 或 O2，说的一定是两样都不许。 */
+  ban?: true;
   /** 中文用“有、没有”开头的半句话，没写是谁有：前面要是已经说到了谁，就有两说。 */
   led?: true;
   /** 这一处分歧已经定下来，照字面读，不再展开。 */

@@ -317,6 +317,46 @@ then the order is refundable.`,
   ['Every order with a total of more than 100 SGD is late.', '每个总额超过 100 新元的订单都延误。'],
   ['No order may have a total of more than 100 SGD.', '任何订单的总额都不得超过 100 新元。'],
   ['Every order that Ann places with a total of at least 5 SGD is late.', '小安提交的每个总额不低于 5 新元的订单都延误。'],
+  // 禁止的话：后面的名词没写明是哪些，说的就是随便哪一个；“或”说的是两样都不许
+  ['Ann must place no order.', '小安不得提交订单。'],
+  ['Ann must not place late orders.', '小安不得提交延误的订单。'],
+  ['No customer may refer members.', '任何顾客都不得推荐会员。'],
+  ['Do not refund late orders.', '不要为延误的订单退款。'],
+  ['Marina must not offer late orders to Ann.', 'Marina 不得给小安提供延误的订单。'],
+  ['Ann must not place O1 or O2.', '小安不得提交 O1 或 O2。'],
+  ['Ann must not place O1 or O2.', '小安不得提交 O1，且不得提交 O2。'],
+  ['Every customer must not be a member or a gold customer.', '每个顾客都不得是会员或黄金顾客。'],
+  ['An order must not be damaged or late.', '任何订单都不得是损坏的或延误。'],
+  ['Do not refund O1 or O2.', '不要为 O1 或 O2 退款。'],
+  ['Ann must not refer a member or a gold customer.', '小安不得推荐任何会员，且不得推荐任何黄金顾客。'],
+  ['No customer may refer a member or a gold customer.', '任何顾客都不得推荐一个会员或一个黄金顾客。'],
+  // 一个结论里的几样，“除非”都管
+  ['Ann must not place O1 or O2 unless Ann is a member.', '小安不得提交 O1 或 O2，除非小安是会员。'],
+  ['Ann must place O1 and O2, unless Ann is a member.', '小安必须提交 O1 和 O2，除非小安是会员。'],
+  ['Refund O1 and O2 unless Ann is a member.', '如果小安不是会员，则为 O1 退款，且为 O2 退款。'],
+  // 推荐某会员或某学生：动词各说一遍
+  ['If a customer refers a member or a gold customer, then refund O1.', '如果某顾客推荐某会员或某黄金顾客，则为 O1 退款。'],
+  ['If a customer refers a member or a gold customer, then refund O1.', '如果某顾客推荐某会员或推荐某黄金顾客，则为 O1 退款。'],
+  ['Every customer who places O1 or a late order is a member.', '每个提交 O1 或某延误的订单的顾客都是会员。'],
+  ['Every customer must place a late order or a damaged order.', '每个顾客都必须提交至少 1 个延误的订单，或提交至少 1 个损坏的订单。'],
+  // 只说了一样东西，省掉的主语就是它
+  ['For every order, if the order is late, then refund the order.', '对于每个订单，如果延误，则为该订单退款。'],
+  ['For every customer, if the customer places no order, then refund O1.', '对于每个顾客，如果没有提交任何订单，则为 O1 退款。'],
+  // 英文光秃秃的复数从来不指前面说过的那一个
+  ['If an order is late, then Ann must place no order.', '如果某订单延误，则小安不得提交任何订单。'],
+  ['If an order is late, then Ann must not place orders.', '如果某订单延误，则小安不得提交任何订单。'],
+  // 是哪一种：不得、或
+  ['Ann must not be a gold customer.', '小安不得是黄金顾客。'],
+  ['Ann must place O1 and must not be a gold customer.', '小安必须提交 O1，且不得是黄金顾客。'],
+  ['If Ann is a member or a gold customer, then O1 is late.', '如果小安是会员或黄金顾客，则 O1 延误。'],
+  ['Every order that is late or whose status is draft is damaged.', '每个延误的或状态是草稿的订单都是损坏的。'],
+  // 小安推荐不了自己，“没有推荐小安”在她身上本来就成立
+  ['No customer may both refer Ann and be referred by Bob.', '对于每个顾客，必须满足：该顾客没有推荐小安，或 Bob 没有推荐该顾客。'],
+  ['No customer may both refer a customer and be referred by the customer.', '对于每个顾客甲和每个顾客乙，必须满足：乙没有推荐甲，或甲没有推荐乙。'],
+  ['Every customer must be a member or refer neither Ann nor Bob.', '对于每个顾客，必须满足：以下各项都成立：\n- 该顾客是会员，或该顾客没有推荐小安\n- 该顾客是会员，或该顾客没有推荐 Bob。'],
+  // 表里的一项说了两样，就是两条
+  ['All of these hold:\n- every customer refers Ann and refers Bob\n- O1 is late.', '以下各项都成立：\n- 每个顾客都推荐小安\n- 每个顾客都推荐 Bob\n- O1 延误。'],
+  ['For every order, Ann must refer no customer that Marina does not offer the order to and must not refer Bob.', '对于每个订单，必须满足：以下各项都成立：\n- 对于每个使得（Marina 没有给甲提供该订单）的顾客甲，小安没有推荐甲\n- 小安没有推荐 Bob。'],
   // 说的是它们的数量
   ['The number of orders that Ann places must be at most 5.', '小安提交的订单不得超过 5 个。'],
   ['The number of orders that Ann places must be at most 5.', '小安提交的订单的数量不得超过五个。'],

@@ -180,6 +180,8 @@ In Chinese a modifier may come before 每个, 都 alone is enough to mean every 
 小安提交的订单都是可退款的。 = Every order that Ann places is refundable.
 每个会员都必须至少提交 1 个订单。 = Every member must place at least 1 order.
 如果有至少 2 个订单是损坏的，则小博是会员。 = If at least 2 orders are damaged, then Bob is a member.
+小安提交的订单不得超过 5 个。 = The number of orders that Ann places must be at most 5.
+对于每个订单，如果是损坏的，则为该订单退款。 = For every order, if the order is damaged, then refund the order.
 ```
 
 **3.23** “有”没说两者是什么关系，所以“每个顾客都有 3 个订单”不收：写出动词。世上有没有这样东西，英文写 `there is`；中文写“有、没有”，前面已经说到了谁，就写“存在、不存在”，因为中文的主语可以省，“且没有任何订单”听着也像是那一位没有。
@@ -257,7 +259,11 @@ No order may be both damaged and refundable. = 任何订单都不得（是损坏
 If an order's status is draft or paid, then the order's fee is 1 SGD. = 如果某订单的状态是草稿或已付款，则该订单的费用是 1 新元。
 Every customer who refers Ann or Bob is a member. = 每个推荐小安或小博的顾客都是会员。
 Both Ann and Bob must place O1 and O2. = 小安和小博都必须提交 O1 和 O2。
+If a customer refers a member or places O1 or a damaged order, then thank the customer. = 如果某顾客推荐某会员，或提交 O1，或提交某损坏的订单，则感谢该顾客。
 ```
+
+`or` 连着两样东西，就是把动词各说一遍：`places O1 or a damaged order` 是“提交 O1，或提交某损坏的订单”。`and` 不行：两样是不是同一样东西，听不出来，各写一个动词。
+`or` between two things repeats the verb. `and` does not do that: whether the two could be one and the same is left unsaid, so give each its own verb.
 
 两份名单对着一个动词，“Ann and Bob must place O1 and O2”听不出是每人两样都要，还是两人合起来做完这两样，所以要写 `both` / “都”，或者一个一个地说。
 With two lists around one verb, “Ann and Bob must place O1 and O2” does not say whether each does both or the two share them out. Write `both`, or say it one by one.
@@ -390,10 +396,12 @@ There must not be any order that is damaged. = 不得有任何损坏的订单。
 Every member must place at least 1 order and must not refer Bob. = 每个会员都必须提交至少 1 个订单且不得推荐小博。
 A customer must not refer Ann, unless the customer is a member. = 对于每个顾客，如果该顾客不是会员，则该顾客不得推荐小安。
 If a customer refers Bob, then Ann must not refer a customer. = 如果某顾客推荐小博，则小安不得推荐任何顾客。
+No customer may place damaged orders. = 任何顾客都不得提交损坏的订单。
+Ann must not place O1 or O2, unless Ann is a member. = 小安不得提交 O1 或 O2，除非小安是会员。
 ```
 
-禁止的事，说的是随便哪一个，前面提到过的那个也算：`must not refer a member` 就是一个会员都不得推荐。不要求的事不用写：`No customer must …`“没有顾客必须……”只是说没有这个要求，不收。
-A prohibition is about any of them, the one mentioned before included: `must not refer a member` means no member at all. What is not required needs no sentence: `No customer must …` only says that nothing requires it, and is not accepted.
+禁止的事，说的是随便哪一个，前面提到过的那个也算：`must not refer a member` 就是一个会员都不得推荐。所以这里的名词前面不写“任何”也行，“或”连着的是样样都不许；“和”还可能是“不许两样都有”，不收。不要求的事不用写：`No customer must …`“没有顾客必须……”只是说没有这个要求，不收。
+A prohibition is about any of them, the one mentioned before included: `must not refer a member` means no member at all. So the noun may stand bare here, and `or` rules out each of them; `and` could also mean “not both” and is not accepted. What is not required needs no sentence: `No customer must …` only says that nothing requires it, and is not accepted.
 
 **4.4** 吩咐：直接用动词开头。`After you …` / `在你……之后` 规定先后。
 Commands start with the verb. `After you …` puts them in order.
@@ -425,8 +433,8 @@ Refund an order that is damaged.
 **5.1** 还没有任何事实，就检查每两条规则会不会撞上。报出来的每一处都给出一个情形，并且真的在引擎里撞过一次：不会误报。没报出来不等于证明了没有。
 Before there are any facts, every pair of rules is checked for a clash. Each clash comes with a situation that was really run and really clashed, so there are no false alarms. Silence is not a proof that there is none.
 
-**5.11** 两条要求也会打架：一条要，一条不许；一条至少 3 个，一条至多 2 个；一条不低于租金的两倍，一条不超过 3000。一条要，一句话明说了不是，也一样。只要有一种情形怎么做都做不到两条，就报出来。
-Two requirements can also be at odds: one demands what the other forbids, one wants at least 3 and the other at most 2, one at least twice the rent and the other at most 3000; or one demands what another sentence says is not so. If there is a situation in which nothing would satisfy both, it is reported.
+**5.11** 两条要求也会打架：一条要，一条不许；一条至少 3 个，一条至多 2 个；一条不低于租金的两倍，一条不超过 3000。一条要，一句话明说了不是，也一样。人人都必须批准，却只许 2 个人批准，也做不到。只要有一种情形怎么做都做不到两条，就报出来。
+Two requirements can also be at odds: one demands what the other forbids, one wants at least 3 and the other at most 2, one at least twice the rent and the other at most 3000; or one demands what another sentence says is not so; or everyone must approve while at most 2 may. If there is a situation in which nothing would satisfy both, it is reported.
 
 **5.12** 属性的值不能由它自己来定（3.333）：“如果某订单的费用超过 10 新元，则该订单的费用是 10 新元”不收。从算出费用的那些数说起，每种情形写一条。
 An attribute cannot settle itself (3.333): “If an order's fee is more than 10 SGD, then the order's fee is 10 SGD” is refused. Start from what the fee is worked out from, and write one rule for each case.
