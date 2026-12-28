@@ -89,6 +89,9 @@ export function filling(p: Program, laws: Law[], guess: (g: Gap) => V[], world: 
   };
 }
 
+/** 一种补法（每个没给的数补第几个候选），和补上以后世界的样子。 */
+interface Trial { pick: number[]; seen: Seen }
+
 export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V[], look: (told: Told[]) => Seen, base: Seen, size: number): Doubts {
   const out: Doubts = { answers: new Map(), settled: new Map(), marks: new Map() };
   const slots = gaps.map((g) => ({ g, vals: guess(g) })).filter((s) => s.vals.length > 1);
@@ -108,7 +111,7 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
 
   // 一共没有几种补法，就都试；太多，先试大家一起小、一起大、一起落在规则说到的那个数上，再是各补各的。事实越多，试得越少
   const most = Math.max(6, Math.min(400, Math.floor(60000 / (size + 1))));
-  const plans = new Map<string, { every: boolean; all: { pick: number[]; seen: Seen }[] }>();
+  const plans = new Map<string, { every: boolean; all: Trial[] }>();
   const plan = (mine: number[]) => {
     const key = mine.join();
     const old = plans.get(key);
@@ -129,14 +132,26 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
     return now;
   };
 
+  /** 要对照的每一样，和它牵涉到的那几个数。先都试一遍：每一次试都把没给的数全补上了，别处试出来的不同，也算数。 */
+  const from = (m: Mark) => m.act ?? m.item;
+  // 要求和“不”，一句一句地看；要做的事，一个动作一个动作地看
+  const sources = new Map<Id | number, Id[]>();
+  for (const l of laws) if (l.rule.head.t === 'need' || l.rule.head.t === 'attr' || l.rule.head.neg) sources.set(l.item, [...(sources.get(l.item) ?? []), ...idsIn(l.rule)]);
+  for (const a of p.lex.preds.values()) if (a.action) sources.set(a.id, [a.id]);
+  const about = new Map([...[...base.answers.keys()].map((item) => [`? ${item}`, idsIn(p.items[item].sense)] as const), ...[...sources].map(([k, ids]) => [`! ${k}`, ids] as const)].map(([k, ids]) => [k, reach(ids)]));
+  for (const mine of about.values()) if (mine.length) plan(mine);
+  const pool = [...new Map([...plans.values()].flatMap((x) => x.all).map((x) => [x.pick.join(), x])).values()];
+  /** 自己那几种试完了，再看别处试过的。事实很多时每处只试几种，不必再翻。 */
+  const more = (own: Trial[]): Trial[] => (most < 60 ? own : [...own, ...pool]);
+
   type Of = (s: Seen) => unknown;
   /**
    * 有两种补法结果不同，就从一种换到另一种，一半一半地换：换到哪一个数，结果就变了。
    * 缺的多了，每件事都这样找太慢：说的是 O17，O17 又正好缺一个数，就是它。
    */
-  const differ = (all: { pick: number[]; seen: Seen }[], of: Of, mine: number[], about: V[] = []): Gap | undefined => {
+  const differ = (all: Trial[], of: Of, mine: number[], about: V[] = []): Gap | undefined => {
     const a = all[0].pick;
-    const b = all.find((x) => of(x.seen) !== of(all[0].seen))?.pick;
+    const b = more(all).find((x) => of(x.seen) !== of(all[0].seen))?.pick;
     if (!b) return undefined;
     const own = mine.length > 20 ? mine.filter((i) => about.includes(slots[i].g.x)) : [];
     if (own.length === 1) return slots[own[0]].g;
@@ -160,13 +175,13 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
   };
 
   for (const [item, xs] of base.answers) {
-    const mine = reach(idsIn(p.items[item].sense));
+    const mine = about.get(`? ${item}`)!;
     if (!mine.length) continue;
     const { every, all } = plan(mine);
     if (!all.length) continue;
     const of = (s: Seen) => [...s.answers.get(item)!].sort().join('\n');
     const gap = differ(all, of, mine);
-    const lists = all.map((x) => x.seen.answers.get(item)!);
+    const lists = more(all).map((x) => x.seen.answers.get(item)!);
     if (!gap) {
       // 只试了一部分，就还不能说怎么补都是它
       if (of(base) !== of(all[0].seen)) every ? out.settled.set(item, lists[0]) : out.answers.set(item, { gaps: [slots[mine[0]].g], sure: [], open: [...new Set([...xs, ...lists[0]])] });
@@ -179,17 +194,12 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
     out.answers.set(item, { gaps: [...new Map((open.length > 5 || !own.length ? [gap] : own).map((g) => [`${g.f} ${g.x}`, g])).values()], sure, open });
   }
 
-  // 要求和“不”，一句一句地看；要做的事，一个动作一个动作地看
-  const from = (m: Mark) => m.act ?? m.item;
-  const sources = new Map<Id | number, Id[]>();
-  for (const l of laws) if (l.rule.head.t === 'need' || l.rule.head.t === 'attr' || l.rule.head.neg) sources.set(l.item, [...(sources.get(l.item) ?? []), ...idsIn(l.rule)]);
-  for (const a of p.lex.preds.values()) if (a.action) sources.set(a.id, [a.id]);
-  for (const [source, ids] of sources) {
-    const mine = reach(ids);
+  for (const source of sources.keys()) {
+    const mine = about.get(`! ${source}`)!;
     if (!mine.length) continue;
     const { all } = plan(mine);
     if (!all.length) continue;
-    const marks = new Map([...all.flatMap((x) => [...x.seen.marks]), ...base.marks].filter(([, m]) => from(m) === source));
+    const marks = new Map([...more(all).flatMap((x) => [...x.seen.marks]), ...base.marks].filter(([, m]) => from(m) === source));
     for (const [key, mark] of marks) {
       const gap = differ(all, (s) => s.marks.has(key), mine, mark.about) ?? (base.marks.has(key) ? undefined : waits(all[0].pick, key));
       if (gap) out.marks.set(key, { mark, gap });
@@ -228,9 +238,10 @@ export function guesses(p: Program, laws: Law[], things: Thing[], asks: Form[], 
     const ends = others.length ? [others.reduce((a, b) => (size(b) < size(a) ? b : a)), others.reduce((a, b) => (size(b) > size(a) ? b : a))] : [];
     let out: V[] = [];
     if (type.k === 'num') {
-      const ns = nums(near);
+      // 费用是总额的 10%：10% 不是总额要比的数，留着倒推用
+      const [ns, shares] = [nums(near.filter((v) => !(v.t === 'num' && v.pct))), nums(near.filter((v) => v.t === 'num' && !!v.pct))];
       const big = ns.reduce((m, n) => (n.cmp(m) > 0 ? n : m), Rat.of(1)).mul(Rat.of(1000000));
-      const more = [...ns, ...nums(far), ...[...new Set(seen('num'))].slice(0, 8).map((v) => Rat.of(v.slice(1)))];
+      const more = [...ns, ...shares, ...nums(far), ...[...new Set(seen('num'))].slice(0, 8).map((v) => Rat.of(v.slice(1)))];
       const back = more.flatMap((a) => more.flatMap((b) => [a.sub(b), a.add(b), ...(b.sign ? [a.div(b), a.mul(b)] : [])]));
       out = [...[Rat.of(0), big, big.neg(), ...corners(ns)].map((n) => `#${n}`), ...ends, ...corners(nums(far)).map((n) => `#${n}`), ...back.map((n) => `#${n}`)];
     } else if (type.k === 'date') {
@@ -253,12 +264,13 @@ export function guesses(p: Program, laws: Law[], things: Thing[], asks: Form[], 
 
 /**
  * 比大小，看的是落在哪一段；加起来比，每一段里最能左右结果的又是两头。所以取每一段的两头：这几个数，和紧挨着它的前后两个。
- * 两个数隔得近（0.1 和 0.2），前后就取中间的。
+ * 两个数隔得近（0.1 和 0.2），前后就取中间的。缺的多了，每个只试得了前面几种，所以先排那几个数本身。
  */
-const corners = (ns: Rat[]): Rat[] => [...new Map(ns.map((n) => [String(n), n])).values()].sort((a, b) => a.cmp(b)).flatMap((n, i, all) => {
-  const step = (m: Rat | undefined) => { const gap = m && (m.cmp(n) > 0 ? m.sub(n) : n.sub(m)); return gap && gap.cmp(Rat.of(2)) < 0 ? gap.div(Rat.of(2)) : Rat.of(1); };
-  return [n.sub(step(all[i - 1] ?? Rat.of(0))), n, n.add(step(all[i + 1]))];
-});
+const corners = (ns: Rat[]): Rat[] => {
+  const all = [...new Map(ns.map((n) => [String(n), n])).values()].sort((a, b) => a.cmp(b));
+  const step = (n: Rat, m: Rat | undefined) => { const gap = m && (m.cmp(n) > 0 ? m.sub(n) : n.sub(m)); return gap && gap.cmp(Rat.of(2)) < 0 ? gap.div(Rat.of(2)) : Rat.of(1); };
+  return [...all, ...all.map((n, i) => n.add(step(n, all[i + 1]))), ...all.map((n, i) => n.sub(step(n, all[i - 1] ?? Rat.of(0))))];
+};
 
 /** 把变量换成说的那一样东西；“且”“或”连着的几项不计先后。 */
 export function closed(x: unknown, env: Env): string {

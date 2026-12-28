@@ -164,3 +164,18 @@ X1、X2 是项目。X1 的预算是 200000 元。X2 的预算是 80000 元。
   assert.deepEqual(ask('X1 的资助额 + 5 元是 37 元吗？2 × X1 的资助额是 100 元吗？'), [[dark, dark], 0, 0]);
   assert.deepEqual(ask('X2 的温度是 4 度。项目的温度之和超过 1 度吗？'), [['看不出来：没有给出 X1 的温度。'], 0, 0]);
 });
+
+test('只有总额恰好是 50 时才要退款：缺的不止一个，规则里的那几个数也都试到', () => {
+  const p = compile(`${WORDS}
+Bob is a member. Cat places O1. O1's buyer is Cat. O2's total is 10 SGD. O3's total is 30 SGD. O3's buyer is Cat.
+Every order whose total is less than 50 SGD is large.
+Every order is large, unless the order's total is at most 50 SGD.
+If an order is large, then the order's fee is 1 SGD.
+If an order is not large, then the order's fee is 10% of the order's total.
+If an order's buyer is a member, then the order is refundable.
+No order's total may be more than 40 SGD.
+Refund every order that is refundable.
+Refund every order whose fee is at least 3 SGD.`);
+  assert.deepEqual(p.problems.map((x) => x.text), []);
+  assert.deepEqual(judge(p).unsure.map((u) => u.text).sort(), ["Whether this is met cannot be told: O1's total is not given.", "Whether to refund O1 cannot be told: O1's total is not given.", "Whether to refund O2 cannot be told: O2's buyer is not given."]);
+});
