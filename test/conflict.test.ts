@@ -326,3 +326,127 @@ If a tenant does not have a badge, then the tenant is blocked.
 If a tenant does not have a badge, then the tenant is active.
 No tenant may be both active and blocked.`)[0].scene, 'A tenant has no badge.');
 });
+
+test('每样东西都有的那个数，情形里没提，也总得是个什么数', () => {
+  const words = 'An order is a kind of thing. An order can be insured. An order can be damaged. An order can be a final sale. An order can be refundable. An order has an age in days.\n';
+  const pair = 'If an order is insured and is a final sale, then the order is not refundable.\nIf an order is insured and is damaged, then the order is refundable.\n';
+  assert.equal(clash(words + pair).length, 1);
+  // 账龄不是至少 15 天，就是至多 20 天：哪个订单都不会投保
+  assert.deepEqual(clash(`${words}${pair}If an order's age is at least 15 days, then the order is not insured.
+If an order's age is at most 20 days, then the order is not insured.`), []);
+  assert.equal(clash(`${words}${pair}If an order's age is at least 15 days, then the order is not insured.
+If an order's age is at most 10 days, then the order is not insured.`).length, 1, '12 天的就行');
+});
+
+// 两两看都做得到，几句凑在一起才做不到
+const DESK = `审批员是一种事物。贷款是一种事物。元是一种单位。状态是以下之一：草稿、待审、已放款。贷款有状态。贷款有金额，以元计。贷款有手续费，以元计。贷款有利息，以元计。
+审批员可以批准贷款。审批员可以是资深的。贷款可以是大额的。小叶和小丁是审批员。L1 是贷款。
+`;
+const BOARD = `A board is a kind of thing. A director is a kind of thing. A director can sit on a board. A director can be independent. A director can be executive.
+`;
+const FUND = `基金是一种事物。元是一种单位。基金有规模，以元计。基金有股票仓位，以元计。基金有债券仓位，以元计。基金有现金，以元计。基金可以是稳健的。
+`;
+const joint = (text: string) => clash(text).map((c) => [c.kind, c.nos.split('×').length, c.scene, c.text]);
+
+test('三句凑在一起才做不到：点了名的几位都要做，那边许的人数不够', () => {
+  assert.deepEqual(joint(`${DESK}小叶必须批准每个贷款。
+小丁必须批准每个贷款。
+每个贷款都必须由至多 1 个审批员批准。`), [['torn', 3, '有一个贷款。', '小叶必须批准该贷款，小丁必须批准该贷款，可是又说必须有至多 1 个批准该贷款的审批员。没法同时做到。']]);
+  assert.equal(clash(`${DESK}小叶必须批准每个贷款。
+小丁必须批准每个贷款。
+每个贷款都必须由至多 1 个审批员批准。`)[0].advice, '总得放宽其中一句，放宽哪一句由你定。');
+  // 数的是另一头：同一位要批准的贷款太多
+  assert.deepEqual(joint(`${DESK}L2 是贷款。
+小叶必须批准 L1。小叶必须批准 L2。
+每个审批员都必须批准至多 1 个贷款。`).map((x) => x.slice(0, 3)), [['torn', 3, '不论什么情形。']]);
+  // 只管大额的：情形里讲得出是大额
+  assert.deepEqual(joint(`${DESK}小叶必须批准每个大额的贷款。
+如果某贷款的金额超过 1000 元，则小丁必须批准该贷款。
+每个贷款都必须由至多 1 个审批员批准。`).map((x) => x.slice(0, 3)), [['torn', 3, '某贷款是大额的，且该贷款的金额是 2000 元。']]);
+  // 够了：许两位；或者说的不是同一个贷款；或者数的是另一种人
+  for (const rest of [
+    '每个贷款都必须由至多 2 个审批员批准。',
+    '每个审批员都必须批准至多 1 个贷款。',
+  ]) assert.deepEqual(joint(`${DESK}小叶必须批准 L1。小丁必须批准 L1。${rest}`), [], rest);
+  assert.deepEqual(joint(`${DESK}小叶必须批准每个大额的贷款。
+每个不是大额的贷款都必须被小丁批准。
+每个贷款都必须由至多 1 个审批员批准。`), []);
+  // 只许 1 位资深的：小叶、小丁要是都资深，就做不到
+  assert.deepEqual(joint(`${DESK}小叶必须批准每个贷款。
+小丁必须批准每个贷款。
+每个贷款都必须由至多 1 个资深的审批员批准。`).map((x) => x.slice(0, 3)), [['torn', 3, '有一个贷款，且小叶是资深的，且小丁是资深的。']]);
+});
+
+test('几种人各要几个，加起来超过总数：互不相干才加得起来', () => {
+  const rules = `For every board, at least 3 independent directors must sit on the board.
+For every board, at least 2 executive directors must sit on the board.
+For every board, at most 4 directors may sit on the board.`;
+  // 独立董事也可以是执行董事：四个人就够
+  assert.deepEqual(joint(BOARD + rules), []);
+  const [c, ...more] = joint(`${BOARD}If a director is executive, then the director is not independent.
+${rules}`);
+  assert.equal(more.length, 0);
+  assert.deepEqual(c.slice(0, 3), ['torn', 4, 'There is a board.']);
+  // 一边要是，一边要不是，本来就不会是同一个人
+  assert.deepEqual(joint(`${BOARD}For every board, at least 3 independent directors must sit on the board.
+For every board, at least 2 directors who are not independent must sit on the board.
+For every board, at most 4 directors may sit on the board.`).map((x) => x.slice(0, 3)), [['torn', 3, 'There is a board.']]);
+  assert.deepEqual(joint(`${BOARD}For every board, at least 3 independent directors must sit on the board.
+For every board, at least 2 directors who are not independent must sit on the board.
+For every board, at most 5 directors may sit on the board.`), []);
+});
+
+test('几个数凑不拢：各要占几成，加起来超过了全部', () => {
+  const all = '对于每个基金，该基金的股票仓位 + 该基金的债券仓位 + 该基金的现金必须等于该基金的规模。';
+  const [c, ...more] = joint(`${FUND}每个基金的股票仓位都必须至少是该基金的规模的 60%。
+每个基金的债券仓位都必须至少是该基金的规模的 30%。
+每个稳健的基金的现金都必须至少是该基金的规模的 20%。
+${all}`);
+  assert.equal(more.length, 0);
+  assert.deepEqual([c[0], c[1]], ['torn', 4]);
+  assert.match(c[2] as string, /^某基金是稳健的，且该基金的规模是 \d+ 元。$/);
+  // 刚好凑得满，就不报
+  assert.deepEqual(joint(`${FUND}每个基金的股票仓位都必须至少是该基金的规模的 60%。
+每个基金的债券仓位都必须至少是该基金的规模的 30%。
+每个基金的现金都必须至少是该基金的规模的 10%。
+${all}`), []);
+  assert.deepEqual(joint(`${DESK}对于每个贷款，该贷款的手续费 + 该贷款的利息必须不超过 100 元。
+每个贷款的利息都必须不低于 50 元。
+每个贷款的手续费都必须不低于 60 元。`).map((x) => x.slice(0, 3)), [['torn', 3, '有一个贷款。']]);
+});
+
+test('“必须甲或乙”，甲也不许、乙也不许', () => {
+  assert.deepEqual(joint(`${DESK}每个贷款的状态都必须是草稿或待审。
+任何贷款的状态都不得是草稿。
+任何大额的贷款的状态都不得是待审。`).map((x) => x.slice(0, 3)), [['torn', 3, '某贷款是大额的。']]);
+  assert.deepEqual(joint(`${DESK}L1 必须由小叶或小丁批准。
+小叶不得批准任何大额的贷款。
+小丁不得批准 L1。`).map((x) => x.slice(0, 3)), [['torn', 3, 'L1 是大额的。']]);
+  assert.deepEqual(joint(`${DESK}L1 必须由小叶或小丁批准。
+小叶不得批准任何大额的贷款。`), []);
+  // 两句也行：谁都不许
+  assert.deepEqual(joint(`${DESK}L1 必须由小叶或小丁批准。
+任何审批员都不得批准 L1。`).map((x) => x.slice(0, 2)), [['torn', 2]]);
+});
+
+test('点了名的东西，文字里说过它怎样，情形就不能和那句话相反', () => {
+  const rules = `任何不是资深的审批员都不得批准任何大额的贷款。
+小叶必须批准每个大额的贷款。`;
+  assert.deepEqual(joint(`${DESK}${rules}`).map((x) => x.slice(0, 3)), [['torn', 2, '某贷款是大额的，且小叶不是资深的。']]);
+  assert.deepEqual(joint(`${DESK}小叶是资深的。
+${rules}`), []);
+  // 数也一样：说了是多少，就是多少
+  const sums = `如果某贷款的金额超过 100 元，则小叶必须批准该贷款。
+如果 L1 的金额超过 200 元，则任何审批员都不得批准 L1。`;
+  assert.deepEqual(joint(`${DESK}L1 的金额是 150 元。
+${sums}`), []);
+  assert.deepEqual(joint(`${DESK}L1 的金额是 250 元。
+${sums}`).map((x) => x.slice(0, 3)), [['torn', 2, 'L1 的金额是 250 元。']]);
+  // 规则撞上也一样
+  const both = `如果某贷款的金额超过 100 元，则该贷款是大额的。
+如果 L1 的金额超过 200 元，则 L1 不是大额的。`;
+  assert.deepEqual(joint(`${DESK}L1 的金额是 150 元。
+${both}`), []);
+  assert.deepEqual(joint(`${DESK}L1 的金额是 250 元。
+${both}`).map((x) => x.slice(0, 3)), [['clash', 2, 'L1 的金额是 250 元。']]);
+});

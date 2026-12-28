@@ -4,9 +4,12 @@
  * 把说法排成几张大表，每一格都读一遍，由 judge.ts 里另写的语义来裁判：
  *   收下的：意思必须就是照字面先后读出来的那一种；
  *   拒绝的：列出来的读法里必须有它。
+ *
+ * 格子多，两种语言各开一个文件（grid.en.test.ts、grid.zh.test.ts），好一起跑。
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Lang } from '../src/lang/types.ts';
 import { allOf, type As, cap, type Cell, customers, CUSTOMERS, type Det, EN, every, heads, type Holds, is, judge, type Kind, many, MIXED, ORDERS, orders, PLACED, said, SHOPS, shops, some, type Who, type World, ZH } from './judge.ts';
 
 // ── 谁 × 提交 × 哪些订单 ──
@@ -60,7 +63,7 @@ function literal(way: Way, [, ck, cq]: Who, [, ok, oq]: Who): (w: World) => bool
   return (w) => (way.back ? O((o) => not(C((c) => w.place(c, o), CUSTOMERS)), ORDERS) : C((c) => not(O((o) => w.place(c, o), ORDERS)), CUSTOMERS));
 }
 
-for (const lang of ['en', 'zh'] as const) {
+function placing(lang: Lang): void {
   const os = orders[lang].filter(([, k]) => lang === 'en' || (k !== 'no' && k !== 'not every'));
   const cells = (lang === 'en' ? waysEn : waysZh).flatMap((way) => customers[lang].filter(([, k]) => !way.only || way.only.includes(k)).flatMap((c) => os.map((o) => ({ way, c, o, as: way.as, text: way.say(c[0], o[0]).replace(/  +/g, ' ').replace('如果 ', '如果'), want: [literal(way, c, o)] }))));
   const got = judge(`${lang}：谁提交哪些订单`, cells, PLACED);
@@ -77,7 +80,7 @@ for (const lang of ['en', 'zh'] as const) {
 
 // ── 谁提交的哪些订单，怎么样 ──
 
-for (const lang of ['en', 'zh'] as const) {
+function late(lang: Lang): void {
   const cells = heads.flatMap(([en, zh, kind, q]) => customers[lang].flatMap(([who, k, by]) => [false, true].flatMap((not) => ['', '都'].flatMap((d): Cell[] => {
     if (lang === 'en' ? d : zh === null || k === 'no' || k === 'not every' || (d && !['every', 'any', 'and'].includes(k))) return [];
     // 中文定语里的“某”可以不说；“顾客没有提交的”是一位都没有
@@ -97,7 +100,7 @@ for (const lang of ['en', 'zh'] as const) {
 
 // ── 把哪些订单提供给谁：两个都是宾语 ──
 
-for (const lang of ['en', 'zh'] as const) {
+function offers(lang: Lang): void {
   const plain = ([, k]: Who) => !['both', 'neither', 'not every'].includes(k) && (lang === 'en' || k !== 'no');
   const cells = orders[lang].filter(plain).flatMap((o) => customers[lang].filter(plain).flatMap((c) => [false, true].flatMap((not) => {
     // 双重否定不在这张表里问
@@ -119,7 +122,7 @@ for (const lang of ['en', 'zh'] as const) {
 
 // ── 哪些商店把哪些订单提供给谁：三个都说多少 ──
 
-for (const lang of ['en', 'zh'] as const) {
+function offering(lang: Lang): void {
   const plain = ([, k]: Who) => ['name', 'a', 'every', 'any', 'count'].includes(k) || (lang === 'en' && k === 'no');
   // “所有”和“每个”是一回事，在前两张表里都查过了；三个位置都放，格子就太多了
   const things = (xs: Who[]) => xs.filter(plain).filter(([t]) => !/at most|至多|^all|^所有/.test(t));
@@ -151,4 +154,11 @@ for (const lang of ['en', 'zh'] as const) {
     assert.ok(unclear.size > 10);
     assert.deepEqual(cells.filter((x, i) => unclear.has(x.key) && !got[i].problem).map((x) => x.text), []);
   });
+}
+
+export function grid(lang: Lang): void {
+  placing(lang);
+  late(lang);
+  offers(lang);
+  offering(lang);
 }

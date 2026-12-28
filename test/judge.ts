@@ -48,50 +48,58 @@ export type As = 'fact' | 'must' | 'if' | 'unless' | 'ask';
 /** 一格：一句话，和它照字面该是什么意思。有的地方有两种都算照字面的读法。 */
 export interface Cell { text: string; as: As; want: ((w: World) => boolean)[] }
 
-/** 编译出来的意思在一种情形里成不成立。条件句后面那件事（O2 可退款）当作没有：整句成立，就是条件不成立。 */
-function holds(s: Sense, w: World, as: As): boolean {
-  type Env = Record<string, string>;
+/**
+ * 编译出来的意思在一种情形里成不成立。条件句后面那件事（O2 可退款）当作没有：整句成立，就是条件不成立。
+ * 式子先变成一串函数再去问八百种情形，不然光是反复读式子就要一分钟。
+ */
+function holds(s: Sense, as: As): (w: World) => boolean {
+  const env = new Map<string, string>();
   const all = (kind: string) => (kind.includes('customer') ? CUSTOMERS : kind.includes('shop') ? SHOPS : ORDERS);
-  const at = (t: Term, e: Env): string | number => {
+  const each = (v: string, x: string, f: () => boolean) => (env.set(v, x), f());
+  const at = (t: Term): ((w: World) => string | number) => {
     switch (t.t) {
-      case 'var': return e[t.v];
-      case 'obj': return t.id.replace(/^.*:/, '');
-      case 'val': return t.v.t === 'num' ? +t.v.n : '';
-      case 'attr': return w.total(at(t.x, e) as string);
-      case 'calc': return (at(t.a, e) as number) + (at(t.b, e) as number);
+      case 'var': return () => env.get(t.v)!;
+      case 'obj': { const id = t.id.replace(/^.*:/, ''); return () => id; }
+      case 'val': { const n = t.v.t === 'num' ? +t.v.n : ''; return () => n; }
+      case 'attr': { const x = at(t.x); return (w) => w.total(x(w) as string); }
+      case 'calc': { const [a, b] = [at(t.a), at(t.b)]; return (w) => (a(w) as number) + (b(w) as number); }
       // 所有订单的总额：也可能是加在一起的
-      case 'agg': return all(t.kind).filter((x) => form(t.f, { ...e, [t.v]: x })).reduce((n, x) => n + (t.of ? (at(t.of, { ...e, [t.v]: x }) as number) : 1), 0);
+      case 'agg': { const [f, of] = [form(t.f), t.of && at(t.of)]; return (w) => all(t.kind).reduce((n, x) => (each(t.v, x, () => f(w)) ? n + (of ? (of(w) as number) : 1) : n), 0); }
       default: throw new Error(t.t);
     }
   };
-  const form = (f: Form, e: Env): boolean => {
+  const form = (f: Form): ((w: World) => boolean) => {
     switch (f.t) {
-      case 'true': return true;
+      case 'true': return () => true;
       case 'pred': {
-        const [a, b, c] = f.xs.map((x) => at(x, e) as string);
-        const p = ['place', 'offer', 'late', 'damaged', 'member'].find((x) => f.p.includes(x));
-        return p === 'place' ? w.place(a, b) : p === 'offer' ? w.offer(b, c, a) : p ? w[p as 'late'](a) : false;
+        const [a, b, c] = f.xs.map(at) as ((w: World) => string)[];
+        const p = ['place', 'offer', 'late', 'damaged', 'member'].find((x) => f.p.includes(x)) as 'late' | undefined;
+        return f.p.includes('place') ? (w) => w.place(a(w), b(w)) : f.p.includes('offer') ? (w) => w.offer(b(w), c(w), a(w)) : p ? (w) => w[p](a(w)) : () => false;
       }
       case 'cmp': {
-        const [a, b] = [at(f.a, e), at(f.b, e)];
-        return { '=': a === b, '!=': a !== b, '<': a < b, '<=': a <= b, '>': a > b, '>=': a >= b }[f.op];
+        const [a, b] = [at(f.a), at(f.b)];
+        const ok = { '=': (x: unknown, y: unknown) => x === y, '!=': (x: unknown, y: unknown) => x !== y, '<': (x: any, y: any) => x < y, '<=': (x: any, y: any) => x <= y, '>': (x: any, y: any) => x > y, '>=': (x: any, y: any) => x >= y }[f.op];
+        return (w) => ok(a(w), b(w));
       }
-      case 'not': return !form(f.f, e);
-      case 'and': return f.fs.every((x) => form(x, e));
-      case 'or': return f.fs.some((x) => form(x, e));
-      case 'all': return all(f.kind).every((x) => !form(f.when, { ...e, [f.v]: x }) || form(f.f, { ...e, [f.v]: x }));
+      case 'not': { const g = form(f.f); return (w) => !g(w); }
+      case 'and': { const fs = f.fs.map(form); return (w) => fs.every((g) => g(w)); }
+      case 'or': { const fs = f.fs.map(form); return (w) => fs.some((g) => g(w)); }
+      case 'all': { const [when, g] = [form(f.when), form(f.f)]; return (w) => all(f.kind).every((x) => each(f.v, x, () => !when(w) || g(w))); }
       case 'num': {
-        const k = all(f.kind).filter((x) => form(f.when, { ...e, [f.v]: x }) && form(f.f, { ...e, [f.v]: x })).length;
-        return f.op === '>=' ? k >= +f.n : f.op === '<=' ? k <= +f.n : k === +f.n;
+        const [when, g] = [form(f.when), form(f.f)];
+        return (w) => {
+          const k = all(f.kind).filter((x) => each(f.v, x, () => when(w) && g(w))).length;
+          return f.op === '>=' ? k >= +f.n : f.op === '<=' ? k <= +f.n : k === +f.n;
+        };
       }
       default: throw new Error(f.t);
     }
   };
-  if (s.t === 'ask') return form(s.f!, {});
+  if (s.t === 'ask') return form(s.f!);
   if (s.t !== 'rule') throw new Error(s.t);
-  const envs = s.vars.reduce<Env[]>((es, v) => es.flatMap((e) => all(v.kind).map((x) => ({ ...e, [v.v]: x }))), [{}]);
-  const whole = envs.every((e) => !form(s.body, e) || s.concls.every((c) => form(c.f, e)));
-  return as === 'if' ? !whole : whole;
+  const [body, concls] = [form(s.body), s.concls.map((c) => form(c.f))];
+  const whole = (w: World, k = 0): boolean => (k === s.vars.length ? !body(w) || concls.every((c) => c(w)) : all(s.vars[k].kind).every((x) => each(s.vars[k].v, x, () => whole(w, k + 1))));
+  return (w) => (as === 'if') !== whole(w);
 }
 
 const table = (worlds: World[], f: (w: World) => boolean) => worlds.map((w) => (f(w) ? '1' : '0')).join('');
@@ -115,7 +123,7 @@ function fair(cells: Cell[], got: Read[], worlds: World[]): number {
     const { sense, logic, problem } = got[i];
     if (problem || !sense) return;
     taken++;
-    const said = table(worlds, (w) => holds(sense, w, as));
+    const said = table(worlds, holds(sense, as));
     assert.ok(want.some((f) => table(worlds, f) === said), `${text} ⟹ ${logic}`);
   });
   return taken;
@@ -130,7 +138,7 @@ function listed(cells: Cell[], got: Read[], worlds: World[]): number {
     const said = readings.map((r) => {
       const { sense, problem } = back[k++];
       assert.ok(sense && (!problem || CLAIMS.has(problem.code)), `${text} → ${r.text}：${problem?.text}`);
-      return table(worlds, (w) => holds(sense, w, as));
+      return table(worlds, holds(sense, as));
     });
     // 只列得下四种，再多就不一定在里面了
     if (readings.length < 4) assert.ok(want.some((f) => said.includes(table(worlds, f))), `${text} → ${readings.map((r) => r.text).join(' | ')}`);

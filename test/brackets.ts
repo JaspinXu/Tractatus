@@ -4,11 +4,13 @@
  * 另写一套小文法，和编译器互不相干：它不解析，只造句，把“谁”“怎么样”按每一种接法拼起来，
  * 拼的时候就带着意思。同一串字拼得出两种不同的意思，这句话就不许收下；只拼得出一种，收下的就得是它。
  * 词典里只有一种东西（员工，员工的上级也是员工），词的种类就帮不上忙，歧义全得靠结构看出来。
+ *
+ * 句子多，两种语言各开一个文件（brackets.en.test.ts、brackets.zh.test.ts），好一起跑。
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compile } from '../src/index.ts';
-import type { Form, Sense, Term } from '../src/lang/types.ts';
+import type { Form, Lang, Sense, Term } from '../src/lang/types.ts';
 
 const WORDS = `An employee is a kind of thing. = 员工是一种事物。
 An employee can be ready. = 员工可以是就绪的。
@@ -182,7 +184,9 @@ const [, only, part = '1', of = '1'] = /^(?:(en|zh):)?(?:(\d+)\/(\d+))?/.exec(pr
 const MANY = process.env.BRACKETS ? Infinity : 1500;
 const sample = <T,>(xs: T[]): T[] => { const step = MANY === Infinity ? +of : Math.max(1, Math.ceil(xs.length / MANY)); return xs.filter((_, i) => i % step === (MANY === Infinity ? +part - 1 : 0)); };
 
-for (const [lang, G] of ([['en', EN], ['zh', ZH]] as const).filter(([lang]) => !only || lang === only)) {
+export function brackets(lang: Lang): void {
+  if (only && lang !== only) return;
+  const G = { en: EN, zh: ZH }[lang];
   /** 一句话 → 它的几种意思（在每种情形里成不成立）。 */
   const said = new Map<string, Set<string>>();
   for (const [a, v] of upto(2, (n) => upto(n, (k) => G.who(k).flatMap((x) => G.how(n - k).map((y): [Who, How] => [x, y]))))) {

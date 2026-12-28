@@ -1,5 +1,6 @@
 /** 实验材料要站得住：两种读法都读得懂，答案一是一否，译成中文也一样。 */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { SENTENCES } from '../bench/sentences.ts';
 import { TASKS } from '../bench/tasks.ts';
@@ -31,3 +32,17 @@ for (const t of TASKS) {
     assert.ok(yes >= 3 && yes < r.answers.length, `${yes}/${r.answers.length}`);
   });
 }
+
+interface Row { way: string; model: string; task: string; draft: string; left: string[]; answers: (boolean | null)[] | null }
+test('实验里模型写的每份草稿，现在的编译器还是一样的判断：收的照收，退的照退，案例的答案也不变', () => {
+  const { rows } = JSON.parse(readFileSync(new URL('../bench/results/write.json', import.meta.url), 'utf8')) as { rows: Row[] };
+  const drafts = rows.filter((x) => x.way === 'write');
+  assert.ok(drafts.length > 100);
+  for (const x of drafts) {
+    const t = TASKS.find((y) => y.id === x.task)!;
+    const p = compile(`${t.words}\n${x.draft}`);
+    const said = [...p.problems.map((y) => `${p.items[y.item].text} → ${y.text}`), ...conflicts(p).map((c) => `${c.scene} ${c.text}`)];
+    assert.equal(said.length > 0, x.left.length > 0, `${x.model} ${x.task}\n${said.join('\n')}`);
+    if (x.answers) assert.deepEqual(judge(compile(`${t.words}\n${x.draft}\n${t.cases}\n${t.questions.join(' ')}`)).answers.map((a) => a.yes ?? null), x.answers, `${x.model} ${x.task}`);
+  }
+});

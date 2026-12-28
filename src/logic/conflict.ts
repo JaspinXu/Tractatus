@@ -13,9 +13,10 @@ import { and, not } from '../lang/elaborate.ts';
 import type { Lexicon } from '../lang/lexicon.ts';
 import { DAY } from '../lang/lexicon.ts';
 import { Rat, ZERO } from '../lang/rational.ts';
-import type { Form, Head, Id, Lang, NP, Rule, Term, Type, Var } from '../lang/types.ts';
-import { lawsOf } from './judge.ts';
+import type { Form, Head, Id, Lang, NP, Rule, Term, Type } from '../lang/types.ts';
+import { lawsOf, thingsOf } from './judge.ts';
 import { constant, plus, scale, solve, unknown, type Con, type Lin } from './linear.ts';
+import { tears } from './torn.ts';
 import { Teller } from './why.ts';
 import { World, type Env, type Law, type Thing, type Told, type V } from './world.ts';
 
@@ -24,8 +25,8 @@ interface Hit {
   yes?: number;
   text: (t: Teller) => string;
   without?: { f: Form; env: Env }[];
-  /** 还靠了哪几句。 */
-  also?: number[];
+  /** 几句凑在一起才做不到，说不上是哪一句让哪一句。 */
+  any?: boolean;
 }
 /** 一条规则的条件里，说“不……”的那几个。 */
 const withouts = (law: Law | undefined, env: Env): { f: Form; env: Env }[] =>
@@ -44,13 +45,13 @@ export interface Conflict {
   facts: string[];
   /** 直接相撞的两句：说“是”的，说“不”的。 */
   sides?: [yes: number, no: number];
-  /** 自己和自己撞上时，怎么写才不会。 */
+  /** 自己和自己撞上，或者几句凑在一起才做不到的，怎么改。 */
   advice?: string;
   /** 造出来的那个情形，了结之后拿它再核一遍。 */
   made?: { things: Thing[]; told: Told[] };
 }
 
-interface State {
+export interface State {
   kinds: Map<string, Id>;
   same: Map<string, Term>;
   atoms: { p: Id; xs: Term[]; done?: boolean }[];
@@ -65,7 +66,7 @@ interface State {
 }
 
 /** 目标可以指定由哪条规则推出（via），或者要求别的规则都推不出（bar）；used：到这里为止，总得用过一条规则。 */
-type Goal = Form | (Extract<Form, { t: 'pred' }> & { via: Law }) | { t: 'bar'; g: Extract<Form, { t: 'pred' }>; but: Law } | { t: 'used' };
+export type Goal = Form | (Extract<Form, { t: 'pred' }> & { via: Law }) | { t: 'bar'; g: Extract<Form, { t: 'pred' }>; but: Law } | { t: 'used' };
 
 const MAX_STEPS = 1500;
 const MAX_RULES = 6;
@@ -81,23 +82,27 @@ function rename<T>(x: T, f: (v: string) => string): T {
   return JSON.parse(JSON.stringify(x), (k, v) => (k === 'v' && typeof v === 'string' && /^x\d+$/.test(v) ? f(v) : v)) as T;
 }
 
-class Search {
+export class Search {
   readonly lex: Lexicon;
   readonly laws: Law[];
   /** 除了规则，也允许直接当成事实给出来。 */
   readonly given: (id: Id) => boolean;
   /** 哪些属性可能是负的，造情形时才用得着负数；null 是都可能。 */
   readonly below: ReadonlySet<Id> | null;
+  /** 文字里说过的、点了名的东西的属性：造情形时照着来。 */
+  readonly known: ReadonlyMap<string, V>;
   steps = 0;
   /** 有没有因为上限而放弃过哪条路。 */
   gaveUp = false;
-  private n = 0;
+  /** 新副本的编号；接着另一次搜索往下编，名字才不会重。 */
+  n = 0;
 
-  constructor(lex: Lexicon, laws: Law[], given: (id: Id) => boolean, below: ReadonlySet<Id> | null = null) {
+  constructor(lex: Lexicon, laws: Law[], given: (id: Id) => boolean, below: ReadonlySet<Id> | null = null, known: ReadonlyMap<string, V> = new Map()) {
     this.lex = lex;
     this.laws = laws;
     this.given = given;
     this.below = below;
+    this.known = known;
   }
 
   /** 一条规则的一个新副本：变量各起各的名字。 */
@@ -299,6 +304,12 @@ class Search {
     const old = s.vals.find((y) => y.f === t.f && JSON.stringify(this.root(y.x, s)) === JSON.stringify(x));
     if (old) return this.root(old.v, s);
     const type = this.lex.attrs.get(t.f)!.type;
+    const said = x.t === 'obj' ? this.known.get(`${t.f} ${x.id}`) : undefined;
+    if (said !== undefined && type.k !== 'num' && type.k !== 'date') {
+      const v: Term = said.startsWith('=') ? { t: 'val', v: { t: 'text', s: said.slice(1) } } : { t: 'obj', id: said };
+      s.vals.push({ f: t.f, x, v });
+      return v;
+    }
     const v = `x0.${++this.n}`;
     if (type.k === 'num' || type.k === 'date') {
       s.nums.push({ op: '=', a: { t: 'attr', f: t.f, x }, b: { t: 'attr', f: t.f, x } });
@@ -441,6 +452,11 @@ function build(q: Search, s: State): Made | null {
     if (cons.length > 16) cons.length = 16;
   }
   const keys = [...unknowns.keys()];
+  // 说过 L1 的金额是 150 元，就是 150 元
+  const facts = keys.flatMap((k): Con[] => {
+    const n = q.known.get(k);
+    return n === undefined ? [] : [{ e: plus(unknown(k, unitOf(unknowns.get(k)!.f)), constant(Rat.of(n.slice(1))), Rat.of(-1)), op: '=' }];
+  });
   const dates = new Set(keys.filter((k) => lex.attrs.get(unknowns.get(k)!.f)!.type.k === 'date'));
   // 日常的数不会是负的，除非文字里自己说到了负的；日期先找近两年的
   const least = (k: string, min: Rat): Con => ({ e: plus(constant(min), unknown(k), Rat.of(-1)), op: '<=' });
@@ -448,7 +464,7 @@ function build(q: Search, s: State): Made | null {
   const plainly = below ? keys.filter((k) => !dates.has(k) && !below.has(unknowns.get(k)!.f)).map((k) => least(k, ZERO)) : [];
   const floors = [[...plainly, ...[...dates].map((k) => least(k, LATELY))], plainly];
   let got: Map<string, Rat> | null = null;
-  for (const base of floors) for (const c of cons) got ??= solve([...c, ...base], keys, dates);
+  for (const base of floors) for (const c of cons) got ??= solve([...c, ...facts, ...base], keys, dates);
   if (!got) return null;
 
   const told: Told[] = [];
@@ -489,6 +505,31 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
   const all = lawsOf(p);
   const laws = rulesOf(p);
   const stated = new Set(all.filter(isFact).flatMap(({ rule: { head } }) => (head.t === 'pred' && !head.neg ? [head.p] : head.t === 'attr' && !head.neg ? [head.f] : [])));
+  /** 点了名的东西，文字里说过它怎样，造出来的情形就不能和那些话相反。 */
+  const real = new World(p.lex, all.filter(isFact), thingsOf(p)).facts;
+  const known = new Map(real.slots.map((x) => [`${x.f} ${x.x}`, x.val]));
+  const facts: Told[] = [...real.tuples.map(({ node, xs }): Told => (node.startsWith('✓') ? { p: node.slice(1), xs, done: true } : { p: node, xs })), ...real.slots.map(({ f, x, val }): Told => ({ f, x, val }))];
+  const recall = (b: Made, used: Law[]): Told[] | null => {
+    const said = JSON.stringify([b.told, [...b.env.values()], used.map((l) => l.rule)]);
+    const mine = facts.filter((t) => ('p' in t ? t.xs : [t.x]).every((x) => said.includes(JSON.stringify(x))));
+    return b.told.some((t) => 'f' in t && (known.get(`${t.f} ${t.x}`) ?? t.val) !== t.val) ? null : mine;
+  };
+  /**
+   * 每个订单都有账龄，情形里没说到是多少。要是文字说了，账龄不管是多少都不会投保，“某订单是投保的”就不会有。
+   * 只看会对情形里的事说“不”的规则：它们问到的、情形里又没说的那几个数，挨个试，总要有一种说得过去。
+   */
+  const livable = (b: Made, holds: (w: World) => boolean): boolean => {
+    const said = new Set(b.told.flatMap((t) => ('p' in t ? [t.p] : [])));
+    const nos = laws.filter(({ rule: { head } }) => head.t === 'pred' && head.neg && said.has(head.p)).map((l) => JSON.stringify(l.rule.body));
+    const at = (f: Id) => nos.flatMap((x) => (x.includes(`"t":"attr","f":${JSON.stringify(f)}`) ? [...x.matchAll(/"v":(\{"t":"num"[^}]*\})/g)].map((m) => p.lex.base(JSON.parse(m[1]))) : []));
+    const open = b.things.flatMap(({ v, kind }) => [...p.lex.attrs].flatMap(([f, a]) => {
+      if (!a.total || a.type.k !== 'num' || !p.lex.isa(kind, a.of) || b.told.some((t) => 'f' in t && t.f === f && t.x === v)) return [];
+      const ns = at(f).flatMap((n) => [-1, 0, 1].map((d) => n.add(Rat.of(d))));
+      return ns.length ? [[...new Set(ns.map(String))].map((n): Told => ({ f, x: v, val: `#${n}` }))] : [];
+    }));
+    if (!open.length || open.reduce((n, x) => n * x.length, 1) > 300) return true;
+    return open.reduce<Told[][]>((all, xs) => all.flatMap((ts) => xs.map((x) => [...ts, x])), [[]]).some((ts) => holds(new World(p.lex, laws, b.things, [...b.told, ...ts])));
+  };
   const out: Conflict[] = [];
   const seen = new Set<string>();
   /** 这条规则的条件自己能不能同时成立。拿不准的算能。 */
@@ -518,7 +559,7 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
 
   /** pair：撞上的会是哪两句，事先就知道的话。 */
   const attempt = (kind: 'clash' | 'broken' | 'torn', no: Law, goals: (kinds: Map<string, Id>, q: Search) => Goal[], hits: (w: World, env: Env) => Hit | null, from: Law[] = [], pair?: number[]) => {
-    const q = new Search(p.lex, laws, (id) => stated.has(id), below);
+    const q = new Search(p.lex, laws, (id) => stated.has(id), below, known);
     const kinds = new Map<string, Id>();
     const start: State = { kinds, same: new Map(), atoms: [], vals: [], nums: [], apart: [], used: from.map((l) => laws.indexOf(l)), known: [] };
     const want = goals(kinds, q);
@@ -532,7 +573,10 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
         const w = new World(p.lex, laws, b.things, b.told);
         if (absurd(w, [no, ...from])) return null;
         const hit = hits(w, b.env);
-        return hit && { b, w, hit };
+        if (!hit || !livable(b, (v) => !absurd(v, [no, ...from]) && !!hits(v, b.env))) return null;
+        const mine = recall(b, items.flatMap((i) => laws.filter((l) => l.item === i)));
+        if (!mine || (mine.length && !hits(new World(p.lex, laws, b.things, [...b.told, ...mine]), b.env))) return null;
+        return { b, w, hit };
       };
       let best = run(s);
       if (!best) return false;
@@ -553,7 +597,7 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
       const { b, w, hit } = best;
       // 推出来的每一步，条件里要是有“不……”，也要讲
       const steps = [...w.facts.tuples, ...w.facts.slots].filter((x) => x.why.law && items.includes(x.why.law.item)).flatMap((x) => withouts(x.why.law, x.why.env));
-      out.push({ kind, ...(hit.yes !== undefined && { sides: [hit.yes, no.item] as [number, number] }), items: [...new Set([...items, ...(hit.also ?? [])])].filter((i) => i !== no.item).concat(no.item), made: { things: b.things, told: b.told }, ...(hit.yes === no.item && alone(p, no, tongue ?? p.ui ?? p.items[no.item].lang)), ...describe(p, w, b, tongue ?? p.ui ?? p.items[no.item].lang, { ...hit, without: [...(hit.without ?? []), ...steps] }) });
+      out.push({ kind, ...(hit.yes !== undefined && { sides: [hit.yes, no.item] as [number, number] }), items: items.filter((i) => i !== no.item).concat(no.item), made: { things: b.things, told: b.told }, ...(hit.yes === no.item && alone(p, no, tongue ?? p.ui ?? p.items[no.item].lang)), ...(hit.any && { advice: (tongue ?? p.ui ?? p.items[no.item].lang) === 'en' ? 'One of them has to give. Which one is for you to say.' : '总得放宽其中一句，放宽哪一句由你定。' }), ...describe(p, w, b, tongue ?? p.ui ?? p.items[no.item].lang, { ...hit, without: [...(hit.without ?? []), ...steps] }) });
       return false;
     });
   };
@@ -640,20 +684,25 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
     }
   }
 
-  // 两条要求，在同一个情形里没法同时做到；一条要求，一条明说了“不”，也一样
+  // 几条要求没法同时做到；有的是一条要求、一条明说了“不”，有的还要靠别的规则
   const needs = laws.filter((l) => l.rule.head.t === 'need');
-  const denials = laws.filter((l) => l.rule.head.t !== 'need' && l.rule.head.neg && !(l.rule.head.t === 'attr' && l.rule.head.val));
-  const tear = (more: Law, less: Law) => {
-    const last = more.item > less.item ? more : less;
-    const first = last === more ? less : more;
-    let t: Tear | null = null;
-    attempt('torn', last, (kinds, q) => {
-      t = torn(q, kinds, more, less);
-      return t ? [...t.same, ...t.given] : [{ t: 'or', fs: [] }];
-    }, (w, env) => (t && t.given.every((f) => w.holds(f, env)) ? { yes: first.item, also: t.also, text: (x) => x.unmet(t!.asks[0], t!.asks[1], env, t!.said), without: t.given.flatMap(flat).filter((f) => f.t === 'not').map((f) => ({ f, env })) } : null), [first, last], [first.item, last.item]);
-  };
-  needs.forEach((law, i) => needs.slice(0, i).forEach((other) => { tear(other, law); tear(law, other); }));
-  for (const law of needs) for (const no of denials) tear(law, no);
+  const source = new Search(p.lex, laws, () => true, below, known);
+  tears(source, needs, laws.filter(({ rule: { head } }) => head.t === 'pred' || (head.t === 'attr' && head.neg)), (t) => {
+    const mine = t.asks.filter((x) => !x.said);
+    const [first, ...rest] = [...(mine.length > 1 ? mine : t.asks)].sort((x, y) => x.law.item - y.law.item);
+    const last = rest.at(-1)!;
+    const before = out.length;
+    attempt('torn', last.law, (kinds, q) => {
+      q.n = source.n;
+      t.kinds.forEach((kind, v) => kinds.set(v, kind));
+      return t.goals;
+    }, (w, env) => (t.given.every((f) => w.holds(f, env)) ? {
+      ...(rest.length === 1 ? { yes: first.law.item } : { any: true }),
+      text: (x) => x.unmet([first, ...rest], env),
+      without: t.given.flatMap(flat).filter((f) => f.t === 'not').map((f) => ({ f, env })),
+    } : null), t.laws, rest.length === 1 ? [first.law.item, last.law.item] : undefined);
+    return out.length > before;
+  });
 
   // 条件自己打架，永远用不上
   for (const law of laws) {
@@ -665,185 +714,7 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
   return out.sort((a, b) => a.items.at(-1)! - b.items.at(-1)! || a.items[0] - b.items[0]);
 }
 
-interface Tear {
-  /** 两边说的是同一样东西。 */
-  same: Goal[];
-  /** 两边的条件，和让它们碰不到一起的那个情形。 */
-  given: Form[];
-  /** 两边各要什么；said：后一边不是要求，是明说的“不”。 */
-  asks: [Form, Form];
-  said: boolean;
-  /** 还靠了哪几句：选了的课，规则说都是晚上的。 */
-  also: number[];
-}
-/** 要的是至少几个，还是至多几个。all：数到的每一个 v 都是什么样；不数个数的，说的就是 one 这一件事。 */
-interface Demand {
-  least?: number;
-  most?: number;
-  one?: Extract<Form, { t: 'pred' | 'has' }>;
-  v?: string;
-  kind?: Id;
-  all: Form[];
-}
-type Cmp = Extract<Form, { t: 'cmp' }>;
 const flat = (f: Form): Form[] => (f.t === 'and' ? f.fs.flatMap(flat) : f.t === 'true' ? [] : [f]);
-const about = (x: unknown, v: string) => JSON.stringify(x).includes(`{"t":"var","v":"${v}"}`);
-const plainly = (fs: Form[]) => fs.filter((f) => !(f.t === 'cmp' && f.auto));
-
-function demand(f: Form): Demand | null {
-  switch (f.t) {
-    case 'pred':
-    case 'has': return { least: 1, one: f, all: [] };
-    case 'not': return f.f.t === 'pred' || f.f.t === 'has' ? { most: 0, one: f.f, all: [] } : null;
-    case 'cmp': {
-      const n = counting(f);
-      return n && n.t === 'num' ? demand(n) : null;
-    }
-    case 'all': return f.f.t === 'not' && f.f.f.t === 'pred' ? { most: 0, v: f.v, kind: f.kind, all: plainly([...flat(f.when), f.f.f]) } : null;
-    case 'num': {
-      const n = Number(f.n);
-      return { ...(f.op !== '<=' && { least: n }), ...(f.op !== '>=' && { most: n }), v: f.v, kind: f.kind, all: plainly([...flat(f.when), ...flat(f.f)]) };
-    }
-    default: return null;
-  }
-}
-
-/**
- * 两个式子除了变量的名字是不是一个样。m 记下 b 的变量对应 a 的哪一个，对不上就恢复原样。
- * “且”连着的几项不计先后。
- */
-function alike(a: unknown, b: unknown, m: Map<string, string>): boolean {
-  if (typeof a !== 'object' || !a || typeof b !== 'object' || !b) return a === b;
-  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => alike(x, b[i], m));
-  const [x, y] = [a, b] as Record<string, unknown>[];
-  if (x.t !== y.t) return false;
-  if (x.t === 'and') return within(x.fs as Form[], y.fs as Form[], m) && (x.fs as Form[]).length === (y.fs as Form[]).length;
-  const names = (p: unknown, q: unknown) => {
-    const [p1, q1] = [p, q] as string[];
-    if (m.has(q1)) return m.get(q1) === p1;
-    m.set(q1, p1);
-    return true;
-  };
-  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => (k === 'v' && typeof x.v === 'string' && typeof y.v === 'string' && x.t !== 'raw' ? names(x.v, y.v) : alike(x[k], y[k], m)));
-}
-/** b 的每一项，在 a 里都有一项一样的。 */
-function within(a: Form[], b: Form[], m: Map<string, string>): boolean {
-  const [first, ...rest] = b;
-  if (!first) return true;
-  return a.some((x) => {
-    const old = new Map(m);
-    if (alike(x, first, m) && within(a, rest, m)) return true;
-    m.clear();
-    old.forEach((v, k) => m.set(k, v));
-    return false;
-  });
-}
-
-/** a 要的（至少），和 b 许的（至多，或者明说的“不”），在什么情形下碰不到一起。看不准的返回 null，不猜。 */
-function torn(q: Search, kinds: Map<string, Id>, a: Law, b: Law): Tear | null {
-  const [ra, rb] = [q.fresh(a.rule, kinds), q.fresh(b.rule, kinds)];
-  const said = rb.head.t !== 'need';
-  const fa = (ra.head as Extract<Head, { t: 'need' }>).f;
-  const h = rb.head;
-  const fb: Form = h.t === 'need' ? h.f : { t: 'not', f: h.t === 'pred' ? { t: 'pred', p: h.p, xs: h.xs, ...(h.done && { done: true }) } : { t: 'has', f: h.f, x: h.x } };
-  const eq = (x: Term, y: Term): Goal => ({ t: 'cmp', op: '=', a: x, b: y });
-  const [bodyA, bodyB] = [ra.body, rb.body].map(flat);
-  /** 对上了的那几个变量，说的是同一样东西。 */
-  const pairs = (m: Map<string, string>) => [...m].filter(([z, t]) => kinds.has(z) && kinds.has(t)).map(([z, t]) => eq({ t: 'var', v: t }, { t: 'var', v: z }));
-
-  const [x, y] = [demand(fa), demand(fb)];
-  if (x?.least !== undefined && y?.most !== undefined) {
-    // 要的是说定了的一件事，那边不许：“每个发布都必须经过评审”“冻结的发布不得经过评审”
-    if (x.one) {
-      if (y.most > 0) return crowd(q, kinds, a, ra, rb, y, said);
-      const no = y.one ?? y.all.find((f) => f.t === 'pred' && x.one!.t === 'pred' && f.p === x.one!.p);
-      const args = (f: typeof x.one) => (f.t === 'pred' ? f.xs : [f.x]);
-      if (!no || no.t !== x.one.t || (no.t === 'pred' ? no.p !== (x.one as typeof no).p || !!no.done !== !!(x.one as typeof no).done : (no as { f: Id }).f !== (x.one as { f: Id }).f)) return null;
-      return { same: args(x.one).map((t, i) => eq(t, args(no as typeof x.one & object)[i])), given: [ra.body, rb.body, ...y.all.filter((f) => f !== no)], asks: [fa, fb], said, also: [] };
-    }
-    // 要至少几个，那边至多几个：这边数到的，那边也都得管着。那边说的是“随便哪一门课都不许”的，就是至多 0 个
-    const caps = y.v ? [{ v: y.v, kind: y.kind!, all: y.all, body: rb.body, law: false }]
-      : rb.vars.filter((v) => about(y.one, v.v)).map((v) => ({ v: v.v, kind: v.kind, all: plainly([y.one!, ...bodyB.filter((f) => about(f, v.v))]), body: and(...bodyB.filter((f) => !about(f, v.v))), law: true }));
-    for (const cap of caps) {
-      if (x.least <= y.most || !q.lex.isa(x.kind!, cap.kind)) continue;
-      const m = new Map([[cap.v, x.v!]]);
-      const mine = cap.all.filter((f) => !within([...x.all, ...bodyA], [f], m));
-      const also = mine.length ? follows(q, [...x.all, ...bodyA], [...ra.vars, { v: x.v!, kind: x.kind! }], mine, m) : [];
-      if (!also) continue;
-      if (cap.law) kinds.delete(cap.v);
-      const ban: Form = cap.law ? { t: 'num', v: cap.v, kind: cap.kind, when: and(...cap.all.slice(1)), f: cap.all[0], op: '<=', n: '0' } : fb;
-      return { same: pairs(m), given: [ra.body, cap.body], asks: [fa, ban], said, also };
-    }
-    return null;
-  }
-
-  // 同一个量：一边不低于这么多，一边不超过那么多
-  const [ca, cb] = [asCmp(fa), asCmp(fb)];
-  if (!ca || !cb || a.item > b.item) return null;
-  for (const m of [ca, turned(ca)]) for (const n of [cb, turned(cb)]) {
-    const gap = apartBy(m, n);
-    if (!gap || hasSum(m.b) || hasSum(n.b)) continue;
-    if (m.a.t === 'attr' && n.a.t === 'attr' && m.a.f === n.a.f) {
-      if (!JSON.stringify([m.b, n.b]).includes(`"f":${JSON.stringify(m.a.f)}`)) return { same: [eq(m.a.x, n.a.x)], given: [ra.body, rb.body, gap], asks: [fa, fb], said, also: [] };
-    } else if (m.a.t === 'agg' && n.a.t === 'agg') {
-      const to = new Map<string, string>();
-      if (alike(m.a, n.a, to)) return { same: pairs(to), given: [ra.body, rb.body, gap], asks: [fa, fb], said, also: [] };
-    }
-  }
-  return null;
-}
-/**
- * “每个审批员都必须批准每笔贷款”，那边“每笔贷款至多 1 个审批员批准”：一位还行，多一位就做不到了。
- * 那边许 n 个，这边就摆出 n + 1 个来。
- */
-function crowd(q: Search, kinds: Map<string, Id>, a: Law, ra: Rule, rb: Rule, y: Demand, said: boolean): Tear | null {
-  const one = (r: Rule) => ((r.head as Extract<Head, { t: 'need' }>).f as Demand['one'])!;
-  const first = one(ra);
-  const no = y.all.find((f): f is Extract<Form, { t: 'pred' }> => f.t === 'pred' && first.t === 'pred' && f.p === first.p && !!f.done === !!first.done);
-  if (!y.v || y.most! > 3 || !no || first.t !== 'pred') return null;
-  const at = no.xs.findIndex((t) => t.t === 'var' && t.v === y.v);
-  const who = first.xs[at];
-  // 数的那一位，要是“每一个”里随便哪一个，别处没有把他说定
-  if (at < 0 || who?.t !== 'var' || first.xs.some((t, i) => i !== at && about(t, who.v)) || !q.lex.isa(kinds.get(who.v)!, y.kind!)) return null;
-  const all = [ra, ...Array.from({ length: y.most! }, () => q.fresh(a.rule, kinds))];
-  const each = all.map((r) => (one(r) as typeof first).xs);
-  const eq = (op: '=' | '!=', x: Term, z: Term): Extract<Form, { t: 'cmp' }> => ({ t: 'cmp', op, a: x, b: z });
-  const as = (f: Form, t: Term): Form => JSON.parse(JSON.stringify(f).replaceAll(JSON.stringify({ t: 'var', v: y.v }), JSON.stringify(t)));
-  return {
-    same: each.flatMap((xs) => xs.flatMap((t, i) => (i === at ? [] : [eq('=', t, no.xs[i])]))),
-    given: [...all.map((r) => r.body), rb.body, ...each.flatMap((xs) => y.all.filter((f) => f !== no).map((f) => as(f, xs[at]))), ...each.flatMap((xs, i) => each.slice(0, i).map((zs) => eq('!=', zs[at], xs[at])))],
-    asks: [and(...all.map(one)), (rb.head as Extract<Head, { t: 'need' }>).f],
-    said, also: [],
-  };
-}
-/** 里面数了个数、加了合计：那是大家做出来的，不是给定的，不能拿它来造“做不到”的情形。 */
-const hasSum = (t: Term) => JSON.stringify(t).includes('"t":"agg"');
-/** 选一门课，规则就推出那是晚上的课：数到的每一个都会这样吗。只看没有“不”的规则，才对谁都成立。返回靠了哪几句。 */
-function follows(q: Search, facts: Form[], vars: Var[], want: Form[], m: Map<string, string>): number[] | null {
-  const things = vars.map((v) => ({ v: `?${v.v}`, kind: v.kind }));
-  const env: Env = new Map([...vars.map((v): [string, V] => [v.v, `?${v.v}`]), ...[...m].map(([z, t]): [string, V] => [z, `?${t}`])]);
-  const at = (t: Term): V | undefined => (t.t === 'var' ? env.get(t.v) : t.t === 'obj' ? t.id : undefined);
-  const told = facts.flatMap((f): Told[] => { const xs = f.t === 'pred' && !f.done ? f.xs.map(at) : [undefined]; return xs.includes(undefined) ? [] : [{ p: (f as Extract<Form, { t: 'pred' }>).p, xs: xs as V[] }]; });
-  const sure = (f: Form): boolean => f.t === 'pred' || f.t === 'true' || f.t === 'isa' || (f.t === 'cmp' && !!f.auto) || (f.t === 'and' && f.fs.every(sure));
-  const w = new World(q.lex, q.laws.filter((l) => l.rule.head.t === 'pred' && !l.rule.head.neg && sure(l.rule.body)), things, told);
-  return want.every((f) => f.t === 'pred' && w.holds(f, env)) ? [...new Set(w.facts.tuples.flatMap((t) => (t.why.law ? [t.why.law.item] : [])))] : null;
-}
-/** 至多 80 个……，也写成“……的数量不超过 80”。 */
-function asCmp(f: Form): Cmp | null {
-  if (f.t === 'cmp') return f;
-  return f.t === 'num' ? { t: 'cmp', op: f.op, a: { t: 'agg', op: 'number', v: f.v, kind: f.kind, f: and(f.when, f.f) }, b: { t: 'val', v: { t: 'num', n: f.n } } } : null;
-}
-const turned = (f: Cmp): Cmp => ({ ...f, a: f.b, b: f.a, op: ({ '<': '>', '>': '<', '<=': '>=', '>=': '<=', '=': '=', '!=': '!=' } as const)[f.op] });
-/** 同一个量既要 m 又要 n，什么时候没有一个数两边都行。 */
-function apartBy(m: Cmp, n: Cmp): Form | null {
-  const cmp = (op: Cmp['op'], a: Term, b: Term): Form => ({ t: 'cmp', op, a, b });
-  if (m.op === '!=' || n.op === '!=') return m.op === '=' || n.op === '=' ? cmp('=', m.b, n.b) : null;
-  if (m.op === '=' && n.op === '=') return cmp('!=', m.b, n.b);
-  const low = (op: Cmp['op']) => op === '>' || op === '>=' || op === '=';
-  const [lo, hi] = low(m.op) && !(m.op === '=' && low(n.op)) ? [m, n] : [n, m];
-  if (!low(lo.op) || (low(hi.op) && hi.op !== '=')) return null;
-  return cmp(lo.op === '>' || hi.op === '<' ? '>=' : '>', lo.b, hi.b);
-}
 
 /** 一条规则对同一样东西给出两个值，是因为牵上了两样别的东西。要是本来只会有一样，就该写成属性。 */
 function alone(p: Program, law: Law, lang: Lang): { advice?: string } {

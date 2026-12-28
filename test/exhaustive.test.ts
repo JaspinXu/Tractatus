@@ -1,6 +1,8 @@
 /**
  * 矛盾查找器对不对，用笨办法核：随机造几条规则，把小世界一个不漏地枚举一遍。
  * 枚举撞得上而它没找到，是漏报；它找到而枚举撞不上，是误报。
+ *
+ * WORLDS=4000 跑久一点；SEED=2 换一批，几个进程就能一起跑。
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -53,10 +55,11 @@ function rules(rnd: () => number): string {
 }
 
 const runs = Number(process.env.WORLDS ?? 60);
+const batch = Number(process.env.SEED ?? 0) * 1_000_000;
 test(`${runs} 组随机规则，和穷举小世界的结果一致`, () => {
   let clashing = 0;
   for (let seed = 1; seed <= runs; seed++) {
-    const text = rules(random(seed));
+    const text = rules(random(batch + seed));
     const p = compile(`${HEAD}\n${text}`);
     assert.deepEqual(p.problems.map((x) => x.text), [], text);
     const found = conflicts(p).filter((c) => c.kind === 'clash');
@@ -122,7 +125,7 @@ const DOINGS: Doing[] = Array.from({ length: 256 }, (_, i) => [i & 3, (i >> 2) &
 test(`${runs * 3} 组随机要求，没法同时做到的一对不漏，做得到的一对不报`, () => {
   let torn = 0;
   for (let seed = 1; seed <= runs * 3; seed++) {
-    const all = musts(random(seed + 5000));
+    const all = musts(random(batch + seed + 5000));
     const words = `A customer is a kind of thing. An order is a kind of thing. A customer can be a member. A customer can be trusted. A customer can place an order. A customer can trust a customer.
 A customer has a limit, which is a number. An order can be damaged. An order can be insured. Ann is a customer.`;
     const p = compile(`${words}\n${all.map((x) => x.text).join('\n')}`);
@@ -138,3 +141,84 @@ A customer has a limit, which is a number. An order can be damaged. An order can
   }
   assert.ok(torn > runs / 5, `只有 ${torn} 对做不到`);
 });
+
+/**
+ * 几条凑在一起：随机造三到五条，把所有“做不到、去掉哪一条就做得到”的组合一个不漏地枚举出来，和找到的一模一样才算对。
+ * 点了名的 O1、O2 有没有损坏、投没投保，年纪多大，是给定的；提交哪几种订单、额度和费用是多少，由着他去做。
+ */
+interface Part { text: string; about: 'orders' | 'sums'; ok: (d: Act, g: Fixed) => boolean }
+interface Act { n: number[]; named: [boolean, boolean]; limit: number; fee: number }
+interface Fixed { named: [number, number]; age: number }
+
+function parts(rnd: () => number): Part[] {
+  const pick = <T>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
+  const who = () => pick(['', '', '', ' who is a member', ' who is trusted']);
+  const cmp = pick<'orders' | 'sums'>(['orders', 'orders', 'sums']);
+  const orders = (): Part => {
+    const what = ['damaged', 'insured'].flatMap((w, i) => (rnd() < 0.4 ? [{ w, i, not: rnd() < 0.35 }] : []));
+    const is = (kind: number) => what.every(({ i, not }) => !!(kind & (1 << i)) !== not);
+    const that = (be: string) => what.map(({ w, not }, i) => `${i ? ' and' : ''} that ${be}${not ? ' not' : ''} ${w}`).join('');
+    const sum = (d: Act, g: Fixed) => d.n.reduce((s, k, i) => s + (is(i) ? k : 0), 0) + d.named.filter((yes, i) => yes && is(g.named[i])).length;
+    const n = 1 + Math.floor(rnd() * 3);
+    const o = pick([0, 1] as const);
+    switch (pick(['least', 'least', 'most', 'most', 'none', 'one', 'one', 'not', 'or'])) {
+      case 'least': return { about: 'orders', text: `Every customer${who()} must place at least ${n} orders${that('are')}.`, ok: (d, g) => sum(d, g) >= n };
+      case 'most': return { about: 'orders', text: `No customer${who()} may place more than ${n} orders${that('are')}.`, ok: (d, g) => sum(d, g) <= n };
+      case 'none': return { about: 'orders', text: `No customer${who()} may place any order${that('is')}.`, ok: (d, g) => sum(d, g) === 0 };
+      case 'one': return { about: 'orders', text: `Every customer${who()} must place O${o + 1}.`, ok: (d) => d.named[o] };
+      case 'not': return { about: 'orders', text: `No customer${who()} may place O${o + 1}.`, ok: (d) => !d.named[o] };
+      default: return { about: 'orders', text: `For every customer${who()}, it must hold that the customer places O1 or the customer places O2.`, ok: (d) => d.named[0] || d.named[1] };
+    }
+  };
+  const sums = (): Part => {
+    const [up, k] = [rnd() < 0.5, 1 + Math.floor(rnd() * 5)];
+    const what = pick(['limit', 'fee', 'both'] as const);
+    const of = (d: Act) => (what === 'both' ? d.limit + d.fee : d[what]);
+    const age = what !== 'both' && rnd() < 0.3;
+    return {
+      about: 'sums',
+      text: `For every customer${who()}, the customer's ${what === 'both' ? "limit + the customer's fee" : what} must be ${up ? 'at least' : 'at most'} ${age ? "the customer's age" : k}.`,
+      ok: (d, g) => (up ? of(d) >= (age ? g.age : k) : of(d) <= (age ? g.age : k)),
+    };
+  };
+  return Array.from({ length: 3 + Math.floor(rnd() * 3) }, cmp === 'orders' ? orders : sums);
+}
+/** 每种订单 0 到 3 个（按有没有损坏、投没投保分四种），O1、O2 各交不交。 */
+const PLACED: Act[] = Array.from({ length: 1024 }, (_, i) => ({ n: [i & 3, (i >> 2) & 3, (i >> 4) & 3, (i >> 6) & 3], named: [!!(i & 256), !!(i & 512)], limit: 0, fee: 0 }));
+const HALVES = Array.from({ length: 33 }, (_, i) => i / 2 - 8);
+const SUMS: Act[] = HALVES.flatMap((limit) => HALVES.map((fee): Act => ({ n: [0, 0, 0, 0], named: [false, false], limit, fee })));
+const GIVEN: Record<Part['about'], Fixed[]> = {
+  orders: Array.from({ length: 16 }, (_, i) => ({ named: [i & 3, i >> 2], age: 0 })),
+  sums: Array.from({ length: 9 }, (_, age) => ({ named: [0, 0], age })),
+};
+
+test(`${runs * 5} 组三到五条的随机要求，凑在一起才做不到的一组不漏，做得到的一组不报`, () => {
+  const sizes = new Map<number, number>();
+  for (let seed = 1; seed <= runs * 5; seed++) {
+    const all = parts(random(batch + seed + 90000));
+    const text = all.map((x) => x.text).join('\n');
+    const p = compile(`A customer is a kind of thing. An order is a kind of thing. A customer can be a member. A customer can be trusted. A customer can place an order.
+A customer has a limit, which is a number. A customer has a fee, which is a number. A customer has an age, which is a number. An order can be damaged. An order can be insured. O1 and O2 are orders.
+${text}`);
+    const first = p.items.length - all.length;
+    assert.deepEqual(p.problems.map((x) => x.text), [], text);
+    const found = conflicts(p).filter((c) => c.kind === 'torn').map((c) => c.items.map((i) => i - first).sort().join());
+    // 每条要求在每种给定的情形下，哪些做法做得到：一种做法占一位，几条合起来就是按位与
+    const can = all.map((x) => GIVEN[x.about].map((g) => {
+      const acts = x.about === 'orders' ? PLACED : SUMS;
+      const bits = new Uint32Array(Math.ceil(acts.length / 32));
+      acts.forEach((d, i) => { if (x.ok(d, g)) bits[i >> 5] |= 1 << (i & 31); });
+      return bits;
+    }));
+    const least: number[][] = [];
+    const sets = Array.from({ length: 1 << all.length }, (_, bits) => all.flatMap((_, i) => ((bits >> i) & 1 ? [i] : []))).filter((x) => x.length > 1).sort((a, b) => a.length - b.length);
+    for (const at of sets) {
+      if (least.some((x) => x.every((i) => at.includes(i)))) continue;
+      if (can[at[0]].some((_, g) => can[at[0]][g].every((_, w) => !at.reduce((x, i) => x & can[i][g][w], -1)))) least.push(at);
+    }
+    for (const x of least) sizes.set(x.length, (sizes.get(x.length) ?? 0) + 1);
+    assert.deepEqual(found.sort(), least.map((x) => x.join()).sort(), text);
+  }
+  assert.ok((sizes.get(3) ?? 0) > runs / 10, `三条凑在一起的只有 ${sizes.get(3)} 组`);
+});
+

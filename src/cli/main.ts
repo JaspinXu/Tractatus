@@ -10,6 +10,7 @@ import { sentence, unsaid } from '../lang/render.ts';
 import { lineCol } from '../lang/text.ts';
 import type { Id, Lang } from '../lang/types.ts';
 import { lawsOf } from '../logic/judge.ts';
+import { listed } from '../logic/why.ts';
 import { asset } from './files.ts';
 import { toJson } from './report.ts';
 
@@ -72,12 +73,12 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
   const out: string[] = [];
   const quote = (items: number[]) => [...items].sort((a, b) => a - b).map((i) => `     ${bold(p.items[i].no.padEnd(5))} ${indent(p.items[i].text, '           ')}`).join('\n');
   const nos = (items: number[]) => [...items].sort((a, b) => a - b).map((i) => p.items[i].no);
-  const and = (xs: string[]) => (lang === 'en' ? xs.join(' and ') : xs.join('、'));
+  const and = (xs: string[]) => listed(xs, lang);
 
   const heading = (c: Conflict) => {
     const who = and(nos(c.items));
     if (c.sides && c.sides[0] === c.sides[1]) return say(lang, `${nos([c.sides[0]])[0]} clashes with itself`, `第 ${nos([c.sides[0]])[0]} 句会和自己撞上`);
-    return c.kind === 'torn' ? say(lang, `${who} cannot both be met`, `第 ${who} 句没法同时做到`) : say(lang, `${who} clash`, `第 ${who} 句会撞上`);
+    return c.kind === 'torn' ? say(lang, `${who} cannot ${c.items.length > 2 ? 'all' : 'both'} be met`, `第 ${who} 句没法同时做到`) : say(lang, `${who} clash`, `第 ${who} 句会撞上`);
   };
   for (const x of r.problems) {
     const at = src.at(x.a);

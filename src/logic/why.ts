@@ -22,6 +22,9 @@ export interface Line {
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const parts = (f: Form): Form[] => (f.t === 'and' ? f.fs : f.t === 'true' ? [] : [f]);
 
+/** 甲、乙和丙。 */
+export const listed = (xs: string[], lang: Lang): string => (lang === 'zh' ? xs.join('、') : xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+
 export class Teller {
   readonly p: Program;
   readonly w: World;
@@ -94,7 +97,7 @@ export class Teller {
   list(vs: V[], from?: Term): string {
     const xs = vs.map((v) => this.value(v, from));
     if (this.lang === 'zh') return xs.join('、');
-    return xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
+    return listed(xs, 'en');
   }
 
   // ── 式子 ──
@@ -166,10 +169,12 @@ export class Teller {
     }
     return this.phrase(f, env);
   }
-  /** 两条要求没法同时做到。said：后一条不是要求，是明说的“不”。 */
-  unmet(a: Form, b: Form, env: Env, said = false): string {
-    const [x, y] = [this.must(a, env), said ? this.phrase(b, env) : this.must(b, env)];
-    return this.t(`${x}, and ${this.mid(y)}. Both cannot be met.`, `${x}，可是又说${y}。没法同时做到。`);
+  /** 几条要求没法同时做到。要做的先说，不许的后说；said：不是要求，是明说的“不”。 */
+  unmet(asks: { f: Form; said: boolean }[], env: Env): string {
+    const rank = ({ f, said }: (typeof asks)[number]) => (said ? 2 : f.t === 'not' || (f.t === 'num' && f.op === '<=') || (f.t === 'all' && f.f.t === 'not') || (f.t === 'cmp' && f.a.t === 'agg' && f.op[0] === '<') ? 1 : 0);
+    const all = [...asks].sort((a, b) => rank(a) - rank(b)).map(({ f, said }) => (said ? this.phrase(f, env) : this.must(f, env)));
+    const last = all.pop()!;
+    return this.t(`${all.map((x, i) => (i ? this.mid(x) : x)).join(', ')}, and ${this.mid(last)}. ${all.length > 1 ? 'They cannot all' : 'Both cannot'} be met.`, `${all.join('，')}，可是又说${last}。没法同时做到。`);
   }
   /** 吩咐：Refund O1 / 为 O1 退款。 */
   order(p: Id, xs: V[]): string {

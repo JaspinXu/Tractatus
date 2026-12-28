@@ -35,6 +35,25 @@ interface Bound {
   strict: boolean;
 }
 
+/** 消去 xs：剩下的式子只说别的数，它们有解，原来的就有解，反过来也是。式子多到不值得算，返回 null。 */
+export function project(cons: Con[], xs: Iterable<string>): Con[] | null {
+  let open = cons.flatMap((q): Con[] => (q.op === '=' ? [{ e: q.e, op: '<=' }, { e: scale(q.e, Rat.of(-1)), op: '<=' }] : [q]));
+  for (const x of xs) {
+    const at = (q: Con) => q.e.c.get(x)?.sign ?? 0;
+    const next = open.filter((q) => !at(q));
+    for (const a of open.filter((q) => at(q) > 0)) for (const b of open.filter((q) => at(q) < 0)) {
+      next.push({ e: plus(scale(a.e, b.e.c.get(x)!.neg()), b.e, a.e.c.get(x)!), op: a.op === '<' || b.op === '<' ? '<' : '<=' });
+    }
+    const seen = new Set<string>();
+    open = next.filter(({ e, op }) => {
+      const id = `${op}${e.k}${[...e.c].map(([y, c]) => `${y}*${c}`).sort().join()}`;
+      return !seen.has(id) && seen.add(id);
+    });
+    if (open.length > 800) return null;
+  }
+  return open;
+}
+
 /** 解出每个未知数；无解返回 null。whole：哪些只能是整数（日期）。 */
 export function solve(cons: Con[], xs: string[], whole: ReadonlySet<string> = new Set()): Map<string, Rat> | null {
   let open = cons;

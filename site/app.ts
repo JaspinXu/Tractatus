@@ -12,6 +12,7 @@ import { Rat } from '../src/lang/rational.ts';
 import { lex } from '../src/lang/text.ts';
 import type { Lang } from '../src/lang/types.ts';
 import { settle } from '../src/logic/settle.ts';
+import { listed } from '../src/logic/why.ts';
 import { glyph, picture } from './glyph.ts';
 
 const $ = <T extends Element = HTMLElement>(q: string, from: ParentNode = document) => from.querySelector<T>(q)!;
@@ -366,8 +367,8 @@ function scene(k: number): string {
   const keysOf = (l: Lang) => (ways.length ? `<div class="keys">${ways.map((w, i) => `<button type="button" class="key" data-settle="${k}" data-way="${i}">${l === 'en' ? `Let ${program.items[w.wins].no} win` : `以 ${program.items[w.wins].no} 为准`}</button>`).join('')}</div>` : '');
   const self = !!c.en.sides && c.en.sides[0] === c.en.sides[1];
   const title: Both = self ? { en: 'Clashes with itself', zh: '会和自己撞上' }
-    : c.en.kind === 'torn' ? { en: `Cannot be met together with ${nos.join(' and ')}`, zh: `和 ${nos.join('、')} 没法同时做到` }
-    : { en: `Clashes with ${nos.join(' and ')}`, zh: `和 ${nos.join('、')} 会撞上` };
+    : c.en.kind === 'torn' ? { en: `Cannot be met together with ${listed(nos, 'en')}`, zh: `和 ${listed(nos, 'zh')} 没法同时做到` }
+    : { en: `Clashes with ${listed(nos, 'en')}`, zh: `和 ${listed(nos, 'zh')} 会撞上` };
   const advice = (l: Lang) => (c[l].advice ? `<p>${esc(c[l].advice!)}</p>` : '');
   return pair('line scene', {
     en: `<p><b>${title.en}</b> when ${esc(lower(c.en.scene))}</p><p class="out">${esc(c.en.text)}</p>${advice('en')}${keysOf('en')}`,
