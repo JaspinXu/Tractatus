@@ -392,9 +392,11 @@ class Elab {
    */
   private apart(args: Out[]): Form[] {
     const out: Form[] = [];
-    const direct = (a: Out) => a.x.t === 'var' || a.x.t === 'obj';
+    // 每个订单的买家都推荐小安：买家要是小安自己，不算在内；小安的担保人推荐每个顾客，也不算他自己。
+    // “O1 的买家推荐小安”两边都是说定了的一位，照字面
+    const open = (t: Term): boolean => t.t === 'var' || (t.t === 'attr' && open(t.x));
     args.forEach((b, j) => args.slice(0, j).forEach((a) => {
-      if (!direct(a) || !direct(b) || (a.x.t === 'obj' && b.x.t === 'obj') || JSON.stringify(a.x) === JSON.stringify(b.x)) return;
+      if ((!open(a.x) && !open(b.x)) || JSON.stringify(a.x) === JSON.stringify(b.x)) return;
       if (a.type.k !== 'obj' || b.type.k !== 'obj' || !this.lex.overlap(a.type.kind, b.type.kind)) return;
       const ne: Form = { t: 'cmp', op: '!=', a: b.x, b: a.x, auto: true };
       // 量词去避开别的位置；两个都是量词，后说的避开先说的
@@ -619,19 +621,22 @@ class Elab {
     // “小安不得推荐某会员，且 O2 延误”：会员提到了句首，O2 延误就平白多了个“如果有会员”。没说到他的那个结论是另一条规则
     if (banned.some((x) => concls.some(({ f }) => !JSON.stringify(f).includes(`"v":"${x.v}"`)))) throw new Fault('two-in-one');
     // 如果某顾客提交某订单，则该顾客不得提交某订单：连刚说的那个也算，就成了提交了又不许提交；说的是别的订单。
-    // “则任何顾客都不得提交该订单”也一样，说的是别的顾客
-    for (const x of [...banned, ...late]) for (const y of vars) {
-      const as = (f: Form) => JSON.stringify(f).replaceAll(`"v":"${x.v}"`, `"v":"${y.v}"`);
-      if (x !== y && concls.some(({ f }) => f.t === 'not' && body.flatMap((b) => (b.t === 'and' ? b.fs : [b])).some((b) => b.t === 'pred' && JSON.stringify(b) === as(f.f)))) body.push({ t: 'cmp', op: '!=', a: { t: 'var', v: x.v }, b: { t: 'var', v: y.v }, auto: true });
+    // “则任何顾客都不得提交该订单”也一样，说的是别的顾客。不得提交损坏的订单，就不是这样：刚说的那个要是损坏的，也算
+    const met = new Set(body.flatMap(pieces).map((b) => JSON.stringify(b)));
+    /** 前面说过的哪几样，本来就在不许的那些里头：x 是哪一种、什么样、不许怎样，说的话在它们身上全都已经说过了。 */
+    const inside = (x: { v: string; kind: Id }, said: Form[]): Var[] => vars.filter((y) => y.v !== x.v && this.lex.isa(y.kind, x.kind) && said.every((f) => met.has(JSON.stringify(f).replaceAll(`"v":"${x.v}"`, `"v":"${y.v}"`))));
+    const differs = (x: { v: string }, y: Var): Form => ({ t: 'cmp', op: '!=', a: { t: 'var', v: x.v }, b: { t: 'var', v: y.v }, auto: true });
+    for (const x of [...banned, ...late]) {
+      const own = body.flatMap(pieces).filter((b) => !isAuto(b) && JSON.stringify(b).includes(`"v":"${x.v}"`));
+      for (const { f } of concls) if (f.t === 'not' && f.f.t === 'pred') body.push(...inside(x, [...own, f.f]).map((y) => differs(x, y)));
     }
     // 几个结论并在一句里，“一个订单都不得提交”说在结论里头，也是这样
-    const met = body.flatMap(pieces).filter((b) => b.t === 'pred').map((b) => JSON.stringify(b));
     const another = (f: Form): Form => {
       if (f.t === 'and' || f.t === 'or') return { ...f, fs: f.fs.map(another) };
       const no = f.t === 'all' && f.f.t === 'not' ? f.f.f : f.t === 'num' && f.op === '<=' && f.n === '0' ? f.f : undefined;
       if (no?.t !== 'pred' || (f.t !== 'all' && f.t !== 'num')) return f;
-      const same = vars.filter((y) => y.v !== f.v && met.includes(JSON.stringify(no).replaceAll(`"v":"${f.v}"`, `"v":"${y.v}"`)));
-      return same.length ? { ...f, when: and(f.when, ...same.map((y): Form => ({ t: 'cmp', op: '!=', a: { t: 'var', v: f.v }, b: { t: 'var', v: y.v }, auto: true }))) } : f;
+      const same = inside(f, [...pieces(f.when).filter((b) => b.t !== 'true' && !isAuto(b)), no]);
+      return same.length ? { ...f, when: and(f.when, ...same.map((y) => differs(f, y))) } : f;
     };
     if (r.then.length > 1 || concls.length > 1) concls.forEach((c) => { c.f = another(c.f); });
     if (r.unless) body.push(not(this.local(r.unless, { bind: null })));

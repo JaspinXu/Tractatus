@@ -22,6 +22,8 @@ This is the real page at work. First one sentence is given one meaning. Then thr
 
 This is the first version. The language, the compiler that reads it and the runner that carries it out all work. English and Chinese are two coats on the same meanings; write in either, or in both.
 
+It is a **controlled natural language**: its words and sentence patterns are borrowed from English and Chinese, and only the part that has one meaning is let in. It invents no grammar and no vocabulary of its own. So it can be read without being learned, and writing it means keeping to the rules. It is for words that someone or something is going to act on, not for everyday talk.
+
 ![Today every listener guesses, and every guess needs a patch; with Tractatus the speaker settles it once, and everyone gets the same meaning](docs/media/idea.en.svg)
 
 **What is unclear is turned back at once.** The compiler counts the ways a sentence can be read. If there is more than one, it does not accept the sentence; it lists how to say each, and you pick.
@@ -37,7 +39,7 @@ $ tractatus check examples/likes-draft.tract
 …
 ```
 
-**Rules that fight are found before anything goes wrong.** There is not a single order yet, and it already says which rules will clash, in what situation, and what to change once you decide which one wins. Two requirements that cannot both be met are pointed out the same way.
+**Rules that fight are found before anything goes wrong.** There is not a single order yet, and it already says which rules will clash, in what situation, and what to change once you decide which one wins. Requirements that cannot be met together are pointed out the same way, even when it takes three or four sentences to see it: at least 60% in equities, at least 30% in bonds, at least 20% in cash for a conservative fund, and the three must add up to the whole.
 
 ```console
 $ tractatus check examples/refund-draft.tract
@@ -104,7 +106,7 @@ The method, every sentence and every result are in [docs/evidence.md](docs/evide
 
 ## What it is for
 
-- **Policies and risk rules.** Loan screening, refunds, expenses, access. You know which two rules will clash before they go live, and every decision can name its sentence, which makes review and audit easier.
+- **Policies and risk rules.** Loan screening, investment limits, refunds, expenses, access. You know which rules will clash before they go live, and every decision can name its sentence, which makes review and audit easier.
 - **Instructions for agents.** What it may do, what it must ask about first, what it must never do, in words it does not have to guess at. If something is unclear, it does not start.
 - **Documents that must agree in two languages.** Terms, internal rules, product rules. Change one side and the other follows.
 - **Requirements and acceptance.** The examples written into the text (“Is O1 refundable? Yes.”) are checked every time.
@@ -139,7 +141,7 @@ npm link         # makes the tractatus command available
 - **It counts readings.** The parser returns every analysis that makes sense instead of picking one by precedence, so an ambiguity cannot hide.
 - **One meaning, two coats.** English and Chinese have a grammar each and share one logical form. Translation goes from meaning to words.
 - **There is exactly one world.** The rules are stratified Datalog: they always finish, and the answer does not depend on their order.
-- **A clash is only reported after it has happened.** It works backwards to the conditions under which two rules collide, solves the inequalities for concrete numbers, and runs that situation in the engine.
+- **A clash is only reported after it has happened.** It works backwards to the conditions under which two rules collide, solves the inequalities for concrete numbers, and runs that situation in the engine. Whether several requirements can be met together is solved as inequalities too, and was checked group by group against brute force.
 - **More than ten thousand combinations, checked cell by cell.** Who, does what, to which ones, in which mood: every cell of the table gets its meaning from a small, separately written semantics, and the compiler has to agree. Some 860,000 sentences and 80,000 sums were also built in every way they can be bracketed: if a string can mean two things, it is never accepted.
 - **No model decides what a text means.** The compiler does. Models help people write, and judge where the text says “You can judge whether …”.
 

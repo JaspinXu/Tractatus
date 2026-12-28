@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { ahead, anyOf, ban, beyond, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, pointing, reroot, root, sameScope, signed, some1, spread, SYMBOLS, tangled, unlessFirst, whoAsks, without } from './build.ts';
+import { ahead, anyOf, ban, beyond, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, pointed, pointing, reroot, root, sameScope, signed, some1, spread, SYMBOLS, tangled, unlessFirst, whoAsks, without } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -8,6 +8,7 @@ import { numberEn as number } from './numerals.ts';
 import { Rat } from './rational.ts';
 import { overheard } from './refer.ts';
 import { join, pieces, type Tok } from './text.ts';
+import { oddName, oddVerb } from './naming.ts';
 import type { AnswerAst, AskAst, Ast, Cond, DefAst, Id, Lit, Noun, NP, Op, RuleAst, Type } from './types.ts';
 
 // ── 词形变化 ───────────────────────────────────────────────────────────
@@ -584,9 +585,10 @@ const order: P<Concl> = alt(
   actions(alt(seq([kw('you must'), act('base')], (_, x) => x), seq([kw('you must not'), alt(act('base'), unnamed('base'))], (_, x) => negate(x)!))),
 );
 
+const andSep = alt(kw('and'), seq([kw(','), kw('and')], () => ''));
 /** must place O1 and must not refer Ann：一个主语，几条要求 */
 const duties = (f: VForm): P<Concl> => map(
-  only(many(alt(seq([MUST, vp1(f)], (_, c) => ({ c, not: false })), map(only(seq([MUST_NOT, vp1(f)], (_, c) => ban(c)), Boolean), (c) => ({ c: c!, not: true }))), kw('and')), (xs) => xs.length > 1),
+  only(many(alt(seq([MUST, vp1(f)], (_, c) => ({ c, not: false })), map(only(seq([MUST_NOT, vp1(f)], (_, c) => ban(c)), Boolean), (c) => ({ c: c!, not: true }))), andSep), (xs) => xs.length > 1),
   (xs): Concl => ({ mode: 'must', ...(xs.every((x) => x.not) && { not: true }), c: { t: 'and', xs: xs.map((x) => x.c) } }),
 );
 const must: P<Concl> = alt(
@@ -594,6 +596,8 @@ const must: P<Concl> = alt(
     seq([MUST, vp(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
     map(duties(s.pl ? 'bases' : 'base'), (x): Concl => ({ ...x, c: fill(x.c, s.np) })),
     seq([MUST_NOT, alt(vp1(s.pl ? 'bases' : 'base'), unnamed(s.pl ? 'bases' : 'base'))], (_, c): Concl => ({ mode: 'must', not: true, c: fill(negate(c)!, s.np) })),
+    // must not place orders or refer a member：禁止的话里名词可以光着，样样都不许
+    seq([MUST_NOT, only(chain(alt(vp1(s.pl ? 'bases' : 'base'), unnamed(s.pl ? 'bases' : 'base')), conj), (c) => c.t === 'or' && c.xs.every((x) => !!negate(x)))], (_, c): Concl => ({ mode: 'must', not: true, c: fill({ t: 'and', xs: (c as { xs: Cond[] }).xs.map((x) => negate(x)!) }, s.np) })),
     // must not be both damaged and late：不许两样都有
     seq([MUST_NOT, twofold(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', not: true, c: fill({ t: 'or', xs: c.xs.map((x) => negate(x)!) }, s.np) })),
     // must not be damaged and refundable：两样都不许，还是不许都……？
@@ -604,7 +608,7 @@ const must: P<Concl> = alt(
     }),
   )),
   // No order may be damaged and late：两样都不许，还是不许两样都有？
-  seq([only(np2, (s) => { const r = root(s.np); return r.t === 'none' || (r.t === 'list' && !!r.none); }), kw('may'), alt(map(vp('base'), (c): Cond => (c.t === 'and' && !c.joint ? { ...c, either: 'list-not' } : c)), unnamed('base'))], (s, _, c): Concl => ({ mode: 'must', not: true, may: true, c: fill(c, s.np) })),
+  seq([only(np2, (s) => { const r = root(s.np); return r.t === 'none' || (r.t === 'list' && !!r.none); }), kw('may'), alt(map(vp('base'), (c): Cond => (c.t === 'and' && !c.joint ? { ...c, either: 'list-not' } : c)), unnamed('base'), only(chain(alt(vp1('base'), unnamed('base')), conj), (c) => c.t === 'or'))], (s, _, c): Concl => ({ mode: 'must', not: true, may: true, c: fill(c, s.np) })),
   // No more than 5 orders may be late：至多 5 个
   bind(only(np0, (s) => s.np.t === 'count' && ['<=', '<'].includes(s.np.op)), (s) => seq([kw('may'), vp(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', may: true, c: fill(c, s.np) }))),
   // No customer must …：只是说没有这个要求
@@ -619,7 +623,6 @@ const forEvery: P<Concl> = seq([kw('for every'), noun('sg'), letter, opt(suchTha
 const concl: P<Concl> = rule('en.CONCL', () => alt(forEvery, map(alt(clause, there, only(such, (c) => c.t === 'such' && !c.all)), (c): Concl => ({ mode: 'is', c })), map(block, (c): Concl => ({ mode: 'is', c })), must, order));
 /** “A or B”不能断言，但要读得懂，才说得出为什么不能。 */
 const orClaim: P<Concl[]> = map(only(S, (c) => c.t === 'or' || c.t === 'mixed'), (c) => [{ mode: 'is', c }]);
-const andSep = alt(kw('and'), seq([kw(','), kw('and')], () => ''));
 const concls = alt(many(concl, andSep), orClaim);
 const unless = seq([opt(kw(',')), kw('unless'), S], (_, __, c) => c);
 
@@ -656,26 +659,30 @@ function eachOf(x: Concl, when: Cond, all: NP[]): Concl {
   const { may: _, ...rest } = x;
   return { ...rest, c: not };
 }
+/** After you refund an order, thank the buyer if the buyer is a member：条件写在最后。 */
+const tailed: P<RuleAst> = (ctx, i) => seq([opt(after), concls, opt(kw(',')), kw('if'), S, opt(unless)], (done, then, _, __, c, u): RuleAst => {
+    const all: NP[] = [];
+    const back = pointed([c, u], (a, b) => ctx.lex.overlap(a.kind, b.kind));
+    const out = then.map((y) => {
+      const x = eachOf(y, c, all);
+      // Refund an order if the order is late：后面指回来的，才是对每一个说的。Ann must place an order if O1 is late：有一个就行
+      const h = ahead(x.c, back);
+      all.push(...h.all);
+      return { ...x, c: h.c };
+    });
+    return { t: 'rule', ...(all.length && { all }), ...(done && { after: done }), if: c, then: out, ...(u && { unless: u }), tail: true };
+  })(ctx, i);
 const statement: P<RuleAst> = alt<RuleAst>(
   // unless O1 is late, and Dan is a manager：后半句也可以是另一个结论。这棵树只用来说明它说不清
   seq([lead, concls, unless, kw(','), kw('and'), concls], (l, a, u, _, __, b): RuleAst => ({ t: 'rule', ...(l.if && { if: l.if }), then: [...a, ...b], unless: u, split: true })),
   map(only(seq([lead, concls, opt(unless)], (l, then, u) => ({ l, then, u })), (x) => !(x.l.unless && x.u)), ({ l: { early, ...l }, then, u }) => {
     // Unless an order is damaged, the order is late
     const h = early ? unlessFirst(l.unless!, then) : undefined;
-    return { t: 'rule', ...l, ...(h?.all.length && { all: [...(l.all ?? []), ...h.all] }), then, ...(u ? { unless: u } : h && { unless: h.unless }) };
+    return { t: 'rule', ...l, ...(h?.all.length && { all: [...(l.all ?? []), ...h.all] }), then, ...(u ? { unless: u, last: true } : h && { unless: h.unless }) };
   }),
-  // After you refund an order, thank the buyer if the buyer is a member
-  seq([opt(after), concls, kw('if'), S, opt(unless)], (done, then, _, c, u) => {
-    const all: NP[] = [];
-    const out = then.map((y) => {
-      const x = eachOf(y, c, all);
-      // Refund every order if the order is late：后面指回来的，也是对每一个说的
-      const h = ahead(x.c, (y) => y.t !== 'each' || JSON.stringify(c).includes(`{"t":"ref","noun":${JSON.stringify(y.noun)}}`));
-      all.push(...h.all);
-      return { ...x, c: h.c };
-    });
-    return { t: 'rule', ...(all.length && { all }), ...(done && { after: done }), if: c, then: out, ...(u && { unless: u }), tail: true };
-  }),
+  // Refund O1 if Ann is a member, and O2 is late：后半句也可以是另一句话
+  seq([opt(after), concls, opt(kw(',')), kw('if'), S, kw(','), kw('and'), only(concls, (xs) => xs[0].mode === 'is')], (done, a, _, __, c, ___, ____, b): RuleAst => ({ t: 'rule', ...(done && { after: done }), if: c, then: [...a, ...b], tail: true, split: true })),
+  tailed,
 );
 
 /** 倒装：Is O1 refundable / Does Ann place O1。 */
@@ -803,6 +810,8 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   const kindOf = find('is a kind of');
   if (kindOf > 0) {
     if (!isArt) throw new Fault('kind-article', { word: raw(0, kindOf) }, 0);
+    // A late order is a kind of order：本来就说得出，再定义一遍，同一个说法就有两种意思了
+    if (!linked && np(new Ctx(t.slice(0, kindOf), lex), 0).some((h) => h.i === kindOf && h.v.np.t === 'new' && !!h.v.np.rel)) throw new Fault('sayable', { word: raw(1, kindOf) }, 1);
     return { d: 'kind', form: nounForm(1, kindOf), parent: kindTo(kindOf + 4, t.length) };
   }
   const oneOf = find('is one of');
@@ -872,6 +881,11 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   const isAt = t.findIndex((x) => x.k === 'word' && (x.s === 'is' || x.s === 'are'));
   if (isAt > 0) {
     const known = !linked && !t.slice(0, isAt).some((x) => x.k === 'text') && np(new Ctx(t.slice(0, isAt), lex), 0).some((h) => h.i === isAt);
+    // Bank of China is a shop：名字里带着 of，不括起来就分不清是不是“谁的什么”
+    if (!known && !RESERVED.has(t[0].s) && /^\p{Lu}/u.test(t[0].raw) && !lex.knows('en', t[0].s) && t.slice(0, isAt).some((x) => x.s === 'of') && t.slice(0, isAt).every((x) => x.k === 'word') && t[isAt].s === 'is' && art(isAt + 1)) {
+      const kind = lex.nouns('en', 'sg', t, isAt + 2).find((h) => h.i === t.length && !h.v.prop);
+      if (kind) throw new Fault('not-a-name', { word: raw(0, isAt), rest: raw(isAt + 2, t.length), kind: kind.v.kind }, 0);
+    }
     if (!known && t.slice(0, isAt).every((x) => x.s !== "'s" && x.s !== 'of')) {
       const pl = t[isAt].s === 'are';
       const plain = t.slice(0, isAt).every((x, i) => (x.k !== 'punct' || x.s === ',') && x.k !== 'bullet' && (x.s === 'and' || x.s === ',' || !RESERVED.has(x.s) || stuck(i) || (i === 0 && x.s === 'the')));
@@ -880,10 +894,18 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
       const named = kind && !kind.v.prop ? names(isAt) : [];
       // Smith and Sons is a company：动词是单数，说的是一个，还是两个？
       if (kind && named.length > 1 && !pl) throw new Fault('name-and', { word: raw(0, isAt), names: named, kind: kind.v.kind }, 0);
+      const odd = (xs: string[]) => {
+        const word = t.slice(0, isAt).some((x) => x.k === 'text') ? undefined : oddName(xs, 'en', lex, pl);
+        if (word) throw new Fault('not-a-name', { word, rest: raw(pl ? isAt + 1 : isAt + (kind ? 2 : 1), t.length), ...(kind && { kind: kind.v.kind }) }, 0);
+      };
+      // Most customers are gold customers：不是在起名字
+      if (kind && named.length) odd(named);
       if (kind && named.length) return { d: 'name', names: named, kind: kind.v.kind };
       if (kind || !plain) return null;
       const v = literal(new Ctx(t, lex), isAt + 1).find((h) => h.i === t.length);
       // Today 只是因为在句首才大写
+      // Today is 2026-12-27 就是给“今天”定个日子
+      if (v && !pl && isAt > 1) odd([raw(t[0].s === 'the' ? 1 : 0, isAt)]);
       if (v && !pl) return { d: 'const', form: (t[0].s === 'the' ? 'the ' : '') + fresh(t[0].s === 'the' ? 1 : 0, isAt).replace(/^(?:Today|Tomorrow|Yesterday)$/, (w) => w.toLowerCase()), v: v.v };
     }
   }
@@ -916,6 +938,8 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
     // 夹在英文里的汉字连着写：be 损坏的
     const joined = () => lit.join(' ').replace(/(\p{Script=Han}) (?=\p{Script=Han})/gu, '$1');
     const flush = () => {
+      const odd = oddVerb(joined(), 'en', lex, { first: !parts.length, next: i < t.length, many: parts.length > 0 || i < t.length });
+      if (odd) throw new Fault('value-in-definition', { word: odd }, t.findIndex((x) => x.s === odd.toLowerCase()));
       if (lit.length) parts.push({ lit: joined() });
       lit = [];
     };
@@ -935,6 +959,9 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
       }
       if (open && !(lit[0] === 'be' && !parts.length && lit.length === 1)) throw new Fault('undefined', { word: t[i + 1]?.raw ?? '?', place: true }, i + 1);
       if (x.k === 'num' || x.k === 'date' || x.k === 'text') throw new Fault('value-in-definition', { word: x.raw }, i);
+      // A customer can cancel the order / cancel orders：要填的位置，前面写 a
+      const things = x.s === 'the' ? kindAt(i + 1) : lex.nouns('en', 'pl', t, i).find((n) => !n.v.prop && n.i === i + 1);
+      if (things && lit.length && !open && lit[0] !== 'be') throw new Fault('slot-article', { noun: { kind: things.v.kind }, word: raw(i, things.i) }, i);
       // A customer can refer Ann：说的是能推荐顾客，不是另立一个词叫 refer Ann
       const [who] = lex.nameWords(t, i);
       if (who) throw new Fault('value-in-definition', { word: raw(i, who.i) }, i);

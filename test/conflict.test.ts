@@ -338,6 +338,18 @@ If an order's age is at most 20 days, then the order is not insured.`), []);
 If an order's age is at most 10 days, then the order is not insured.`).length, 1, '12 天的就行');
 });
 
+test('情形不拿自己给自己担保来凑', () => {
+  const words = '顾客是一种事物。顾客有担保人，是顾客。顾客可以是会员。\n';
+  const pair = '每个顾客的担保人都必须是会员。\n任何顾客的担保人都不得是会员。';
+  for (const more of ['', '\n任何顾客的担保人都不得是该顾客。']) assert.deepEqual(clash(words + pair + more).map((c) => c.scene), ['有一个顾客。'], more);
+});
+
+test('最大的、最小的：一个也没有就谈不上，情形里得有', () => {
+  const words = '顾客是一种事物。订单是一种事物。元是一种单位。顾客可以提交订单。订单有总额，以元计。\n';
+  assert.deepEqual(clash(`${words}任何顾客提交的订单的最大总额都不得超过 50 元。
+任何顾客提交的订单的最大总额都必须不低于 60 元。`).map((c) => [c.kind, c.scene]), [['torn', '某顾客提交某订单。']]);
+});
+
 // 两两看都做得到，几句凑在一起才做不到
 const DESK = `审批员是一种事物。贷款是一种事物。元是一种单位。状态是以下之一：草稿、待审、已放款。贷款有状态。贷款有金额，以元计。贷款有手续费，以元计。贷款有利息，以元计。
 审批员可以批准贷款。审批员可以是资深的。贷款可以是大额的。小叶和小丁是审批员。L1 是贷款。
@@ -394,6 +406,57 @@ For every board, at most 4 directors may sit on the board.`).map((x) => x.slice(
   assert.deepEqual(joint(`${BOARD}For every board, at least 3 independent directors must sit on the board.
 For every board, at least 2 directors who are not independent must sit on the board.
 For every board, at most 5 directors may sit on the board.`), []);
+});
+
+test('“每个……都必须……”也管着别的句子数到的那些', () => {
+  const SHOP3 = `A customer is a kind of thing. An order is a kind of thing. A customer can be a member. A customer can place an order. An order can be late. An order can be damaged. An order can be insured.
+`;
+  const nos = (rules: string) => clash(SHOP3 + rules).map((c) => [c.kind, c.nos.split('×').length, c.scene]);
+  // 必须提交订单，不得提交延误的，可是订单个个都得延误
+  assert.deepEqual(nos(`Every order must be late.
+Every member must place at least 1 order.
+No member may place a late order.`), [['torn', 3, 'A customer is a member.']]);
+  assert.deepEqual(nos(`Every member must place at least 1 late order.
+No member may place a damaged order.
+Every late order must be damaged.`), [['torn', 3, 'A customer is a member.']]);
+  // 又延误又损坏的不许有，两样各要 2 个，一共至多 3 个
+  assert.deepEqual(nos(`Every member must place at least 2 late orders.
+Every member must place at least 2 damaged orders.
+No member may place more than 3 orders.
+No order may be both late and damaged.`), [['torn', 4, 'A customer is a member.']]);
+  // 差一点就做得到的，不报
+  for (const rules of [
+    'Every late order must be damaged.\nEvery member must place at least 1 order.\nNo member may place a damaged order.',
+    'Every order must be late.\nEvery member must place at least 1 order.\nNo member may place a damaged order.',
+    'Every member must place at least 2 late orders.\nEvery member must place at least 2 damaged orders.\nNo member may place more than 4 orders.\nNo order may be both late and damaged.',
+  ]) assert.deepEqual(nos(rules), [], rules);
+});
+
+test('合计和每一笔对不上：每笔不少于多少、至少几笔、合计不超过多少', () => {
+  const FIRM = `客户是一种事物。交易是一种事物。元是一种单位。客户可以发起交易。交易有金额，以元计。交易可以是大额的。客户可以是受限的。
+`;
+  const nos = (rules: string) => clash(FIRM + rules).map((c) => [c.kind, c.nos.split('×').length, c.scene]);
+  assert.deepEqual(nos(`每个客户都必须发起至少 3 个交易。
+每个交易的金额都必须不低于 100 元。
+对于每个客户，该客户发起的交易的金额之和必须不超过 200 元。`), [['torn', 3, '有一个客户。']]);
+  // 有一笔就超过了。金额要是可以是负的，还凑得回来；写明了不是负的，就凑不回来
+  const once = `每个客户都必须发起至少 1 个金额不低于 600 元的交易。
+对于每个受限的客户，该客户发起的交易的金额之和必须不超过 500 元。`;
+  assert.deepEqual(nos(once), []);
+  assert.deepEqual(nos(`${once}
+每个交易的金额都必须不低于 0 元。`), [['torn', 3, '某客户是受限的。']]);
+  // 一笔也不许有，合计却不能是 0
+  assert.deepEqual(nos(`任何受限的客户都不得发起任何交易。
+对于每个客户，该客户发起的交易的金额之和必须不低于 100 元。`), [['torn', 2, '某客户是受限的。']]);
+  // 每笔至多多少、至多几笔，合计就到不了
+  assert.deepEqual(nos(`每个交易的金额都必须不超过 100 元。
+每个客户都必须发起至多 2 个交易。
+对于每个客户，该客户发起的交易的金额之和必须不低于 300 元。`), [['torn', 3, '有一个客户。']]);
+  for (const rules of [
+    '每个客户都必须发起至少 2 个交易。\n每个交易的金额都必须不低于 100 元。\n对于每个客户，该客户发起的交易的金额之和必须不超过 200 元。',
+    '每个交易的金额都必须不低于 100 元。\n对于每个客户，该客户发起的交易的金额之和必须不超过 50 元。',
+    '每个客户都必须发起至少 3 个交易。\n每个大额的交易的金额都必须不低于 100 元。\n对于每个客户，该客户发起的交易的金额之和必须不超过 200 元。',
+  ]) assert.deepEqual(nos(rules), [], rules);
 });
 
 test('几个数凑不拢：各要占几成，加起来超过了全部', () => {

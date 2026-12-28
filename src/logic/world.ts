@@ -521,7 +521,7 @@ export class World {
     const { head } = law.rule;
     if (head.t === 'need') {
       this.bindings(law.rule, (env) => {
-        if (!this.holds(head.f, env)) this.broken.push({ law, env: new Map(env) });
+        if (!this.holds(head.f, env) && !this.moot(head.f, env)) this.broken.push({ law, env: new Map(env) });
       });
       return;
     }
@@ -544,6 +544,12 @@ export class World {
       if (!head.val) this.clashes.push({ yes: slot, no: why, none: true });
       else if (this.term(head.val, env) === slot.val) this.clashes.push({ yes: slot, no: why });
     });
+  }
+
+  /** “任何顾客提交的订单的最大总额都不得超过 50”：一个订单也没提交，就没有最大的，也就谈不上违反。 */
+  private moot(f: Form, env: Env): boolean {
+    const none = (t: Term): boolean => (t.t === 'agg' ? (t.op === 'max' || t.op === 'min') && !this.each(t.v, t.kind, [t.f], env, 1).length : t.t === 'calc' && (none(t.a) || none(t.b)));
+    return f.t === 'cmp' && (none(f.a) || none(f.b));
   }
 
   denial(p: Id, xs: V[], done?: boolean): Why | undefined { return this.denied.get([nodeOf(p, done), ...xs].join('\u0000')); }
@@ -592,7 +598,7 @@ export class World {
 /** 规则主干里直接要求成立的关系。 */
 const tops = (f: Form): Extract<Form, { t: 'pred' }>[] => (f.t === 'pred' ? [f] : f.t === 'and' ? f.fs.flatMap(tops) : []);
 
-/** 规则依赖哪些关系和属性。wait：要等它全部算完（否定、全称、计数、合计）。 */
+/** 规则依赖哪些关系和属性。wait：要等它全部算完，再多一个就可能不成立了（否定、至多几个、合计，“每个……”说的是哪些）。 */
 function dependencies(rule: Rule): { node: string; wait: boolean }[] {
   const out: { node: string; wait: boolean }[] = [];
   const term = (t: Term, wait: boolean): void => {
@@ -619,7 +625,8 @@ function dependencies(rule: Rule): { node: string; wait: boolean }[] {
       case 'not': return form(f.f, true);
       case 'and':
       case 'or': return f.fs.forEach((x) => form(x, wait));
-      case 'all': form(f.when, true); return form(f.f, true);
+      // 推荐的人都是会员：会员只会越来越多，这句话成立了就不会再变；推荐的人多一个，却可能把它推翻
+      case 'all': form(f.when, true); return form(f.f, wait);
       case 'num': {
         const w = wait || f.op !== '>=';
         form(f.when, w);

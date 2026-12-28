@@ -1,0 +1,18 @@
+# 词语 = Words
+
+基金是一种事物。 = A fund is a kind of thing.
+新元是一种单位。 = SGD is a unit.
+
+基金有规模，以新元计。 = A fund has a size in SGD.
+基金有股票仓位，以新元计。 = A fund has an equity holding in SGD.
+基金有债券仓位，以新元计。 = A fund has a bond holding in SGD.
+基金有现金，以新元计。 = A fund has a cash balance in SGD.
+基金可以是稳健的。 = A fund can be conservative.
+
+# 投资限额 = Limits
+
+> 每一句单看都对，两两看也做得到；稳健的基金却怎么配都配不出来。
+每个基金的股票仓位都必须至少是该基金的规模的 60%。
+每个基金的债券仓位都必须至少是该基金的规模的 30%。
+每个稳健的基金的现金都必须至少是该基金的规模的 20%。
+对于每个基金，该基金的股票仓位 + 该基金的债券仓位 + 该基金的现金必须等于该基金的规模。

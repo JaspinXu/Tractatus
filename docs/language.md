@@ -42,6 +42,14 @@ Ann and Bob are customers. = 小安、小博是顾客。
 O1, O2 and O3 are orders.
 ```
 
+什么字都可以当名字，所以看着不像名字的先问一句：“会员都是黄金顾客”“Most customers are gold customers”多半是在说一类人，不是给“会员都”起名字。真是名字，括起来就行。
+Any words can be a name, so whatever does not look like one is asked about first: “Most customers are gold customers” is more likely about customers than about something called *Most customers*. If it is a name, put it in quotes.
+
+```tractatus
+「老顾客」是顾客。
+"Bank of China" is a customer.
+```
+
 **2.03** 把可能的取值列全。
 A kind can be given by listing all of it.
 
@@ -66,6 +74,9 @@ A customer can place an order. = 顾客可以提交订单。
 A customer can refer a customer. = 顾客可以推荐顾客。
 A customer can send an order to a customer. = 顾客可以把订单寄给某顾客。
 ```
+
+定义只说这个词连接哪些东西。限制、次数、哪一种，写到规则里去：“顾客可以取消每个订单”“An order can be refunded only once”不收，不然限制就进了新词里，再也找不到。
+A definition only says which things the word connects. Limits, how often, and which ones belong in a rule: “An order can be refunded only once” is refused, or the limit would vanish into the new word.
 
 中文里没有冠词：两个字以上的已知名词就是空位；一个字的名词，写成“某人”或者前面有“把”“给”这类字，才算空位；用「」括起来的一定是动词的一部分。
 Chinese has no articles: a known noun of two or more characters is a place, a one-character noun needs 某 (or 把, 给 and the like) in front, and anything in 「」 belongs to the verb.
@@ -134,6 +145,9 @@ If a customer places an order and the order's status is paid, then the customer 
 If an order's buyer is a member and the buyer refers Ann, then thank the buyer. = 如果某订单的买家是会员，且该买家推荐小安，则感谢该买家。
 ```
 
+字母是留着指回来用的，代表随便哪一个。只说了一次的（“小安必须提交订单甲”），想说的多半是叫这个名字的那一个，不收：先给它起名字。
+A letter stands for any one of them, so that the sentence can point back to it. One that comes up only once (“Ann must place order A”) was probably meant as a name, and is refused: give the thing its name first.
+
 **3.11** 同一句话里引出的几样东西是不同的东西；同一个关系里，不同的记号也指不同的东西（5.53）。所以“顾客甲推荐顾客乙”不会是自己推荐自己，“小安没有推荐的顾客”也不把小安算进去。
 Things introduced in one sentence are different things, and within one relation different signs stand for different things (5.53). “Customer A refers customer B” is never someone referring themselves, and “a customer that Ann does not refer” is never Ann.
 
@@ -161,6 +175,13 @@ How many: `every`, `no`, `at least 3`, `at most`, `exactly`, `more than`, `fewer
 Every order that is damaged is refundable. = 每个损坏的订单都是可退款的。
 No customer who places at least 3 orders refers Bob. = 任何提交至少 3 个订单的顾客都没有推荐小博。
 All orders that Ann places are refundable. = 小安提交的所有订单都是可退款的。
+```
+
+**3.201** “每个都”对一个也没有的也成立：某顾客一个订单也没提交，“该顾客提交的订单都是损坏的”就是对的。写在条件里容易漏掉这种情形，检查时会提醒一句；不想算上，就加上“提交至少 1 个订单”。
+“Every” also holds when there is none: if a customer places no order, then every order that the customer places is damaged. In a condition this is easy to overlook, so the check points it out; to leave the case out, add “places at least 1 order”.
+
+```tractatus
+If a customer places at least 1 order and every order that the customer places is damaged, then the customer is a member.
 ```
 
 **3.21** `any` / `任何`：在否定里是一个都没有，在条件和问题里是至少有一个，在一句话的开头（中文带“都”）是每一个。别处有两说，不收。
@@ -378,11 +399,13 @@ In “unless A, and B” the B could also be a second conclusion, so it is not a
 Bob is a member, unless O1 is damaged and O1's status is draft. = 小博是会员，除非 O1 是损坏的且 O1 的状态是草稿。
 ```
 
-英文的 `if` 也可以放在句尾，同样，前面有两个结论时不行。
-`if` may also come last, again not after two conclusions.
+英文的 `if` 也可以放在句尾。同样，前面有两件事时不行（一个主语做两件事也是两件），后面也不能跟着“, and …”。前面的 `an order` 只有被它指回来时，才是说每一个。
+`if` may also come last. Again, not after two things (two verbs with one subject count as two), and not followed by “, and …”. An `an order` in front of it means every order only if the condition points back to it.
 
 ```tractatus
 Refund O1 if Ann is a member.
+Refund an order if the order is damaged. = 如果某订单是损坏的，则为该订单退款。
+Every member must place an order if the member refers Bob. = 每个推荐小博的会员都必须提交至少 1 个订单。
 ```
 
 **4.3** 要求：`must` / `必须`，禁止：`must not`、`no … may` / `不得`。要求不会推出事实，只检查有没有做到。
@@ -400,8 +423,8 @@ No customer may place damaged orders. = 任何顾客都不得提交损坏的订�
 Ann must not place O1 or O2, unless Ann is a member. = 小安不得提交 O1 或 O2，除非小安是会员。
 ```
 
-禁止的事，说的是随便哪一个，前面提到过的那个也算：`must not refer a member` 就是一个会员都不得推荐。所以这里的名词前面不写“任何”也行，“或”连着的是样样都不许；“和”还可能是“不许两样都有”，不收。不要求的事不用写：`No customer must …`“没有顾客必须……”只是说没有这个要求，不收。
-A prohibition is about any of them, the one mentioned before included: `must not refer a member` means no member at all. So the noun may stand bare here, and `or` rules out each of them; `and` could also mean “not both” and is not accepted. What is not required needs no sentence: `No customer must …` only says that nothing requires it, and is not accepted.
+禁止的事，说的是随便哪一个，前面提到过的那个也算：`must not refer a member` 就是一个会员都不得推荐。所以这里的名词前面不写“任何”也行，“或”连着的是样样都不许；“和”还可能是“不许两样都有”，不收。只有一种例外：连它也算，这句话就自己打自己（提交了一个订单的，不得提交订单），这时说的是别的。不要求的事不用写：`No customer must …`“没有顾客必须……”只是说没有这个要求，不收。
+A prohibition is about any of them, the one mentioned before included: `must not refer a member` means no member at all. So the noun may stand bare here, and `or` rules out each of them; `and` could also mean “not both” and is not accepted. There is one exception: if counting it in would make the sentence defeat itself (whoever places an order must not place an order), it is about the others. What is not required needs no sentence: `No customer must …` only says that nothing requires it, and is not accepted.
 
 **4.4** 吩咐：直接用动词开头。`After you …` / `在你……之后` 规定先后。
 Commands start with the verb. `After you …` puts them in order.
@@ -433,8 +456,14 @@ Refund an order that is damaged.
 **5.1** 还没有任何事实，就检查每两条规则会不会撞上。报出来的每一处都给出一个情形，并且真的在引擎里撞过一次：不会误报。没报出来不等于证明了没有。
 Before there are any facts, every pair of rules is checked for a clash. Each clash comes with a situation that was really run and really clashed, so there are no false alarms. Silence is not a proof that there is none.
 
-**5.11** 两条要求也会打架：一条要，一条不许；一条至少 3 个，一条至多 2 个；一条不低于租金的两倍，一条不超过 3000。一条要，一句话明说了不是，也一样。人人都必须批准，却只许 2 个人批准，也做不到。只要有一种情形怎么做都做不到两条，就报出来。
-Two requirements can also be at odds: one demands what the other forbids, one wants at least 3 and the other at most 2, one at least twice the rent and the other at most 3000; or one demands what another sentence says is not so; or everyone must approve while at most 2 may. If there is a situation in which nothing would satisfy both, it is reported.
+**5.11** 要求也会打架：一条要，一条不许；一条至少 3 个，一条至多 2 个；一条不低于租金的两倍，一条不超过 3000。一条要，一句话明说了不是，也一样。人人都必须批准，却只许 2 个人批准，也做不到。只要有一种情形，怎么做都不能把它们都做到，就报出来。
+Requirements can also be at odds: one demands what the other forbids, one wants at least 3 and the other at most 2, one at least twice the rent and the other at most 3000; or one demands what another sentence says is not so; or everyone must approve while at most 2 may. If there is a situation in which nothing would satisfy them all, they are reported.
+
+**5.111** 有时几句凑在一起才看得出来：Ann 必须批准，Bob 必须批准，却至多 1 个人批准；股票至少六成，债券至少三成，现金至少两成，加起来又得正好是全部。最多看到五句。
+Sometimes it takes several sentences to see it: Ann must approve, Bob must approve, and at most 1 person may; at least 60% in equities, 30% in bonds and 20% in cash, and the three must add up to the whole. Up to five sentences are looked at together.
+
+**5.112** 情形照着文字说过的来。文字写明 O1 的总额是 50 新元，就不会拿“O1 的总额是 200 新元”来报。
+A situation keeps to what the text has said. If the text says that O1's total is 50 SGD, nothing is reported for the case in which it is 200.
 
 **5.12** 属性的值不能由它自己来定（3.333）：“如果某订单的费用超过 10 新元，则该订单的费用是 10 新元”不收。从算出费用的那些数说起，每种情形写一条。
 An attribute cannot settle itself (3.333): “If an order's fee is more than 10 SGD, then the order's fee is 10 SGD” is refused. Start from what the fee is worked out from, and write one rule for each case.

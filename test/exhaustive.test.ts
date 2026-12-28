@@ -222,3 +222,90 @@ ${text}`);
   assert.ok((sizes.get(3) ?? 0) > runs / 10, `三条凑在一起的只有 ${sizes.get(3)} 组`);
 });
 
+/**
+ * 几笔、每笔多少、合计多少连在一起：每一笔的数落在几个界限之间的哪一段（七段），是不是损坏的（两种），
+ * 把至多六笔的每一种搭配都试一遍，看合计够不够得着。数可以是负的，也可以不是整数。
+ * 求解器把“几笔”当成可以有半笔，所以可能漏；报出来的一处也不许错。
+ */
+interface Rule3 { text: string; every?: (c: Class) => boolean; many?: (ns: number[]) => boolean; sum?: ['at least' | 'at most', number] }
+interface Class { bad: boolean; low: number; high: number }
+const BANDS: [number, number][] = [[-Infinity, 1], [1, 1], [1, 2], [2, 2], [2, 3], [3, 3], [3, Infinity]];
+const CLASSES: Class[] = [false, true].flatMap((bad) => BANDS.map(([low, high]) => ({ bad, low, high })));
+const PICKS: number[][] = (() => {
+  const out: number[][] = [];
+  const go = (from: number, left: number, ns: number[]): void => {
+    out.push(ns);
+    for (let i = from; left && i < CLASSES.length; i++) go(i, left - 1, ns.map((n, k) => (k === i ? n + 1 : n)));
+  };
+  go(0, 6, CLASSES.map(() => 0));
+  return out;
+})();
+
+function amounts(rnd: () => number): Rule3[] {
+  const pick = <T>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
+  const one = (): Rule3 => {
+    const [k, up, n] = [1 + Math.floor(rnd() * 3), rnd() < 0.5, 1 + Math.floor(rnd() * 3)];
+    const bad = rnd() < 0.35;
+    // 这一段里的数，都不低于（不超过）k 吗：开区间的两头够不着
+    const at = (c: Class) => (up ? c.low >= k : c.high <= k);
+    const some = rnd() < 0.5;
+    const which = (c: Class) => (!bad || c.bad) && (!some || at(c));
+    const that = `${bad ? ' damaged' : ''} orders${some ? ` whose total is ${up ? 'at least' : 'at most'} ${k} SGD` : ''}`;
+    const total = (ns: number[]) => ns.reduce((sum, m, i) => sum + (which(CLASSES[i]) ? m : 0), 0);
+    switch (pick(['least', 'least', 'most', 'every', 'every', 'sum', 'sum', 'sum'])) {
+      case 'least': return { text: `Every customer must place at least ${n}${that}.`, many: (ns) => total(ns) >= n };
+      case 'most': return { text: `No customer may place more than ${n}${that}.`, many: (ns) => total(ns) <= n };
+      case 'every': return { text: `The total of every${bad ? ' damaged' : ''} order must be ${up ? 'at least' : 'at most'} ${k} SGD.`, every: (c) => (bad && !c.bad) || at(c) };
+      default: {
+        const K = 1 + Math.floor(rnd() * 6);
+        return { text: `For every customer, the sum of the totals of the orders that the customer places must be ${up ? 'at least' : 'at most'} ${K} SGD.`, sum: [up ? 'at least' : 'at most', K] };
+      }
+    }
+  };
+  return Array.from({ length: 3 + Math.floor(rnd() * 2) }, one);
+}
+/** 这几条能不能都做到。 */
+function feasible(rules: Rule3[]): boolean {
+  const ok = CLASSES.map((c) => rules.every((r) => !r.every || r.every(c)));
+  // 随便来一个订单，它的总额就没有一个数是都行的
+  if ([false, true].some((bad) => !CLASSES.some((c, i) => c.bad === bad && ok[i]))) return false;
+  const least = Math.max(-Infinity, ...rules.flatMap((r) => (r.sum?.[0] === 'at least' ? [r.sum[1]] : [])));
+  const most = Math.min(Infinity, ...rules.flatMap((r) => (r.sum?.[0] === 'at most' ? [r.sum[1]] : [])));
+  if (least > most) return false;
+  return PICKS.some((ns) => {
+    if (ns.some((n, i) => n && !ok[i]) || rules.some((r) => r.many && !r.many(ns))) return false;
+    let [low, high, lowIn, highIn] = [0, 0, true, true];
+    ns.forEach((n, i) => {
+      if (!n) return;
+      const { low: a, high: b } = CLASSES[i];
+      low += n * a;
+      high += n * b;
+      if (a !== b) lowIn = highIn = false;
+    });
+    return (low < most || (low === most && lowIn)) && (high > least || (high === least && highIn));
+  });
+}
+
+test(`${runs * 3} 组说到合计的随机要求：报出来的一处不错，漏掉的不多`, () => {
+  let [real, missed] = [0, 0];
+  for (let seed = 1; seed <= runs * 3; seed++) {
+    const all = amounts(random(batch + seed + 300000));
+    const text = all.map((x) => x.text).join('\n');
+    const p = compile(`A customer is a kind of thing. An order is a kind of thing. SGD is a unit. A customer can place an order. An order can be damaged. An order has a total in SGD.\n${text}`);
+    const first = p.items.length - all.length;
+    assert.deepEqual(p.problems.map((x) => x.text), [], text);
+    const found = new Set(conflicts(p).filter((c) => c.kind === 'torn').map((c) => c.items.map((i) => i - first).sort().join()));
+    const least: number[][] = [];
+    for (const at of Array.from({ length: 1 << all.length }, (_, bits) => all.flatMap((_, i) => ((bits >> i) & 1 ? [i] : []))).filter((x) => x.length > 1).sort((a, b) => a.length - b.length)) {
+      if (!least.some((x) => x.every((i) => at.includes(i))) && !feasible(at.map((i) => all[i]))) least.push(at);
+    }
+    const never = new Set(least.map((x) => x.join()));
+    for (const x of found) assert.ok(never.has(x), `误报 ${x}\n${text}`);
+    real += never.size;
+    missed += [...never].filter((x) => !found.has(x)).length;
+  }
+  assert.ok(real > runs / 4, `只有 ${real} 组做不到`);
+  if (process.env.WORLDS) console.log(`${real} 组做不到，漏了 ${missed} 组`);
+  assert.ok(missed <= real * 0.15, `${real} 组里漏了 ${missed} 组`);
+});
+

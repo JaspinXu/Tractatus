@@ -1,5 +1,11 @@
 /** 同一个意思的两种写法。左边英文，右边中文；编译器必须给出同一个指纹。 */
 export const PAIRS: [en: string, zh: string][] = [
+  ['Ann must place an order if O1 is late.', '如果 O1 延误，则小安必须提交至少 1 个订单。'],
+  ['Refund an order if the order is late.', '如果某订单延误，则为该订单退款。'],
+  ['No customer may place orders or refer members.', '任何顾客都不得提交订单或推荐会员。'],
+  ['The buyer of every order must refer Ann.', '每个订单的买家都必须推荐小安。'],
+  ['If a customer places a late order, then the customer must not place a damaged order.', '如果某顾客提交某延误的订单，则该顾客不得提交任何损坏的订单。'],
+  ['Unless O1 is late, Ann must place O1 and refer Bob.', '除非 O1 延误，否则小安必须提交 O1 且推荐 Bob。'],
   // 事实
   ['Ann places O1.', '小安提交 O1。'],
   ['Ann does not place O2.', '小安没有提交 O2。'],
@@ -361,7 +367,7 @@ then the order is refundable.`,
   ['After you refund every order that is late, do not refund O1 or O2, unless O1 is damaged.', '在你为每个延误的订单退款之后，不要为 O1 或 O2 退款，除非 O1 是损坏的。'],
   ['After you refund at least 2 orders, do not refund O1 or O2, unless O1 is damaged.', '在你为至少 2 个订单退款之后，不要为 O1 或 O2 退款，除非 O1 是损坏的。'],
   // 问句里，你要做的事也可以当成一种情形来说
-  ['Which customers place an order that you refund?', '你为哪些顾客提交的订单甲退款？'],
+  ['Which customers place an order that you refund?', '哪些顾客甲使得有一个订单乙使得你为乙退款，且甲提交乙？'],
   ['How many customers place an order that you do not refund?', '多少个顾客甲使得有一个订单乙使得甲提交乙，且你没有为乙退款？'],
   ['Is there an order that Ann places and that you refund?', '你为小安提交的任何订单退款吗？'],
   // 双重否定：小安推荐不了自己，所以说的是小安以外的人；听不出来的地方就写明

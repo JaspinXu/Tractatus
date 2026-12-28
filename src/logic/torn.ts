@@ -10,7 +10,7 @@
  */
 import { and, not } from '../lang/elaborate.ts';
 import { Rat, ZERO } from '../lang/rational.ts';
-import type { Form, Id, Term } from '../lang/types.ts';
+import type { Form, Id, Rule, Term } from '../lang/types.ts';
 import type { Goal, Search, State } from './conflict.ts';
 import { constant, plus, project, scale, unknown, type Con, type Lin } from './linear.ts';
 import type { Law } from './world.ts';
@@ -40,6 +40,12 @@ interface Group {
   ms: Member[];
   s: State;
 }
+/** 一句话拿来用的样子。wide：“每个订单都必须延误”，当成“没有哪个订单不延误”来用，管着别的句子数到的那些。 */
+interface Entry {
+  law: Law;
+  rule: Rule;
+  wide?: true;
+}
 /** 满足 f 的 v 有几个。main：说的主要是什么，别的只是在说哪一种。 */
 interface Count {
   v: string;
@@ -49,14 +55,25 @@ interface Count {
   op: Cmp['op'];
   n: Term;
 }
-/** 句子和句子从这里接上：说的是同一个关系、同一个属性。at：数的是哪个位置，不数是 -1。 */
+/** 句子和句子从这里接上：说的是同一个关系、同一个属性。 */
 interface Place {
   key: string;
   xs: Term[];
+  /** 数的是哪个位置，不数是 -1。 */
   at: number;
+  /**
+   * 是要多（-1），还是不许多（1），还是两样都管（0）。同一个方向的几条接在一起，还是做得到，所以只接方向相反的：
+   * 解不出来的一组不等式，去掉哪一条都解得出，那么每个未知数总有一条往上推、一条往下压，
+   * 从一条出发，沿着这样的对头总能走到每一条。
+   */
+  way: -1 | 0 | 1;
+  /** 给定的数，不是要去做的。 */
+  given?: true;
+  /** 规则的条件里说到的。 */
+  body?: true;
 }
 
-/** 最多几句凑在一起；一篇里最多试多少种凑法。 */
+/** 最多几句凑在一起；三句以上的，一篇里最多试多少种凑法（两句的都试）。 */
 const MAX_LAWS = 5;
 const MAX_GROUPS = 3000;
 const MAX_ATOMS = 6;
@@ -139,8 +156,8 @@ class Finder {
   }
 
   /** 一句话的一个新副本。 */
-  member(law: Law, s: State): Member {
-    const r = this.q.fresh(law.rule, s.kinds);
+  member({ law, rule }: Entry, s: State): Member {
+    const r = this.q.fresh(rule, s.kinds);
     const h = r.head;
     const yes: Form = h.t === 'need' ? h.f : h.t === 'pred' ? { t: 'pred', p: h.p, xs: h.xs, ...(h.done && { done: true }) } : h.val ? { t: 'cmp', op: '=', a: { t: 'attr', f: h.f, x: h.x }, b: h.val } : { t: 'has', f: h.f, x: h.x };
     return { law, f: h.t !== 'need' && h.neg ? not(yes) : yes, body: flat(r.body), said: h.t !== 'need' };
@@ -161,31 +178,50 @@ class Finder {
   /** 一句话可以从哪些地方接。deep：连“是哪一种”也算，规则管的常常就是这个（独立的都不是执行的）。 */
   places(m: Member, s: State, deep = m.said): Place[] {
     const out: Place[] = [];
+    const name = (x: Pred) => `${x.p}${x.done ? '✓' : ''}`;
     for (const f of ways(m.f).flat()) {
       const c = count(f);
       if (c) {
+        const way = c.op[0] === '<' ? 1 : c.op[0] === '>' ? -1 : 0;
         for (const x of within(deep ? c.f : c.main)) {
           if (x.t !== 'pred') continue;
-          const { p, xs, done } = x as Pred;
+          const { xs } = x as Pred;
           const at = xs.flatMap((y, i) => (about(y, c.v) ? [i] : []));
-          if (at.length === 1 && xs[at[0]].t === 'var') out.push({ key: `${p}${done ? '✓' : ''}`, xs, at: at[0] });
+          if (at.length === 1 && xs[at[0]].t === 'var') out.push({ key: name(x as Pred), xs, at: at[0], way });
         }
+        // 总额超过 100 元的订单：数到的那一个的总额
+        for (const x of within(deep ? c.f : c.main)) if (x.t === 'attr' && same(x.x, { t: 'var', v: c.v })) out.push({ key: `${x.f}#`, xs: [], at: 0, way });
         // 至少 3 个班、至多 2 个开着的班：数的都是班
-        if (![...within([c.f, c.n])].some((x) => x.t === 'var' && x.v !== c.v)) out.push({ key: `*${this.top(c.kind)}`, xs: [], at: -1 });
-        if (c.n.t === 'val') continue;
+        if (![...within([c.f, c.n])].some((x) => x.t === 'var' && x.v !== c.v)) out.push({ key: `*${this.top(c.kind)}`, xs: [], at: -1, way });
+        continue;
       }
-      if (c || (f.t === 'cmp' && this.numeric(f, s))) {
-        for (const x of within(c ? c.n : f)) {
-          if (x.t === 'attr' && this.q.lex.attrs.get(x.f as Id)!.type.k !== 'obj') out.push({ key: x.f as Id, xs: [x.x as Term], at: -1 });
-          if (x.t === 'agg') out.push({ key: `Σ${x.op}`, xs: [x as Term], at: -1 });
+      if (f.t === 'cmp' && this.numeric(f, s)) {
+        const [a, b] = [this.lin(f.a), this.lin(f.b)];
+        if (!a || !b) continue;
+        const own = a.c.size ? a : b;
+        for (const [k, n] of plus(a, b, Rat.of(-1)).c) {
+          const x = this.terms.get(k)!;
+          const way = f.op === '=' || f.op === '!=' ? 0 : (f.op[0] === '<') === n.sign > 0 ? 1 : -1;
+          if (x.t === 'attr') out.push({ key: x.f, xs: [x.x], at: -1, way, ...(!own.c.has(k) && { given: true }) });
+          else if (x.t === 'agg') {
+            out.push({ key: `Σ${x.op}`, xs: [x], at: -1, way });
+            // 合计说的是哪些、每一个是多少，别的句子也会说到
+            for (const y of within(x.f)) if (y.t === 'pred') {
+              const at = (y as Pred).xs.findIndex((z) => z.t === 'var' && z.v === x.v);
+              if (at >= 0) out.push({ key: name(y as Pred), xs: (y as Pred).xs, at, way: 0 });
+            }
+            if (x.op === 'sum' && x.of?.t === 'attr') out.push({ key: `${x.of.f}#`, xs: [], at: 0, way: 0 });
+          }
         }
         continue;
       }
       const g = f.t === 'not' ? f.f : f;
-      if (g.t === 'pred') out.push({ key: `${g.p}${g.done ? '✓' : ''}`, xs: g.xs, at: -1 });
-      else if (g.t === 'has') out.push({ key: g.f, xs: [g.x], at: -1 });
-      else if (g.t === 'isa') out.push({ key: 'isa', xs: [g.x], at: -1 });
-      else if (g.t === 'cmp') for (const x of [g.a, g.b]) if (x.t === 'attr') out.push({ key: x.f, xs: [x.x], at: -1 });
+      const way = g !== f || m.said ? 1 : -1;
+      if (g.t === 'pred') out.push({ key: name(g), xs: g.xs, at: -1, way });
+      else if (g.t === 'has') out.push({ key: g.f, xs: [g.x], at: -1, way });
+      else if (g.t === 'isa') out.push({ key: 'isa', xs: [g.x], at: -1, way });
+      else if (g.t === 'cmp') for (const x of [g.a, g.b]) if (x.t === 'attr') out.push({ key: x.f, xs: [x.x], at: -1, way: 0 });
+      if (m.said) for (const x of m.body) if (x.t === 'pred') out.push({ key: name(x), xs: x.xs, at: -1, way, body: true });
     }
     return out;
   }
@@ -250,17 +286,17 @@ class Finder {
   }
 
   /** 把一句接上来；从哪里接有几种，就有几种接法。 */
-  join(g: Group, law: Law): Group[] {
+  join(g: Group, e: Entry): Group[] {
     const out: Group[] = [];
-    const deep = law.rule.head.t !== 'need';
-    const probe = this.places(this.member(law, copy(g.s)), g.s);
+    const deep = !!e.wide || e.rule.head.t !== 'need';
+    const probe = this.places(this.member(e, copy(g.s)), g.s);
     g.ms.forEach((m, i) => this.places(m, g.s, m.said || deep).forEach((a) => probe.forEach((b0, j) => {
-      if (a.key !== b0.key) return;
+      if (a.key !== b0.key || (a.way && a.way === b0.way && !(e.wide && a.at >= 0)) || (a.given && b0.given) || (b0.body && a.at < 0)) return;
       // “必须由小叶或小丁批准”，那边随便谁都不许：不能只当说的是其中一位，得当成一个都没有
       const spots = a.at < 0 && b0.at < 0 ? a.xs.map((_, k) => k).filter((k) => [a, b0].some((x) => x.xs[k].t === 'var')) : [];
       for (const spot of [-1, ...spots]) {
         const s = copy(g.s);
-        const ms = [...g.ms, this.member(law, s)];
+        const ms = [...g.ms, this.member(e, s)];
         const got = this.link(ms, i, a, this.places(ms.at(-1)!, s)[j], spot, s);
         // “面包师上了某个班，那就是夜班”：接在“夜班”上，前半句说的“上了”，也得是同一位在上
         if (got && deep) for (const x of this.places(ms.at(-1)!, s)) this.follow(x, ms.slice(0, -1).flatMap((o) => this.places(o, s, true)), s);
@@ -321,7 +357,7 @@ class Finder {
           if (who?.t !== 'var' || f.xs.some((y, i) => i !== at && about(this.neat(y, s), who.v)) || ms.some((z) => z !== m && about(this.neat([z.f, z.body], s), who.v))) continue;
           if (most > 3) continue;
           for (let n = ms.filter((z) => z.law === m.law).length; n <= most; n++) {
-            const again = this.member(m.law, s);
+            const again = this.member({ law: m.law, rule: m.law.rule }, s);
             if (again.f.t !== 'pred' || !again.f.xs.every((y, i) => i === at || this.meet(y, f.xs[i], s))) return null;
             ms.push(again);
           }
@@ -406,16 +442,19 @@ class Finder {
       is.set(key(x.f), x);
       if (g.t === 'pred') todo.add(g.p);
     }
-    const out = this.values([...is.values()], s);
-    if (out.some((x) => !x.length)) return [[]];
+    const said = this.values([...is.values()], s);
+    if (said.some((x) => !x.length)) return [[]];
+    // 最大总额不超过 50，又不低于 60：一个订单也没有的人，两条都谈不上；得是有订单的
+    const some = [...new Map([...within(nums)].filter((x) => x.t === 'agg' && (x.op === 'max' || x.op === 'min')).map((x): [string, Form] => [key(x), { t: 'num', v: x.v as string, kind: x.kind as Id, when: { t: 'true' }, f: x.f as Form, op: '>=', n: '1' }])).values()];
+    const out = said.map((x) => [...x, ...some]);
 
     const cons: Con[] = [];
     for (const f of nums) {
       const [a, b] = [this.lin(f.a), this.lin(f.b)];
       if (a && b) cons.push(...con(plus(a, b, Rat.of(-1)), f.op));
     }
-    if (!counts.length) return [...out, ...this.open(cons, todo)];
-    for (const kind of new Set(counts.map((c) => this.top(c.kind)))) out.push(...this.census(kind, counts.filter((c) => this.top(c.kind) === kind), cons, is, todo, s));
+    if (!counts.length) return [...out, ...this.open(cons, todo).map((x) => [...x, ...some])];
+    for (const kind of new Set(counts.map((c) => this.top(c.kind)))) out.push(...this.census(kind, counts.filter((c) => this.top(c.kind) === kind), cons, is, todo, s).map((x) => [...x, ...some]));
     return out;
   }
 
@@ -508,6 +547,17 @@ class Finder {
       if (!nth.has(k)) nth.set(k, atoms.push(x) - 1);
       return nth.get(k)!;
     }));
+    /** 式子里的“……的交易的金额之和”“……的数量”，说的也是这几堆。 */
+    const totals = [...new Set(cons.flatMap((c) => [...c.e.c.keys()]))].flatMap((id) => {
+      const t = this.terms.get(id);
+      if (t?.t !== 'agg' || this.top(t.kind) !== top || (t.op !== 'number' && !(t.op === 'sum' && t.of?.t === 'attr' && same(t.of.x, ONE)))) return [];
+      const f = t.kind === top ? t.f : and({ t: 'isa', x: ONE, kind: t.kind }, t.f);
+      return [{ id, of: t.op === 'sum' ? t.of! : undefined, in: tell(f, (x) => {
+        const k = key(x);
+        if (!nth.has(k)) nth.set(k, atoms.push(x) - 1);
+        return nth.get(k)!;
+      }) }];
+    });
     if (atoms.length > MAX_ATOMS) return [];
     /** 说的是不是某一个（除了他以外的）。 */
     const self = atoms.map((f) => (f.t === 'cmp' && f.op === '=' ? (same(f.a, ONE) ? f.b : same(f.b, ONE) ? f.a : undefined) : undefined));
@@ -517,7 +567,23 @@ class Finder {
       if (f.t === 'isa' && g.t === 'isa') return y && (x ? !lex.overlap(f.kind, g.kind) : lex.isa(g.kind, f.kind));
       return k !== l && x && y && self[k]?.t === 'obj' && self[l]?.t === 'obj';
     }));
-    const piles = Array.from({ length: 1 << atoms.length }, (_, r) => r).filter((r) => !odd(r));
+    // 总额既不低于 3 又不超过 2，这样的堆也是空的
+    const nums = atoms.flatMap((f, k) => {
+      const n = f.t === 'cmp' && (f.op === '<=' || f.op === '>=' || f.op === '=') ? this.lin(f.b) : null;
+      return n && !n.c.size && f.t === 'cmp' ? [{ k, of: key(f.a), op: f.op, n: n.k }] : [];
+    });
+    const split = (r: number) => nums.some((x) => nums.some((y) => {
+      if (x.of !== y.of || x.k === y.k) return false;
+      // x 说下限，y 说上限；不成立的反过来说，那个数本身不算
+      const [a, b] = [(r >> x.k) & 1, (r >> y.k) & 1];
+      if (x.op === '=' && !a) return false;
+      if (y.op === '=' && !b) return false;
+      if ((x.op === '<=') === !!a && x.op !== '=') return false;
+      if ((y.op === '>=') === !!b && y.op !== '=') return false;
+      const c = x.n.cmp(y.n);
+      return c > 0 || (c === 0 && (!a || !b));
+    }));
+    const piles = Array.from({ length: 1 << atoms.length }, (_, r) => r).filter((r) => !odd(r) && !split(r));
 
     /** 哪几堆加起来，至少或者至多多少。 */
     const sums: { in: Test; op: Cmp['op']; n: Lin }[] = [];
@@ -569,9 +635,13 @@ class Finder {
       const row = (up: boolean) => piles.map((r) => all.reduce((bits, x, k) => (x.in(r) && (x.op === '=' || (x.op[0] === '>') === up) ? bits | (1 << k) : bits), 0));
       const [up, down] = [row(true), row(false)];
       const worse = (i: number, j: number) => (up[i] & ~up[j]) === 0 && (down[j] & ~down[i]) === 0;
-      const keep = piles.filter((_, i) => up[i] && !piles.some((_, j) => j !== i && worse(i, j) && (!worse(j, i) || j < i)));
+      // 一个都不许有的那几堆，本来就是空的
+      const empty = (r: number) => all.some((x) => x.op !== '>=' && x.op !== '>' && !x.n.c.size && x.n.k.sign <= 0 && x.in(r));
+      const parts = totals.map((x) => piles.filter((r) => x.in(r) && !empty(r)));
+      const keep = piles.filter((r, i) => parts.some((x) => x.includes(r)) || (up[i] && !piles.some((_, j) => j !== i && worse(i, j) && (!worse(j, i) || j < i))));
       const sum = (ok: Test) => keep.filter(ok).reduce<Lin>((e, r) => plus(e, unknown(`@${r}`)), constant(ZERO));
-      return this.open([...cons, ...all.flatMap((x) => con(plus(sum(x.in), x.n, Rat.of(-1)), x.op)), ...keep.map((r): Con => ({ e: unknown(`@${r}`, Rat.of(-1)), op: '<=' }))], todo);
+      const lines = [...cons, ...all.flatMap((x) => con(plus(sum(x.in), x.n, Rat.of(-1)), x.op)), ...keep.map((r): Con => ({ e: unknown(`@${r}`, Rat.of(-1)), op: '<=' }))];
+      return this.open([...lines, ...totals.flatMap((x, i) => this.worth(x, parts[i], atoms))], todo);
     };
     const never = (fs: Form[][]) => fs.some((f) => !f.length);
     const apart = people.flatMap(({ x }, i) => people.slice(0, i).filter((y) => x.t !== 'obj' || y.x.t !== 'obj').map((y): Form => ({ t: 'cmp', op: '!=', a: y.x, b: x, auto: true })));
@@ -595,6 +665,19 @@ class Finder {
     }
     return out;
   }
+  /** 合计是这几堆（空的不算）各自的合计加起来；一堆里每个都不低于 100，这一堆的合计就不低于 100 × 个数。 */
+  private worth({ id, of }: { id: string; of?: Term }, piles: number[], atoms: Form[]): Con[] {
+    const part = (r: number) => (of ? `${id} @${r}` : `@${r}`);
+    const total = piles.reduce<Lin>((e, r) => plus(e, unknown(part(r)), Rat.of(-1)), unknown(id));
+    const bounds = (of ? piles : []).flatMap((r) => atoms.flatMap((f, k): Con[] => {
+      if (f.t !== 'cmp' || !same(f.a, of) || (f.op !== '<=' && f.op !== '>=' && f.op !== '=')) return [];
+      const n = this.lin(f.b);
+      const yes = ((r >> k) & 1) === 1;
+      if (!n || n.c.size || (f.op === '=' && !yes)) return [];
+      return con(plus(unknown(part(r)), unknown(`@${r}`, n.k), Rat.of(-1)), f.op === '=' ? '=' : (f.op === '<=') === yes ? '<=' : '>=');
+    }));
+    return [...con(total, '='), ...bounds];
+  }
   /** 这个判断说的是给定的事，不是要去做的事，才能拿来当情形。 */
   private fixed(f: Form, todo: ReadonlySet<string>): boolean {
     if (f.t !== 'pred' && f.t !== 'has' && f.t !== 'cmp' && f.t !== 'isa') return false;
@@ -615,32 +698,46 @@ function con(e: Lin, op: Cmp['op']): Con[] {
 }
 const copy = (s: State): State => ({ ...s, kinds: new Map(s.kinds), same: new Map(s.same), vals: [...s.vals], nums: [...s.nums], apart: [...s.apart] });
 
+/** “每个订单都必须延误”“任何订单都不得既延误又损坏”：说的是每一个，也就管着别的句子数到的那些。 */
+function widened(law: Law): Entry[] {
+  const { rule } = law;
+  const f = (rule.head as Extract<Rule['head'], { t: 'need' }>).f;
+  // 说的得是它自己怎么样（延误、总额多少），不是它和谁怎么样：“小叶必须批准每个贷款”是要去做的事
+  const own = (x: Form, v: string): boolean => ['pred', 'has', 'isa', 'cmp'].includes(x.t === 'not' ? x.f.t : x.t) && ![...within(x)].some((y) => y.t === 'obj' || y.t === 'agg' || (y.t === 'var' && y.v !== v));
+  return rule.vars.filter((x) => about(f, x.v) && ways(f).flat().every((y) => own(y, x.v))).map((x): Entry => {
+    const [mine, rest] = [true, false].map((yes) => flat(rule.body).filter((y) => about(y, x.v) === yes));
+    return { law, wide: true, rule: { ...rule, vars: rule.vars.filter((y) => y !== x), body: and(...rest), head: { t: 'need', f: { t: 'all', v: x.v, kind: x.kind, when: and(...mine), f } } } };
+  });
+}
+
 /** 从小往大找：几句已经做不到，就不再往上添。report 说这一处核过了、报出去了没有。 */
 export function tears(q: Search, needs: Law[], rules: Law[], report: (t: Tear) => boolean): void {
   const it = new Finder(q);
   const laws = [...needs, ...rules];
+  const plain = (law: Law): Entry => ({ law, rule: law.rule });
+  const all: Entry[] = [...laws.map(plain), ...needs.flatMap(widened)];
   const empty = (): State => ({ kinds: new Map(), same: new Map(), atoms: [], vals: [], nums: [], apart: [], used: [], known: [] });
-  /** 每句从哪里接得上；words 连条件里说到的也算：接上以后，条件里的话也会变成“是哪一种”。 */
-  const keys = laws.map((law) => {
+  /** 每句说到了什么：一样也对不上的，不用去接。连条件里的也算，接上以后它们会变成“是哪一种”。 */
+  const words = all.map((e) => {
     const s = empty();
-    return new Set(it.places(it.member(law, s), s, true).map((x) => x.key));
+    return new Set([...it.places(it.member(e, s), s, true).map((x) => x.key), ...[...within(e.rule.body)].flatMap((x) => (x.t === 'pred' ? [`${x.p}${x.done ? '✓' : ''}`] : []))]);
   });
-  const words = laws.map((law, i) => new Set([...keys[i], ...[...within(law.rule.body)].flatMap((x) => (x.t === 'pred' ? [`${x.p}${x.done ? '✓' : ''}`] : []))]));
   const seen = new Set<string>();
+  let left = MAX_GROUPS;
   let level = needs.map((law, i) => {
     const s = empty();
-    return { g: { ms: [it.member(law, s)], s }, at: [i], words: words[i] };
+    return { g: { ms: [it.member(plain(law), s)], s }, at: [i], words: words[i] };
   });
   for (let size = 2; size <= MAX_LAWS && level.length; size++) {
     const next: typeof level = [];
-    for (const { g, at, words: mine } of level) for (let j = 0; j < laws.length; j++) {
+    for (const { g, at, words: mine } of level) for (let j = 0; j < all.length; j++) {
       // 每一堆都从编号最小的那条要求长起，免得同一堆凑好几遍
-      if (at.includes(j) || (j < needs.length && j < at[0]) || ![...keys[j]].some((k) => mine.has(k))) continue;
-      for (const h of it.join(g, laws[j])) {
+      if (at.includes(j) || (j < needs.length && j < at[0]) || ![...words[j]].some((k) => mine.has(k))) continue;
+      for (const h of it.join(g, all[j])) {
         const id = it.id(h, laws);
         if (seen.has(id)) continue;
         seen.add(id);
-        if (seen.size > MAX_GROUPS) return;
+        if (size > 2 && !left--) return;
         if (it.absurd(h) || it.stuck(h).some((more) => report(it.tear(h, more)))) continue;
         next.push({ g: h, at: [...at, j], words: new Set([...mine, ...words[j]]) });
       }

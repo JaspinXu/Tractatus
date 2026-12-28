@@ -140,9 +140,11 @@ export interface RuleAst {
   /** bare：光是一个动词的吩咐（refund O1），写的是哪种语言。前面有别的主语时，听着像是那一位去做。 */
   then: { mode: Mode; c: Cond; not?: true; may?: true; idle?: true; bare?: Lang }[];
   unless?: Cond;
-  /** if 写在最后：Refund O1 and refund O2 if … */
+  /** if 写在最后：Refund O1 if … */
   tail?: true;
-  /** 除非……，且……：后面这半句也可以当作另一个结论。 */
+  /** unless 写在最后。 */
+  last?: true;
+  /** 除非……，且……；… if …, and …：后面这半句也可以当作另一个结论。 */
   split?: true;
 }
 

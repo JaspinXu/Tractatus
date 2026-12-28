@@ -104,6 +104,7 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
   for (const b of r.broken) out.push(`${red('✗')} ${say(lang, 'Not as required: ', '要求没有做到：')}${red(b.text)}\n${quote(b.items)}`);
   for (const f of r.failed) out.push(`${red('✗')} ${red(f.text)}\n${quote(f.items)}`);
   for (const m of r.missing) out.push(`${yellow('?')} ${yellow(m.text)}`);
+  for (const n of r.notes) out.push(`${dim('·')} ${bold(p.items[n.items[0]].no)}  ${dim(n.text)}`);
 
   if (r.answers.length) {
     const rows = r.answers.map((a) => {

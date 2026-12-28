@@ -9,7 +9,7 @@
  * 所以“有这么一个”一律起个字母，用“有……使得……”来说：它放在哪里都放得下。
  */
 import { hung } from './attach.ts';
-import { about, all, fields, fill, mapNP, negate, NEGATED, overAll, ownIn, refill, reroot, root, tangled } from './build.ts';
+import { about, all, fields, fill, mapNP, negate, NEGATED, overAll, ownIn, refill, reroot, root, tangled, twoDeeds } from './build.ts';
 import { Fault } from './fault.ts';
 import type { Lexicon } from './lexicon.ts';
 import { Rat } from './rational.ts';
@@ -101,6 +101,9 @@ const mark = (x: Full1): Extract<Cond, { t: 'pred' }> | undefined =>
 /** 换掉里面的某一个名词短语。 */
 const swap = (x: NP, from: NP, to: NP): NP =>
   x === from ? to : x.t === 'attr' || x.t === 'part' ? { ...x, of: swap(x.of, from, to) } : x.t === 'calc' ? { ...x, xs: x.xs.map((y) => swap(y, from, to)) } : x;
+/** 说的是几样东西的同一个数：O1 和 O2 的总额、所有订单的总额。写在算式里、几成里（……的总额的 20%），也一样有两说。 */
+const pooled = (x: NP): Extract<NP, { t: 'attr' }> | undefined =>
+  x.t === 'part' ? pooled(x.of) : x.t === 'calc' ? x.xs.map(pooled).find(Boolean) : x.t === 'attr' && (root(x).t === 'list' || isWhole(x)) ? x : undefined;
 /** 只说了个数。 */
 const bare = (x: NP): boolean => { const r = root(x); return r.t === 'count' && !!r.bare; };
 const exactly = (x: NP): NP[] => {
@@ -159,6 +162,19 @@ class Expand {
     const n = plain(r as Full);
     const all = r.t === 'each' && r.whole === 'all';
     return [reroot(x, { t: 'each', ...n }), ...(sum && x.of === r ? [{ t: 'agg', op: 'sum', attr: x.attr, ...n, ...(all && { per: true }) } as NP] : [])];
+  }
+
+  /** it 写在一句话里的 x 位置上，这句话的几种说法。算式里放不下“每个”和名单，各自的就一样一样地说。 */
+  private pool(it: Extract<NP, { t: 'attr' }>, x: NP, make: (y: NP) => Cond): Cond[] {
+    const put = (y: NP) => make(swap(x, it, y));
+    return this.shares(it).map((y) => {
+      const r = root(y);
+      if (x !== it && y.t === 'list') return { t: y.op, xs: y.xs.map(put), apart: true };
+      if (x.t !== 'calc' || y.t !== 'attr' || r.t !== 'each') return put(y);
+      const who: NP = { t: 'ref', letter: this.letter() };
+      const rel = about(r.rel, who);
+      return { t: 'such', all: true, noun: r.noun, letter: who.letter!, ...(rel && { when: rel }), body: put(reroot(y, who)), made: true };
+    });
   }
 
   /** 有这么一个（或这么几个）N，使得 c；c 里第 k 个位置就是它。 */
@@ -304,9 +320,10 @@ class Expand {
     const mine = apiece(c.subj);
     if (mine) return this.apart(mine, (y) => ({ ...c, subj: swap(c.subj, mine, y) }), pos);
     // The totals of O1 and O2 are not 5 SGD or 10 SGD：各自的，还是加在一起的？后面几项说的是同一个
-    if (c.subj.t === 'attr' && (r.t === 'list' || isWhole(c.subj))) {
-      const ways = this.shares(c.subj);
-      return ways.flatMap((subj) => this.apply({ ...c, subj }, pos)).map((x) => (ways.length > 1 ? { ...x, code: this.lex.attrs.get((c.subj as Extract<NP, { t: 'attr' }>).attr)!.type.k === 'num' ? 'each-or-sum' : 'list-of' } : x));
+    const it = pooled(c.subj);
+    if (it) {
+      const ways = this.pool(it, c.subj, (subj) => ({ ...c, subj }));
+      return ways.flatMap((y) => this.cond(y, pos)).map((x) => (ways.length > 1 ? { ...x, code: this.lex.attrs.get(it.attr)!.type.k === 'num' ? 'each-or-sum' : 'list-of' } : x));
     }
     // 小安和小博不是会员或学生：先定“不”管到哪里，再一人说一遍
     if (r.t === 'list' && (c.body.t === 'and' || c.body.t === 'or') && (c.body.either || c.body.spread)) {
@@ -368,8 +385,11 @@ class Expand {
       return again('over-by', { ...c, b: of }, ...(beyond.cmp(Rat.of(0)) > 0 ? [{ ...c, b: { ...of, n: beyond.toString() } }] : []));
     }
     // O1 和 O2 的总额 / the total of the orders that Ann places：各自的，还是加在一起的？
-    const sum = xs.findIndex((x) => x.t === 'attr' && (root(x).t === 'list' || isWhole(x)));
-    if (sum >= 0) return again(this.lex.attrs.get((xs[sum] as Extract<NP, { t: 'attr' }>).attr)!.type.k === 'num' ? 'each-or-sum' : 'list-of', ...this.shares(xs[sum] as Extract<NP, { t: 'attr' }>).map((y) => refill(c, xs.map((x, m) => (m === sum ? y : x)))));
+    const sum = xs.findIndex(pooled);
+    if (sum >= 0) {
+      const it = pooled(xs[sum])!;
+      return again(this.lex.attrs.get(it.attr)!.type.k === 'num' ? 'each-or-sum' : 'list-of', ...this.pool(it, xs[sum], (y) => refill(c, xs.map((x, m) => (m === sum ? y : x)))));
+    }
     const whole = xs.findIndex(isWhole);
     if (whole >= 0) {
       const n = plain(root(xs[whole]) as Full);
@@ -973,6 +993,25 @@ function anySuch(c: Cond): Cond {
   return text.includes('"some":"certain"') ? (plain(c, '') as Cond) : c;
 }
 
+/**
+ * “小安必须提交订单甲”：甲是随便哪一个的代号，留着后面指回来用；只说了一次，写的人想的多半是叫“甲”的那一张。
+ * “如果顾客甲推荐顾客乙”不一样：两个字母是为了分清两位。
+ */
+function onceOnly(ast: RuleAst | AskAst, lex: Words): void {
+  const met: Extract<NP, { t: 'new' }>[] = [];
+  const times = new Map<string, number>();
+  const walk = (x: unknown): void => {
+    if (!x || typeof x !== 'object') return;
+    if (Array.isArray(x)) return x.forEach(walk);
+    const y = x as { t?: string; letter?: string };
+    if (y.t === 'new' && y.letter) met.push(x as (typeof met)[number]);
+    if (y.letter) times.set(y.letter, (times.get(y.letter) ?? 0) + 1);
+    Object.values(x).forEach(walk);
+  };
+  walk(ast.t === 'rule' ? { ...ast, all: undefined } : ast);
+  for (const x of met) if (times.get(x.letter!) === 1 && !met.some((y) => y.letter !== x.letter && lex.overlap(x.noun.kind, y.noun.kind))) throw new Fault('letter-once', { noun: x.noun, letter: x.letter });
+}
+
 /** 一句话的所有读法。只有一种时就是它自己。 */
 export function readings(raw: Ast, lex: Words): Reading[] {
   if (raw.t !== 'rule' && raw.t !== 'ask') return [{ ast: raw }];
@@ -981,14 +1020,16 @@ export function readings(raw: Ast, lex: Words): Reading[] {
 
 function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
   const raw = said.t === 'rule' ? { ...said, then: said.then.map((x) => ({ ...x, c: anySuch(x.c) })) } : said;
-  if (raw.t === 'rule' && raw.tail && raw.then.length > 1) throw new Fault('if-two');
+  if (raw.t === 'rule' && raw.split) throw new Fault('unless-and', { word: raw.tail ? 'if' : 'unless' });
+  if (raw.t === 'rule' && raw.tail && twoDeeds(raw.then)) throw new Fault('if-two');
+  if (raw.t === 'rule' && raw.last && twoDeeds(raw.then)) throw new Fault('unless-two');
   // 不要为 O1 退款，且感谢小安：“不要”管到哪里？
   if (raw.t === 'rule') raw.then.forEach((x, i) => { const y = raw.then[i + 1]; if (x.mode === 'do' && y?.mode === 'do' && denies(x.c) && !denies(y.c)) throw new Fault('not-and'); });
-  if (raw.t === 'rule' && raw.split) throw new Fault('unless-and');
   beside(raw, lex);
   // Eve must approve O1 and refund O1、则小安是会员，且感谢小博：后面这个动词前面没有主语，听着像是前面那一位去做
   if (raw.t === 'rule') raw.then.forEach(({ bare }, i) => { if (bare && overheard(raw.then[i - 1], bare, lex)) throw new Fault('who-does'); });
   const ast = recall(raw);
+  onceOnly(ast, lex);
   twice(ast, (a, b) => lex.overlap(a, b));
   const e = new Expand(ast, lex);
   // O1 和 O2 的总额是多少？一次只能问一个数

@@ -389,11 +389,17 @@ const missing: Check = (x) => {
         const [h] = [0, 1, 2, 3].flatMap((k) => (['sg', 'pl'] as const).flatMap((n) => L.nouns('en', n, toks, i + k).map((h) => ({ ...h, n }))));
         if (h) for (const d of h.n === 'pl' ? ['no', 'any', 'at least 2'] : ['a', 'the']) tries.push([d, () => new Fault('bare-noun', { word: upTo(h.i), noun: h.v })]);
       } else {
-        const n = object(x, i, toks) ?? toks.findIndex((_, k) => k >= i && k < i + 12 && here.nouns(k).some((h) => toks[h.i]?.s !== '的' || k === i));
+        // 损坏的订单的买家是会员：要补的是“损坏的订单”，不是“是”后面的“会员”
+        const stop = toks.findIndex((t, k) => k > i && t.k === 'han' && (x.has(k, '必须', '不得') || (['是', '都'].includes(t.s) && toks[k - 1].s !== '的' && toks[k - 1].s !== '不')));
+        const near = (k: number) => k >= i && k < i + 12 && (stop < 0 || k < stop);
+        const front = toks.findIndex((_, k) => near(k) && here.nouns(k).some((h) => toks[h.i]?.s !== '的' || k === i));
+        const n = object(x, i, toks) ?? (front >= 0 ? front : toks.findLastIndex((_, k) => near(k) && here.nouns(k).length > 0));
         const h = n >= 0 ? here.nouns(n)[0] : undefined;
         // 小安提交的订单：定语里有自己的主语，“每个”说在后面才顺口
         const lead = n > i && toks[n - 1].s === '的' && (L.nameWords(toks, i).length || here.nouns(i).length) ? upTo(n) : undefined;
-        if (h) for (const d of ['某', '任何']) tries.push([d, () => new Fault('bare-noun', { word: upTo(h.i), noun: h.v, own: lead })]);
+        // 每个推荐会员的顾客：没写明是哪些的是“会员”，不是“会员的顾客”
+        const prop = i > 0 ? here.nouns(i).find((y) => y.v.prop && toks[y.i]?.s === '的') : undefined;
+        if (h) for (const d of ['某', '任何']) tries.push([d, () => (prop ? new Fault('bare-noun', { word: upTo(prop.i), noun: prop.v }) : new Fault('bare-noun', { word: upTo(h.i), noun: h.v, own: lead }))]);
       }
       if (thing) bare();
       for (const [d, fault] of tries) {
@@ -683,7 +689,8 @@ const hasOf: Check = (x) => {
     const thing = asked ?? x.nounBefore(end);
     if (!owner || !thing || thing.v.prop || x.far < i - 1 || x.far > end + (before ? 3 : 7)) continue;
     // 照抄作者写的那几个字：超过 3 个延误的订单
-    const said = asked ? '' : x.text(i + 1, end).replace(x.pick(/^(?:any|no) /, /^(?:任何|一个|某个?)/), '');
+    // 小安有几个订单？问的是多少个
+    const said = asked ? '' : x.text(i + 1, end).replace(x.pick(/^(?:any|no) /, /^(?:任何|一个|某个?)/), '').replace(/^几[个张笔位名条件份]?/, '多少个');
     const limit = Object.keys(LIMITS).find((w) => x.starts(i + 1, w)) ?? '';
     const n = x.pick(numberEn, numberZh)({ ...x.c, toks, lex: L, miss: () => [] } as unknown as Ctx, i + 1 + (limit ? x.starts(i + 1, limit) : 0)).at(-1)?.v;
     const np: NP = none ? { t: 'none', noun: thing.v } : { t: 'count', op: n ? LIMITS[limit] ?? '=' : '>=', n: n ?? '1', noun: thing.v };

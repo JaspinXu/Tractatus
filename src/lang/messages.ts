@@ -270,10 +270,25 @@ const TEXTS: Record<string, Text> = {
     en: (a) => `A definition only says which things a word connects. Put ${q(a.word)} into a rule.`,
     zh: (a) => `定义只说一个词连接哪些东西。${q(a.word)}要写到规则里去。`,
   },
+  sayable: {
+    ref: '3.325',
+    en: (a) => `“${a.word}” can be said already, from words you have defined. There is nothing to define; for a different kind of thing, pick another word.`,
+    zh: (a) => `“${a.word}”用已经定义过的词就说得出来，不用再定义。要是另外一种东西，换一个词。`,
+  },
+  'slot-article': {
+    ref: '2.0141',
+    en: (a, s) => `A definition says each place with “a”: write “${s.a(a.noun)}”, not “${a.word}”. Which ones, and how many, is for the rules to say.`,
+    zh: (a, s) => `定义里每个位置前面写 a：写“${s.a(a.noun)}”，不写“${a.word}”。是哪些、有几个，到规则里去说。`,
+  },
   'name-and': {
     ref: '3.203',
     en: (a, s) => `Is “${a.word}” one name, or ${a.names.length}? For one, put it in quotes: “"${a.word}" is ${s.a({ kind: a.kind })}.” For ${a.names.length}: “${a.names.join(' and ')} are ${s.nouns({ kind: a.kind })}.”`,
     zh: (a, s) => `“${a.word}”是一个名字，还是 ${a.names.length} 个？是一个，就括起来：“${a.one ?? `「${a.word}」`}是${s.noun({ kind: a.kind })}。”是 ${a.names.length} 个，就用顿号隔开：“${a.many ?? a.names.join('、')}是${s.noun({ kind: a.kind })}。”`,
+  },
+  'not-a-name': {
+    ref: '3.203',
+    en: (a, s) => `Is “${a.word}” a name? If it is, put it in quotes: “"${a.word}" is ${a.kind ? s.a({ kind: a.kind }) : a.rest}.” If this is about every one of them, make it a rule: “Every … is …”. A name is written alone, without “also”, “only” or “usually”.`,
+    zh: (a) => `“${a.word}”是一个名字吗？是名字就括起来：“「${a.word}」是${/^[\w\d]/.test(a.rest) ? ' ' : ''}${a.rest}。”要是说每一个，就写成规则：“每个……都是……”。名字单独写，前后不带“都”“也”“通常”这样的字。`,
   },
   'place-or-word': {
     ref: '3.325',
@@ -558,6 +573,11 @@ const TEXTS: Record<string, Text> = {
     en: (a) => `${a.letter} has already been introduced; it cannot be described a second time.`,
     zh: (a) => `${a.letter} 前面已经引出来了，不能再加定语。`,
   },
+  'letter-once': {
+    ref: '3.203',
+    en: (a, s) => `“${s.noun(a.noun)} ${a.letter}” comes up only once. A letter stands for any ${s.noun(a.noun)} at all, so that the same sentence can point back to it. For one particular ${s.noun(a.noun)}, give it a name first (“"${cap(s.noun(a.noun))} ${a.letter}" is ${s.a(a.noun)}.”); for any of them, write “${s.a(a.noun)}” or “every ${s.noun(a.noun)}”.`,
+    zh: (a, s) => `“${s.noun(a.noun)}${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter}”只说了一次。“甲”这样的字代表随便哪一个，是留着在同一句话里指回来用的。说的是某一个，先给它起名字（“「${s.noun(a.noun)}${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter}」是${s.noun(a.noun)}。”）；说随便哪一个，写“某${s.noun(a.noun)}”或“每个${s.noun(a.noun)}”。`,
+  },
   'which-outside': {
     ref: '6.5',
     en: () => 'One question asks about one thing. “which” and “how many” stand once, in a question.',
@@ -617,8 +637,8 @@ const TEXTS: Record<string, Text> = {
   },
   'unless-and': {
     ref: '4.2',
-    en: () => 'Does this “, and …” belong to the “unless”, or is it a second conclusion? If it belongs to the “unless”, leave out the comma; if not, write two sentences.',
-    zh: () => '“，且……”是跟着“除非”的条件，还是另一个结论？跟着“除非”的，去掉逗号：“除非……且……”；另一个结论，另写一句。',
+    en: (a) => `Does this “, and …” belong to the “${a.word}”, or is it a second conclusion? If it belongs to the “${a.word}”, leave out the comma; if not, write two sentences.`,
+    zh: (a) => (a.word === 'if' ? '“, and …”是跟着“if”的条件，还是另一句话？跟着“if”的，去掉逗号：“… if … and …”；另一句话，另写一句。' : '“，且……”是跟着“除非”的条件，还是另一个结论？跟着“除非”的，去掉逗号：“除非……且……”；另一个结论，另写一句。'),
   },
   'if-two': {
     ref: '3.25',
@@ -763,8 +783,8 @@ const TEXTS: Record<string, Text> = {
   },
   'unless-two': {
     ref: '3.25',
-    en: () => 'There are two conclusions, and “unless” could cover both or only the last. Write one sentence for each.',
-    zh: () => '前面有两个结论，“除非”是两个都管，还是只管后一个？请各写一句。',
+    en: () => 'There are two conclusions, and “unless” could cover both or only the last. For both, put it first (“Unless …, … and …”); for the last, write one sentence for each.',
+    zh: () => '前面有两个结论，“除非”是两个都管，还是只管后一个？两个都管，把它放在最前面（“除非……，否则……”）；只管后一个，各写一句。',
   },
   'two-in-one': {
     ref: '3.25',

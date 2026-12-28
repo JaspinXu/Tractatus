@@ -588,6 +588,9 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
           // 担保人和申请人各有各的角色，合成一个人反而难懂
           const role = (v: string) => s.vals.find((x) => JSON.stringify(q.root(x.v, s)).includes(`"${v}"`))?.f;
           if (role(roots[i]) && role(roots[j]) && role(roots[i]) !== role(roots[j])) continue;
+          // “某顾客的担保人是该顾客”：自己给自己担保，这个情形太窄了，也不像真事
+          const is = (t: Term, v: string) => { const r = q.root(t, s); return r.t === 'var' && r.v === v; };
+          if (s.vals.some((x) => (is(x.x, roots[i]) && is(x.v, roots[j])) || (is(x.x, roots[j]) && is(x.v, roots[i])))) continue;
           const one = clone(s);
           if (!q.unify({ t: 'var', v: roots[i] }, { t: 'var', v: roots[j] }, one)) continue;
           const got = run(one);

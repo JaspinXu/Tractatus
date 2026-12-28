@@ -39,7 +39,7 @@ export class Teller {
     this.alias = alias;
   }
 
-  private t(en: string, zh: string) { return this.lang === 'en' ? en : pangu(zh); }
+  t(en: string, zh: string) { return this.lang === 'en' ? en : pangu(zh); }
   get stop() { return this.t('.', '。'); }
   /** 用不着什么情形，怎么样都会撞上。 */
   get always() { return this.t('In any case', '不论什么情形'); }
@@ -127,7 +127,8 @@ export class Teller {
       try {
         seen.clear();
         const c = way();
-        if (this.sure(c, f, env)) return this.clause(c);
+        // 还有没着落的“某顾客”，读不回去，没法核对
+        if (vars.some((x) => !env.has(x.v)) || this.sure(c, f, env)) return this.clause(c);
       } catch (e) {
         if (!(e instanceof Unsayable)) throw e;
       }

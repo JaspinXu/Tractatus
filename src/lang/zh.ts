@@ -8,6 +8,7 @@ import { numberZh as number } from './numerals.ts';
 import { Rat } from './rational.ts';
 import { adrift, overheard, subjectOf } from './refer.ts';
 import { join, pieces, type Tok } from './text.ts';
+import { oddName, oddVerb } from './naming.ts';
 import type { AnswerAst, AskAst, Ast, Cond, DefAst, Id, Lit, Noun, NP, Op, RuleAst, Type } from './types.ts';
 
 const STEMS = '甲乙丙丁戊己庚辛壬癸';
@@ -673,6 +674,8 @@ const must: P<Concl> = map(alt<Concl>(
       (a, xs): Concl => ({ mode: 'must', ...(xs.every((x) => x.not) && { not: true }), c: attach(s, { t: 'and', xs: xs.map((x) => x.c) }, true, a) })),
     seq([all(s), MUST_NOT, only(vp1, (c) => negate(c) !== null)], (a, __, c): Concl => ({ mode: 'must', not: true, c: attach(s, negate(c)!, true, a) })),
     // 不得是损坏的或延误：两样都不许，还是不许都……？
+    // 不得提交订单或推荐会员：禁止的话里不写“任何”，也是样样都不许
+    seq([all(s), MUST_NOT, only(chain(alt(vp1, unnamed), conj), (c) => c.t === 'or' && c.xs.every((x) => !!negate(x)))], (a, __, c): Concl => ({ mode: 'must', not: true, c: attach(s, { t: 'and', xs: (c as { xs: Cond[] }).xs.map((x) => negate(x)!) }, true, a) })),
     seq([all(s), MUST_NOT, only(chain(vp1, conj), (c) => (c.t === 'and' || c.t === 'or') && c.xs.every((x) => !!negate(x)))], (a, __, c): Concl => ({ mode: 'must', not: true, c: attach(s, c.t === 'or' ? { t: 'and', xs: c.xs.map((x) => negate(x)!) } : neither(c), true, a) })),
     // 不得是会员或学生
     seq([all(s), MUST_NOT, kw('是'), several1], (a, __, ___, c): Concl => ({ mode: 'must', not: true, c: attach(s, c.t === 'or' ? { t: 'and', xs: c.xs.map((x) => negate(x)!) } : neither(c), true, a) })),
@@ -749,7 +752,7 @@ const split: P<RuleAst> = seq([lead, concls, unless, kw(','), words('且', '并�
 const statement: P<RuleAst> = alt(split, map(only(seq([lead, concls, opt(unless)], (l, then, u) => ({ l, then, u })), (x) => !(x.l.unless && x.u)), ({ l: { early, ...l }, then, u }): RuleAst => {
   // 除非某订单是损坏的，否则该订单……
   const h = early ? unlessFirst(l.unless!, then) : undefined;
-  return { t: 'rule', ...l, ...(h?.all.length && { all: [...(l.all ?? []), ...h.all] }), then, ...(u ? { unless: u } : h && { unless: h.unless }) };
+  return { t: 'rule', ...l, ...(h?.all.length && { all: [...(l.all ?? []), ...h.all] }), then, ...(u ? { unless: u, last: true } : h && { unless: h.unless }) };
 }));
 
 /** 谁的额度：有这个属性的是哪些人。 */
@@ -890,7 +893,11 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   const kindOf = find('是一种');
   if (kindOf > 0) {
     const form = { sg: fresh(0, kindOf) };
+    // VIP 也是一种顾客、会员都是一种顾客
+    if (/[都也均]$/.test(form.sg) && form.sg.length > 2) throw new Fault('value-in-definition', { word: form.sg.slice(-1) }, kindOf - 1);
     if (is(kindOf + 3, '单位') && kindOf + 5 === t.length) return { d: 'unit', form };
+    // 延误的订单是一种订单：本来就说得出，再定义一遍，同一个说法就有两种意思了
+    if (!linked && !t.slice(0, kindOf).some((x) => x.k === 'text') && N(new Ctx(t.slice(0, kindOf), lex), 0).some((h) => h.i === kindOf && h.v.rel)) throw new Fault('sayable', { word: form.sg }, 0);
     return { d: 'kind', form, parent: kindTo(kindOf + 3, t.length) };
   }
   const oneOf = find('是以下之一');
@@ -953,9 +960,13 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
       const first = whole.find((x) => x.length > 1)!;
       throw new Fault('name-and', { word: first.join(''), names: first.filter((_, k) => k % 2 === 0), one: whole.map((x) => (x.length > 1 ? `「${x.join('')}」` : x[0])).join('、'), many: named.map((x) => x.name).join('、'), kind: kindTo(i + 1, t.length) }, 0);
     }
-    if (named.length) return { d: 'name', names: named.map((x) => x.name), kind: kindTo(i + 1, t.length) };
-    const v = literal(ctx, i + 1).find((h) => h.i === t.length);
-    if (v) return { d: 'const', form: fresh(0, i), v: v.v };
+    const v = named.length ? undefined : literal(ctx, i + 1).find((h) => h.i === t.length);
+    if (!named.length && !v) continue;
+    // 会员都是黄金顾客、有效期一般是 30 天：不是在起名字
+    const words = v ? [fresh(0, i)] : named.map((x) => x.name);
+    const odd = t.slice(0, i).some((x) => x.k === 'text') ? undefined : oddName(words, 'zh', lex);
+    if (odd) throw new Fault('not-a-name', { word: odd, rest: join(t.slice(i + 1)) }, 0);
+    return v ? { d: 'const', form: words[0], v: v.v } : { d: 'name', names: words, kind: kindTo(i + 1, t.length) };
   }
   return null;
 
@@ -988,6 +999,12 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
       // 顾客可以必须……：把要求写进动词里了
       const must = lit.findIndex((x, k) => ['必', '不'].includes(x.s) && ['须', '得'].includes(lit[k + 1]?.s) && x.k !== 'text');
       if (must >= 0) throw new Fault('bad-word', { word: join(lit.slice(must, must + 2)) }, t.indexOf(lit[must]));
+      // 用「」括起来的，写什么都是动词的一部分
+      const odd = lit.some((x) => x.k === 'text') ? undefined : oddVerb(join(lit), 'zh', lex, { first: !parts.length, next: i < t.length, many: parts.length > 0 || i < t.length });
+      if (odd) throw new Fault('value-in-definition', { word: odd }, t.indexOf(lit[0]));
+      // 顾客可以推荐会员：会员是顾客的一种样子，当不了一个位置，也不该悄悄进到动词里
+      const prop = lit.some((x) => x.k === 'text') || lit[0]?.s === '是' ? undefined : lit.flatMap((_, k) => lex.nouns('zh', 'sg', lit, k).filter((h) => h.v.prop && h.i - k > 1).map((h) => join(lit.slice(k, h.i))))[0];
+      if (prop) throw new Fault('prop-as-kind', { word: prop }, t.indexOf(lit[0]));
       if (lit.length) parts.push({ lit: join(lit) });
       lit = [];
     };

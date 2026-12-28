@@ -70,8 +70,8 @@ function holds(s: Sense, w: World, asIf: boolean): boolean {
 
 // ── 造句：每一块都带着意思 ──
 
-/** 说的是哪一位，是怎么说到的：名字、“每个员工”里的随便哪位、“……的上级”。 */
-interface V { x: X; by: 'name' | 'each' | 'of' }
+/** 说的是哪一位。any：随便哪一位（“每个员工”里的，或者他的上级），不是说定了的（小安、小安的上级）。 */
+interface V { x: X; any: boolean }
 /**
  * null：这一位不在话下。同一个关系里不同的记号指不同的东西，“每个员工都帮助小安”没有说小安自己；
  * “帮助小安的员工”也不包括她。
@@ -88,13 +88,13 @@ const and = (a: Holds, b: Holds): Holds => (a === false || b === false ? false :
 const or = (a: Holds, b: Holds): Holds => (a === true || b === true ? true : a === null && b === null ? null : false);
 const both = (a: Is, b: Is): Is => (w, v) => and(a(w, v), b(w, v));
 const either = (a: Is, b: Is): Is => (w, v) => or(a(w, v), b(w, v));
-const help = (w: World, a: V, b: V): Holds => (a.x === b.x && a.by !== 'of' && b.by !== 'of' && (a.by === 'each' || b.by === 'each') ? null : w.help.has(`${a.x} ${b.x}`));
+const help = (w: World, a: V, b: V): Holds => (a.x === b.x && (a.any || b.any) ? null : w.help.has(`${a.x} ${b.x}`));
 const has = (p: 'ready' | 'busy' | 'manager'): Is => (w, v) => w[p].has(v.x);
 const any: Is = () => true;
-const some = (r: Is, w: World): V[] => ALL.map((x): V => ({ x, by: 'each' })).filter((v) => r(w, v) === true);
+const some = (r: Is, w: World): V[] => ALL.map((x): V => ({ x, any: true })).filter((v) => r(w, v) === true);
 const each = (r: Is): Who['q'] => (w, f) => some(r, w).every((v) => f(v) !== false);
 const two = (r: Is): Who['q'] => (w, f) => some(r, w).filter((v) => f(v) === true).length >= 2;
-const boss = (w: World, v: V): V => ({ x: w.boss[v.x], by: 'of' });
+const boss = (w: World, v: V): V => ({ x: w.boss[v.x], any: v.any });
 const bossOf = (q: Who['q']): Who['q'] => (w, f) => q(w, (v) => f(boss(w, v)));
 /** 每个员工的上级里，说的是那位上级怎么样的。 */
 const thoseBosses = (r: Is): Who['q'] => (w, f) => some(any, w).every((v) => r(w, boss(w, v)) !== true || f(boss(w, v)) !== false);
@@ -103,7 +103,7 @@ const upto = <T,>(n: number, f: (k: number) => T[]) => Array.from({ length: n + 
 /** a、b 两块一共用 n 处接头，再加上把它们接起来的那一处。 */
 const pairs = <A, B, R>(n: number, a: (k: number) => A[], b: (k: number) => B[], f: (x: A, y: B) => R[]): R[] => (n < 1 ? [] : upto(n - 1, (k) => a(k).flatMap((x) => b(n - 1 - k).flatMap((y) => f(x, y)))));
 const memo = <T,>(f: (n: number) => T[]) => { const seen = new Map<number, T[]>(); return (n: number): T[] => { if (!seen.has(n)) seen.set(n, f(n)); return seen.get(n)!; }; };
-const names = (en: boolean): Who[] => ([['Ann', '小安'], ['Bob', '小博']] as const).map(([x, z]) => ({ s: en ? x : z, more: false, one: true, q: (_, f) => f({ x, by: 'name' }) }));
+const names = (en: boolean): Who[] => ([['Ann', '小安'], ['Bob', '小博']] as const).map(([x, z]) => ({ s: en ? x : z, more: false, one: true, q: (_, f) => f({ x, any: false }) }));
 const three = (f: (s: string, i: number) => string, a: How['s']): How['s'] => a.map(f) as How['s'];
 
 const EN = (() => {

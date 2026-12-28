@@ -100,6 +100,7 @@ export interface Idiom extends Omit<Trap, 'words'> {
 }
 
 const EN_IDIOMS: Idiom[] = [
+  { re: /\b(?:january|february|march|april|june|july|august|september|october|november|december) \d+(?: ,)?(?: \d{4})?\b|\b\d+ (?:january|february|march|april|june|july|august|september|october|november|december)(?: \d{4})?\b/d, why: { en: 'dates have one form here', zh: '日期只有一种写法' }, say: { en: 'year, month, day: “2026-12-01”', zh: '年-月-日：“2026-12-01”' } },
   { re: /\b(?<at>if|unless)\b.*\?$/d, why: { en: 'a question asks how things are; what follows from a condition is for a rule to say', zh: '问句问的是事情怎么样；有条件的话要写成规则' }, say: { en: 'the question on its own', zh: '只留问的那一半' } },
   { re: /\b(?:has|have) (?:an?|no) [\w-]+ (?:of|over|under|above|below)\b/d, why: { en: 'the order has a total; what is large or small is the total', zh: '订单有总额；说大小，说的是总额' }, say: { en: '“the order\'s total is more than …”, “whose total is …”, “the order\'s total must be …”', zh: '“the order\'s total is more than …”“whose total is …”“the order\'s total must be …”' } },
   { re: /\b(?:has|have) (?:(?:at least|at most|more than|fewer than|less than|exactly) )?\d+\b/d, why: { en: 'how are the two related: does one place them, receive them, own them?', zh: '两者是什么关系：是提交、收到，还是拥有？' }, say: { en: 'the verb (“places at least 3 orders”), or say it in the clause (“has at most 2 patients who stay in the ward”)', zh: '写出动词（“places at least 3 orders”），或者在从句里说清（“has at most 2 patients who stay in the ward”）' } },
@@ -142,6 +143,7 @@ const EN_IDIOMS: Idiom[] = [
 ];
 
 const ZH_IDIOMS: Idiom[] = [
+  { re: /\d+年\d+月(?:\d+[日号])?/d, why: { en: 'dates have one form here', zh: '日期只有一种写法' }, say: { en: 'year, month, day: “2026-12-01”', zh: '年-月-日：“2026-12-01”' } },
   { re: /^在?你(?<at>没有|没|不)[^,]*?(?:之后|以后|后)(?=,)/d, why: { en: 'what you have not done is not a step', zh: '没做的事不算一步' }, say: { en: 'the step you did take: “在你为 O1 退款之后，感谢小安。”; what must hold goes into “如果”', zh: '做过的那一步：“在你为 O1 退款之后，感谢小安。”；要什么成立才做，写进“如果”' } },
   { re: /(?<at>如果|除非).*\?$/d, why: { en: 'a question asks how things are; what follows from a condition is for a rule to say', zh: '问句问的是事情怎么样；有条件的话要写成规则' }, say: { en: 'the question on its own', zh: '只留问的那一半' } },
   { re: /[^,]*的话/d, why: { en: 'where the condition ends is not said', zh: '条件到哪里为止，没有说清' }, say: { en: '“如果……，则……”', zh: '“如果……，则……”' } },

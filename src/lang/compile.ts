@@ -92,8 +92,12 @@ function unsaid(ast: Ast, lex: Lexicon): Weak | undefined {
   const all: { kind: Id; x: NP }[] = [];
   /** 同一个动词的别的位置：说的不会是它自己。 */
   const beside = new Map<NP, NP[]>();
+  // 小安不得提交 O1 或推荐顾客：小安是两个动词共同的主语，推荐的也不会是她
+  const led = new Map<unknown, NP>();
   JSON.stringify(ast, (_, x) => {
-    if (x?.t === 'pred') for (const y of x.args) beside.set(y, x.args);
+    if (x?.t === 'apply') led.set(x.body, x.subj);
+    if ((x?.t === 'and' || x?.t === 'or') && led.has(x)) for (const y of x.xs) led.set(y, led.get(x)!);
+    if (x?.t === 'pred') for (const y of x.args) beside.set(y, led.has(x) ? [...x.args, led.get(x)!] : x.args);
     const kind = x?.t === 'name' ? lex.names.get(x.id)?.kind : ['new', 'ref', 'each', 'any', 'none', 'count', 'notall'].includes(x?.t) ? x.noun?.kind : undefined;
     if (kind) all.push({ kind, x });
     return x;
@@ -227,8 +231,9 @@ export class Program {
       }
     }
     const { found, fault, ctx } = this.senses(toks, end, order);
-    if (found.length === 1 && found[0].weak) throw this.bare(toks, found[0].weak);
-    if (found.length === 1) return found[0];
+    // 整句都成了“没写明是哪些”的那个词组，是把“是会员”也读了进去：毛病在前面，另外去找
+    if (found.length === 1 && found[0].weak && !(found[0].weak.unsaid[0] === 0 && found[0].weak.unsaid[1] === toks.length)) throw this.bare(toks, found[0].weak);
+    if (found.length === 1 && !found[0].weak) return found[0];
     if (found.length > 1) throw this.many(found, found[0].lang);
     throw first ?? fault ?? diagnose(ctx, this.lex, this.src, order[0], end);
   }

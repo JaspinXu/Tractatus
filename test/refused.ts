@@ -2,6 +2,13 @@
 
 /** 有几种读法的句子，和每一种读法该怎么说。 */
 export const READINGS: [text: string, readings: string[]][] = [
+  // 条件写在句尾，它没有指回来的“an order”还是有一个就行，不是每一个
+  ['Every member must place an order if O1 is late.', ['If O1 is late, then every member must place at least 1 order.', 'If O1 is late, then there must be an order that every customer who is a member places.']],
+  // 几成、算式里的“所有订单的总额”，一样有两说
+  ['O1 的总额必须不超过所有订单的总额的 20%。', ['O1 的总额必须不超过每个订单的总额的 20%。', 'O1 的总额必须不超过订单的总额之和的 20%。']],
+  ["O1's total must be at most 20% of the total of all orders.", ["O1's total must be at most 20% of every order's total.", "O1's total must be at most 20% of the sum of the totals of the orders."]],
+  ["O1's total must be at most the total of all orders minus 5 SGD.", ["For every order, O1's total must be at most the order's total - 5 SGD.", "O1's total must be at most the sum of the totals of the orders - 5 SGD."]],
+  ['If 10% of the total of O1 and O2 is more than 5 SGD, then O1 is late.', ["If 10% of O1's total is more than 5 SGD and 10% of O2's total is more than 5 SGD, then O1 is late.", "If (O1's total + O2's total) × 10% is more than 5 SGD, then O1 is late."]],
   ['Every order is not refundable.', ['No order is refundable.', 'Not every order is refundable.']],
   ["Every order's status is not paid.", ["No order's status is paid.", "Not every order's status is paid."]],
   ['Every customer places an order.', ['Every customer places at least 1 order.', 'There is an order that every customer places.']],
@@ -287,6 +294,20 @@ export const READINGS: [text: string, readings: string[]][] = [
 
 /** 看着像歧义，其实只有一种读得通：照常收下。 */
 export const FINE: [text: string, same: string][] = [
+  // 条件写在句尾：指回来的才是每一个，没指回来的有一个就行
+  ['Refund an order if the order is late.', 'For every order, if the order is late, then refund the order.'],
+  ['Every customer must place an order if the customer is a member.', 'Every member must place at least 1 order.'],
+  ['Every member must place O1, if O2 is late.', 'If O2 is late, then every member must place O1.'],
+  ['There must be an order if O1 is late.', 'If O1 is late, then there must be at least 1 order.'],
+  ['A gold customer must refer Ann if the customer is a member.', 'For every gold customer, if the customer is a member, then the customer must refer Ann.'],
+  ['O1 is late and damaged if Ann is a member.', 'If Ann is a member, then O1 is late and O1 is damaged.'],
+  ['Unless O1 is late, Ann must place O1 and refer Bob.', 'If O1 is not late, then Ann must place O1 and Ann must refer Bob.'],
+  // 说了两遍的字母是同一样
+  ['If order A is damaged, then refund order A.', 'For every order, if the order is damaged, then refund the order.'],
+  // 禁止的话里，“或”连着的光名词也是样样都不许
+  ['任何顾客都不得提交订单或推荐会员。', '任何顾客都不得提交任何订单或推荐任何会员。'],
+  ['小安不得提交 O1 或推荐顾客。', '小安不得提交 O1 或推荐任何顾客。'],
+  ['Ann must not place orders or refer a member.', 'Ann must not place any order or refer any member.'],
   ['If the number of orders that a customer places is more than 3, then the customer is a member.', 'For every customer, if the number of orders that the customer places is more than 3, then the customer is a member.'],
   ['如果某顾客提交的订单的数量超过 3，则该顾客是会员。', 'For every customer, if the number of orders that the customer places is more than 3, then the customer is a member.'],
   ['每个订单都不是可退款的。', 'No order is refundable.'],
@@ -461,6 +482,29 @@ export const FINE: [text: string, same: string][] = [
 
 /** 每个被拒绝的句子，和拒绝的理由。 */
 export const REFUSED: [text: string, code: string, word?: string][] = [
+  // 定义只说一个词连接哪些东西；限制、次数、哪一种，不能悄悄进到新词里
+  ...['An order can be refunded only once.', 'A customer can always cancel an order.', 'A customer can cancel an order twice.', 'An order can be cancelled by its buyer.', 'A customer can also cancel an order.',
+    '顾客可以取消每个订单。', '顾客可以取消延误的订单。', '顾客可以取消订单两次。', '顾客可以随时取消订单。', '顾客可以不取消订单。', '顾客可以取消或退回订单。', '顾客可以取消订单并退回订单。', '你可以只为延误的订单退款。', 'VIP 也是一种顾客。'].map((x): [string, string] => [x, 'value-in-definition']),
+  ['A customer can cancel the order.', 'slot-article'],
+  ['A customer can cancel orders.', 'slot-article'],
+  ['顾客可以取消会员。', 'prop-as-kind'],
+  ['A late order is a kind of order.', 'sayable'],
+  ['延误的订单是一种订单。', 'sayable'],
+  // 条件写在句尾
+  ['Refund an order if Ann is a member.', 'which-one'],
+  ['Ann places an order if Bob is a member.', 'needs-name'],
+  ['Ann places O1 if Ann is a member, and Ann places O2.', 'unless-and'],
+  ['Refund O1 if Ann is a member, and O1 is damaged.', 'unless-and'],
+  ['Ann must place O1, and refer Bob if Ann is a member.', 'if-two'],
+  ['Every customer must refer Ann and must refer Bob if the customer is a member.', 'if-two'],
+  ['Ann refers Bob and places O1 if Ann is a member.', 'if-two'],
+  ['Ann must refer Bob and must place O1 unless Ann is a member.', 'unless-two'],
+  ['每个会员都必须推荐 Bob 且提交 O1，除非 O1 延误。', 'unless-two'],
+  // 不像名字的，先问一句：不然一句规则就成了起名字
+  ...['会员均是黄金顾客。', '凡会员都是顾客。', 'VIP 都是黄金顾客。', '老顾客是黄金顾客。', '小丽也是顾客。', '小丽、小强都是顾客。', '大家是顾客。', '他们是顾客。', '多数会员是黄金顾客。', '只有会员是黄金顾客。', '其他人是顾客。', '小丽目前是顾客。', '小丽不再是顾客。', '有效期一般是 30 天。',
+    'Members are gold customers.', 'Most customers are gold customers.', 'Old customers are gold customers.', 'Only members are gold customers.', 'Everyone is a customer.', 'They are customers.', 'Usually Cy is a customer.', 'Bank of China is a shop.'].map((x): [string, string] => [x, 'not-a-name']),
+  // 只说了一次的字母，想说的多半是叫这个名字的那一个
+  ...['小安必须提交订单甲。', '任何顾客都不得推荐顾客甲。', '任何订单的总额都不得超过订单甲的总额。', '如果小安提交订单甲，则 O1 延误。', '小安提交订单甲吗？', '为订单甲退款。', 'Ann must place order A.', 'If Ann places order A, then O1 is late.', 'Which customers place order A?'].map((x): [string, string] => [x, 'letter-once']),
   // 易歧义的词
   ['The orders are all late.', 'trap', 'all'],
   ['Only members are refundable.', 'trap', 'Only'],
@@ -781,6 +825,12 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
 
 /** 人们说惯了、这里不收的说法：不光说不行，还要说得出该怎么写。最后一栏是提示里一定要有的字。 */
 export const SAY: [text: string, code: string, hint: string][] = [
+  ['损坏的订单的买家是会员。', 'bare-noun', '每个损坏的订单'],
+  ['提交 O1 的顾客的担保人是会员。', 'bare-noun', '每个提交 O1 的顾客'],
+  ['小安有几个订单？', 'has-what', '小安提交多少个订单'],
+  ['如果 O1 的账龄早于 2026年12月1日，则 O1 延误。', 'phrase', '2026-12-01'],
+  ["If O1's age is before December 1, 2026, then O1 is late.", 'phrase', '2026-12-01'],
+  ['会员均是黄金顾客。', 'not-a-name', '「会员均」'],
   ['Every order must have a weight of at most 100 SGD.', 'undefined', '“An order has a weight in SGD”'],
   ['If O1 is late then refund O1 and if O2 is late then refund O2.', 'phrase', 'a second sentence'],
   ['Refund O1 if O1 is late, and refund O2.', 'and-do', 'put the condition first'],

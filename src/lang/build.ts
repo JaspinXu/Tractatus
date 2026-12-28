@@ -2,7 +2,7 @@
 import type { Ctx, Hit, P } from './grammar.ts';
 import type { Part } from './lexicon.ts';
 import { Rat } from './rational.ts';
-import type { AskAst, Cond, Lit, NP, Op, RuleAst } from './types.ts';
+import type { AskAst, Cond, Lit, Noun, NP, Op, RuleAst } from './types.ts';
 
 /** 写成记号的比较，两种语言通用。等号留给“= 另一种语言”。 */
 export const SYMBOLS: [string, Op][] = [['>=', '>='], ['≥', '>='], ['<=', '<='], ['≤', '<='], ['>', '>'], ['<', '<']];
@@ -48,11 +48,21 @@ export function ahead(c: Cond, want: (x: NP) => boolean = (x) => x.t !== 'each')
  * “除非某个主管批准 O1，否则……”没有指回来，说的就是有这么一个。
  */
 export function unlessFirst(unless: Cond, then: RuleAst['then']): { all: NP[]; unless: Cond } {
-  const text = JSON.stringify(then);
-  const back = (x: NP) => x.t !== 'each' && 'noun' in x && !!x.noun && (('letter' in x && x.letter ? text.includes(`"letter":"${x.letter}"`) : text.includes(`{"t":"ref","noun":${JSON.stringify(x.noun)}}`)) || text.includes('"t":"role"'));
-  const h = ahead(unless, back);
+  const back = pointed(then);
+  const h = ahead(unless, (x) => x.t !== 'each' && back(x));
   return { all: h.all, unless: h.c };
 }
+/** 那些话里有没有指回这一个：该订单、订单甲、the buyer。like：说法不同也可能指的是它（a gold customer … the customer）。 */
+export function pointed(by: unknown, like: (a: Noun, b: Noun) => boolean = () => false): (x: NP) => boolean {
+  const text = JSON.stringify(by);
+  const nouns = [...text.matchAll(/\{"t":"ref","noun":(\{[^{}]*\})\}/g)].map((m) => JSON.parse(m[1]) as Noun);
+  return (x) => 'noun' in x && !!x.noun && (('letter' in x && x.letter ? text.includes(`"letter":"${x.letter}"`) : nouns.some((y) => JSON.stringify(y) === JSON.stringify(x.noun) || like(x.noun!, y))) || text.includes('"t":"role"'));
+}
+/**
+ * “Ann must refer Bob and must place O1 unless …”：一个主语做了两件事，句尾的条件是两件都管，还是只管后一件？
+ * “O1 is late and damaged if …”说的是一个样子，不算两件。
+ */
+export const twoDeeds = (then: RuleAst['then']): boolean => then.length > 1 || then.some(({ c }) => c.t === 'apply' && c.body.t === 'and' && c.body.xs.some((x) => x.t !== 'pred' || x.args.length > 1 || isNeg(x)));
 
 /** 数，可以是负的：-5。减号要紧挨着数，前面隔开；“10-5”是减法。 */
 export const signed = (number: P<string>): P<string> => (c, i) => {

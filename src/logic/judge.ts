@@ -2,6 +2,7 @@
 import { compile, type Program, type Problem } from '../lang/compile.ts';
 import { Fault } from '../lang/fault.ts';
 import type { Form, Id, Lang, Sense } from '../lang/types.ts';
+import { count, notes } from './notes.ts';
 import { Teller } from './why.ts';
 import { World, type Env, type Law, type Need, type Thing, type Told, type V } from './world.ts';
 
@@ -40,6 +41,8 @@ export interface Report {
   answers: Answer[];
   /** 写在问题后面的答案，和算出来的不一样。 */
   failed: Finding[];
+  /** 不算毛病，只是写的人多半没想到的。 */
+  notes: Finding[];
   /** 该做的事。还有不知道的事时是空的：没弄清楚之前不动手。sound 才能真的去做。 */
   todo: Todo[];
   /** 还需要知道什么：文字里写明“你可以查询 / 判断”的那些，而且确实用得着。 */
@@ -158,7 +161,7 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
   const needs = [...world.needs.values()].map((need) => ({ need, text: ui.question(need) }));
   if (needs.length) todo.length = 0;
   const sound = !problems.length && !clashes.length && !broken.length;
-  return { program: p, world, clashes, broken, missing, answers, failed, todo, needs, problems, sound, ok: sound && !failed.length };
+  return { program: p, world, clashes, broken, missing, answers, failed, notes: notes(world.laws, at), todo, needs, problems, sound, ok: sound && !failed.length };
 }
 
 function nodeWord(p: Program, node: string, lang: Lang): string {
@@ -196,6 +199,9 @@ function reply(w: World, t: Teller, s: Extract<Sense, { t: 'ask' }>): Omit<Answe
     w.asking = true;
     return { yes: !!env, text };
   }
+  // 小安提交的订单都延误吗？她一个也没提交：答“是”，也说明白
+  const g = f.t === 'all' && env ? count(f, '<=', '0') : undefined;
+  if (g && w.holds(g, new Map())) return { yes: true, text: t.t(`Yes: ${t.phrase(g, new Map())}.`, `是：${t.phrase(g, new Map())}。`) };
   // 比不出来的，说清是因为缺了什么
   const lost = !env && f.t === 'cmp' ? t.lacks(f.a, new Map()) ?? t.lacks(f.b, new Map()) : undefined;
   return { yes: !!env, text: env ? (t.lang === 'en' ? 'Yes.' : '是。') : `${t.lang === 'en' ? 'No.' : '不是。'}${lost ? `${t.lang === 'en' ? ' ' : ''}${lost}${t.stop}` : ''}` };

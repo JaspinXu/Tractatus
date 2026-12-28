@@ -344,6 +344,7 @@ function paint(): void {
     reports.en.clashes.forEach((c, k) => Math.max(...c.items) === i && lines.push(pair('line trouble', { en: esc(c.text), zh: esc(reports.zh.clashes[k].text) })));
     reports.en.broken.forEach((b, k) => b.items[0] === i && lines.push(pair('line trouble', { en: `Not as required: ${esc(b.text)}`, zh: `要求没有做到：${esc(reports.zh.broken[k].text)}` })));
     clashes.en.forEach((c, k) => Math.max(...c.items) === i && lines.push(scene(k)));
+    reports.en.notes.forEach((n, k) => n.items[0] === i && lines.push(pair('line bones', { en: esc(n.text), zh: esc(reports.zh.notes[k].text) })));
     const under = $('.under', row.el);
     const html = lines.join('');
     if (under.dataset.html !== html) (under.innerHTML = html), (under.dataset.html = html);

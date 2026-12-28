@@ -288,6 +288,68 @@ ${rule}`)).broken.map((x) => x.text);
   }
 });
 
+test('不得提交损坏的订单：刚提交的那张要是损坏的，也算', () => {
+  const broken = (rule: string, facts: string) => judge(compile(`A customer is a kind of thing. An order is a kind of thing. A customer can place an order. An order can be late. An order can be damaged. Ann is a customer. O1 and O2 are orders.
+${facts}
+${rule}`)).broken.map((x) => x.text);
+  const rule = 'If a customer places a late order, then the customer must not place a damaged order.';
+  assert.deepEqual(broken(rule, 'Ann places O1. O1 is late.'), []);
+  assert.equal(broken(rule, 'Ann places O1. O1 is late. O1 is damaged.').length, 1);
+  assert.equal(broken(rule, 'Ann places O1 and O2. O1 is late. O2 is damaged.').length, 1);
+});
+
+test('每个订单的买家都推荐小安，买家是小安自己的不算：两种问法答得一样', () => {
+  const p = compile(`A customer is a kind of thing. An order is a kind of thing. An order has a buyer, which is a customer. A customer can refer a customer. A customer can be a member.
+Ann and Bob are customers. O1 and O2 are orders. O1's buyer is Ann. O2's buyer is Bob.
+The buyer of every order refers Ann.
+Does Ann refer Ann? How many customers refer Ann? Which customers refer Ann?`);
+  assert.deepEqual(p.problems.map((x) => x.text), []);
+  assert.deepEqual(judge(p).answers.map((x) => x.text), ['No.', '1.', 'Bob.']);
+});
+
+test('一个订单也没有，就没有“最大总额”，也谈不上违反', () => {
+  const p = compile(`顾客是一种事物。订单是一种事物。元是一种单位。顾客可以提交订单。订单有总额，以元计。小安和小丽是顾客。O1 是订单。O1 的总额是 80 元。小安提交 O1。
+任何顾客提交的订单的最大总额都不得超过 50 元。`);
+  assert.deepEqual(p.problems.map((x) => x.text), []);
+  assert.deepEqual(judge(p).broken.map((x) => x.text), ['小安提交的订单的最大总额是 80 元。']);
+});
+
+test('推荐的人都是会员，自己就是会员：一层一层推得出来，不是靠自己不成立', () => {
+  const p = compile(`A customer is a kind of thing. A customer can refer a customer. A customer can be a member. A customer can be banned. Ann, Bob, Cy, Dee and Eve are customers.
+Ann refers Bob. Bob refers Cy. Dee refers Eve. Eve is banned.
+For every customer A, if A is not banned and every customer that A refers is a member, then A is a member.
+Which customers are members? Why is Ann a member?`);
+  assert.deepEqual(p.problems.map((x) => x.text), []);
+  const r = judge(p);
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.answers[0].text, 'Ann, Bob and Cy.');
+});
+
+test('“每个都”对一个也没有的也成立：提醒一句，免得写的人没想到', () => {
+  const W = `A customer is a kind of thing. = 顾客是一种事物。
+An order is a kind of thing. = 订单是一种事物。
+A customer can place an order. = 顾客可以提交订单。
+An order can be late. = 订单可以延误。
+A customer can be a member. = 顾客可以是会员。
+Ann is a customer. = 小安是顾客。
+`;
+  const notes = (rule: string) => { const p = compile(W + rule); assert.deepEqual(p.problems.map((x) => x.text), []); return judge(p).notes.map((x) => x.text); };
+  assert.deepEqual(notes('如果某顾客提交的订单都延误，则该顾客是会员。'), ['某顾客没有提交任何订单时，“都”也算成立，这条规则照样生效。不想这样，就在条件里加一句：该顾客提交至少 1 个订单。']);
+  assert.deepEqual(notes('If every order that a customer places is late, then the customer is a member.'), ['When a customer places no order, “every” holds as well, so the rule applies there too. To leave that out, add to the condition: the customer places at least 1 order.']);
+  // 说了有，或者条件里已经有这么一个，就不用提醒；要求和“不是每个”也不用
+  for (const rule of [
+    'If a customer places at least 1 order and every order that the customer places is late, then the customer is a member.',
+    '如果某顾客提交至少 2 个订单，且该顾客提交的订单都延误，则该顾客是会员。',
+    'If a customer places an order and every order that the customer places is late, then the customer is a member.',
+    'Every order that a member places must be late.',
+    'If not every order that Ann places is late, then Ann is a member.',
+    'If every order is late, then Ann is a member.',
+  ]) assert.deepEqual(notes(rule), [], rule);
+  // 问的时候，答案里说明白
+  const p = compile(`${W}Is every order that Ann places late?\n小安提交的订单都延误吗？`);
+  assert.deepEqual(judge(p).answers.map((x) => [x.yes, x.text]), [[true, 'Yes: Ann places no order.'], [true, '是：小安没有提交任何订单。']]);
+});
+
 test('起什么名字都行，叫 constructor、toString 也只是一个词', () => {
   for (const w of ['constructor', 'toString', 'hasOwnProperty', '__proto__', 'valueOf']) {
     const p = compile(`A ${w} is a kind of thing. = 构造器是一种事物。\nX1 is a ${w}.\nA ${w} can be ready. = 构造器可以是就绪的。\nX1 is ready.\nIs X1 ready?`);
