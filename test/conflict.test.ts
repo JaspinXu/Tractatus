@@ -612,3 +612,15 @@ test('别处点了名的那一样只是缺了数，不能拿它来解释这一�
   assert.deepEqual(p.problems.map((x) => x.text), []);
   assert.match(conflicts(p)[0].text, /^该订单的费用是 10 元/);
 });
+
+test('不管那个数是多少都不会有的情形，不拿来报', () => {
+  const order = `A customer is a kind of thing. An order is a kind of thing. A customer can place an order. An order has an age in days. An order can be insured. An order can be refundable. An order can be a final sale.
+If an order is a final sale, then the order is refundable. If an order is not insured, then the order is not refundable.
+If an order's age is less than 20 days, then the order is insured.
+`;
+  const scenes = (text: string) => conflicts(compile(order + text)).map((c) => c.scene);
+  // 15 天以上的也投保：没有哪张订单没投保
+  assert.deepEqual(scenes("If an order's age is more than 15 days, then the order is insured."), []);
+  // 25 天以上的才投保：20 到 25 天的没有
+  assert.equal(scenes("If an order's age is more than 25 days, then the order is insured.").length, 1);
+});

@@ -533,3 +533,9 @@ test('为什么不是：拦着的“除非”也说出来', () => {
 If a claim is old, then the claim is held, unless the claim is urgent. C1 is urgent. Why is C1 not held?`);
   assert.match(judge(p).answers[0].text, /C1 is old\.\n.*C1 is not urgent\. But C1 is urgent\./);
 });
+
+test('数的那些要用字母才说得清，也说得出实际有几个', () => {
+  const p = compile(`An order is a kind of thing. SGD is a unit. An order has a total in SGD. O1 is an order. O1's total is 5 SGD.
+For every order, it must hold that there are at least 2 orders A such that A is not the order or the order's total is less than A's total.`);
+  assert.equal(judge(p).broken.length, 1);
+});

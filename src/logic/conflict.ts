@@ -537,11 +537,13 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
   };
   /**
    * 每个订单都有账龄，情形里没说到是多少。要是文字说了，账龄不管是多少都不会投保，“某订单是投保的”就不会有。
-   * 只看会对情形里的事说“不”的规则：它们问到的、情形里又没说的那几个数，挨个试，总要有一种说得过去。
+   * 反过来也一样：情形要的是“没有投保”，而不到 20 天的算投保、超过 15 天的也算投保，就不会有没投保的订单。
+   * 只看会对情形里的事说“不”、或者会推出情形里说没有的事的规则：它们问到的、情形里又没说的那几个数，挨个试，总要有一种说得过去。
    */
+  const absent = new Set(laws.flatMap((l) => [...JSON.stringify(l.rule.body).matchAll(/"t":"not","f":\{"t":"pred","p":("[^"]+")/g)].map((m) => JSON.parse(m[1]) as Id)));
   const livable = (b: Made, holds: (w: World) => boolean): boolean => {
     const said = new Set(b.told.flatMap((t) => ('p' in t ? [t.p] : [])));
-    const nos = laws.filter(({ rule: { head } }) => head.t === 'pred' && head.neg && said.has(head.p)).map((l) => JSON.stringify(l.rule.body));
+    const nos = laws.filter(({ rule: { head } }) => head.t === 'pred' && (head.neg ? said.has(head.p) : absent.has(head.p))).map((l) => JSON.stringify(l.rule.body));
     const at = (f: Id) => nos.flatMap((x) => (x.includes(`"t":"attr","f":${JSON.stringify(f)}`) ? [...x.matchAll(/"v":(\{"t":"num"[^}]*\})/g)].map((m) => p.lex.base(JSON.parse(m[1]))) : []));
     const open = b.things.flatMap(({ v, kind }) => [...p.lex.attrs].flatMap(([f, a]) => {
       if (!a.total || a.type.k !== 'num' || !p.lex.isa(kind, a.of) || b.told.some((t) => 'f' in t && t.f === f && t.x === v)) return [];

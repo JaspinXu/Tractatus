@@ -324,7 +324,13 @@ export class Teller {
     const exact: Form = n === 0 ? { ...f, op: '<=', n: '0' } : { ...f, op: '=', n: String(n) };
     const c = n === 0 ? undefined : toCondSafe(exact, (v) => this.known(v, env), (v) => this.np(v));
     if (!c || !this.sure(c, exact, env)) return this.phrase(exact, env);
-    return this.clause(JSON.parse(JSON.stringify(c), (_, x) => (x?.t === 'count' && x.op === '=' && x.n === String(n) ? { ...x, bare: true } : x)));
+    try {
+      return this.clause(JSON.parse(JSON.stringify(c), (_, x) => (x?.t === 'count' && x.op === '=' && x.n === String(n) ? { ...x, bare: true } : x)));
+    } catch (e) {
+      // 数的那些要用字母才说得清，换个说法
+      if (!(e instanceof Unsayable)) throw e;
+      return this.phrase(exact, env);
+    }
   }
 
   /** 式子不成立时，实际是什么情形。 */

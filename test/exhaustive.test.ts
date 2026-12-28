@@ -249,7 +249,8 @@ function amounts(rnd: () => number): Rule3[] {
       case 'most': return { text: `No customer may place more than ${n}${that}.`, many: (ns) => total(ns) <= n };
       case 'every': return { text: `The total of every${bad ? ' damaged' : ''} order must be ${up ? 'at least' : 'at most'} ${k} SGD.`, every: (c) => (bad && !c.bad) || at(c) };
       default: {
-        const K = 1 + Math.floor(rnd() * 6);
+        // 一位顾客最多摆六张订单，每张都差一点不到 1 的话，凑不满 6：再大就怪小世界太小，不怪规则
+        const K = 1 + Math.floor(rnd() * 5);
         return { text: `For every customer, the sum of the totals of the orders that the customer places must be ${up ? 'at least' : 'at most'} ${K} SGD.`, sum: [up ? 'at least' : 'at most', K] };
       }
     }
