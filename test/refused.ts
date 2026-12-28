@@ -2,6 +2,8 @@
 
 /** 有几种读法的句子，和每一种读法该怎么说。 */
 export const READINGS: [text: string, readings: string[]][] = [
+  // 三个都有话说：一家店有一个，给了每个顾客，也是一种
+  ['每个商店都必须给每个顾客提供某订单。', ['对于每个商店和每个顾客，必须有至少 1 个该商店给该顾客提供的订单。', '对于每个商店，必须有至少 1 个该商店给每个顾客提供的订单。', '必须有至少 1 个每个商店都给每个顾客提供的订单。']],
   // 条件写在句尾，它没有指回来的“an order”还是有一个就行，不是每一个
   ['Every member must place an order if O1 is late.', ['If O1 is late, then every member must place at least 1 order.', 'If O1 is late, then there must be an order that every customer who is a member places.']],
   // 禁止的对象、“对于每个……”，自己的定语也要查
@@ -277,14 +279,14 @@ export const READINGS: [text: string, readings: string[]][] = [
   ['每个损坏、延误的订单都是可退款的。', ['每个损坏的且延误的订单都是可退款的。', '每个损坏的或延误的订单都是可退款的。']],
   ['每个损坏的、延误的订单都是可退款的。', ['每个损坏的且延误的订单都是可退款的。', '每个损坏的或延误的订单都是可退款的。']],
   // 中文的“不是 A 或 B”
-  ['如果某订单不是损坏的或可退款的，则为该订单退款。', ['如果某订单不是损坏的且不是可退款的，则为该订单退款。', '如果某订单不是损坏的或不是可退款的，则为该订单退款。']],
+  ['如果某订单不是损坏的或可退款的，则为该订单退款。', ['如果某订单不是损坏的且不是可退款的，则为该订单退款。', '如果某订单是可退款的或不是损坏的，则为该订单退款。']],
   ['如果某订单不是损坏的且可退款的，则为该订单退款。', ['如果某订单不是损坏的且不是可退款的，则为该订单退款。', '如果某订单不是损坏的或不是可退款的，则为该订单退款。']],
   // 一个“不”管着几项
   ['If an order is not damaged or late, then the order is refundable.', ['If an order is not damaged or is late, then the order is refundable.', 'If an order is not damaged and is not late, then the order is refundable.']],
   ['If a customer does not place O1 or refer Ann, then the customer is a member.', ['If a customer does not place O1 or refers Ann, then the customer is a member.', 'If a customer does not place O1 and does not refer Ann, then the customer is a member.']],
   ['If a customer does not place O1 and refer Ann, then the customer is a member.', ['If a customer does not place O1 and refers Ann, then the customer is a member.', 'If a customer does not place O1 or does not refer Ann, then the customer is a member.']],
   ['如果某顾客没有提交 O1 或推荐小安，则该顾客是会员。', ['如果某顾客推荐小安或没有提交 O1，则该顾客是会员。', '如果某顾客没有提交 O1 且没有推荐小安，则该顾客是会员。']],
-  ['每个不是损坏的或延误的订单都是可退款的。', ['每个不是损坏的且没有延误的订单都是可退款的。', '每个不是损坏的或没有延误的订单都是可退款的。', '每个延误的或不是损坏的订单都是可退款的。']],
+  ['每个不是损坏的或延误的订单都是可退款的。', ['每个不是损坏的且没有延误的订单都是可退款的。', '每个延误的或不是损坏的订单都是可退款的。']],
   [
     'If an order is damaged or is late and is refundable, then refund the order.',
     [
@@ -305,6 +307,9 @@ export const FINE: [text: string, same: string][] = [
   ['如果小安推荐 Bob 且是会员，则为 O1 退款。', 'If Ann refers Bob and Ann is a member, then refund O1.'],
   ['每个会员都必须推荐至少 1 个顾客且提交 O1。', 'Every member must refer at least 1 customer and must place O1.'],
   ['如果某顾客提交至少 2 个订单且是会员，则为 O1 退款。', 'If a customer places at least 2 orders and the customer is a member, then refund O1.'],
+  // 括起来的名字，用的时候也可以括着
+  ['「小安」提交「O1」。', '小安提交 O1。'],
+  ['如果“O1”延误，则「小安」是会员。', '如果 O1 延误，则小安是会员。'],
   // 句尾的 if 指回来
   ['No order may have a coupon if the order is late.', 'If an order is late, then the order must not have a coupon.'],
   ['No order may be both refundable and damaged if the order is late.', 'For every order, if the order is late, then the order must not be both refundable and damaged.'],
@@ -569,6 +574,9 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   ['如果小安推荐至少 1 个顾客且是会员，则 Bob 是会员。', 'who-half'],
   ['如果小安推荐任何顾客且是会员，则 Bob 是会员。', 'who-half'],
   ['如果某顾客提交至少 2 个订单且延误，则为 O1 退款。', 'who-half'],
+  // 没有提交过订单的顾客，也得有一个吗？
+  ['At least 1 order that a customer places must be offered to the customer by Marina.', 'count-per'],
+  ['Marina must offer at least 2 orders that a customer places to the customer.', 'count-per'],
   // 几个订单的总额：各自的，还是合起来的？
   ['至少 2 个订单的总额超过 100 新元吗？', 'count-total'],
   ['小安提交的恰好 2 个订单的总额超过 100 新元吗？', 'count-total'],
@@ -962,6 +970,9 @@ export const SAY: [text: string, code: string, hint: string][] = [
   ["If an order's buyer is any member, then the order is refundable.", 'phrase', 'is a member'],
   ['如果小安推荐至少 1 个顾客且是会员，则 Bob 是会员。', 'who-half', '说到的顾客'],
   ['O1 的总额超过 O2 的总额加 10% 吗？', 'plus-percent', '110%'],
+  ['任何订单的总额都不得低于 O1 的总额减 40%。', 'plus-percent', '少这么多，写“……的 60%”'],
+  ['Marina must offer Ann O1.', 'dative', 'offer O1 to Ann'],
+  ['If Marina offers Ann an order that is late, then Ann is a member.', 'dative', 'offers an order that is late to Ann'],
   ["Is O1's total more than O2's total + 10%?", 'plus-percent', '110% of'],
   ['O1 的总额超过 O2 的总额 10 新元吗？', 'phrase', '10 新元'],
   ['如果以下各项都成立：\n- 小安提交 O1 或\n- O1 延误\n则小安是会员。', 'list-join', '末尾不写“或”'],

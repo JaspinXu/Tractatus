@@ -205,6 +205,12 @@ export class Lexicon {
       for (const [form, v] of build()) this.enter(cat, form, v);
     }
     const hits: Hit<T>[] = [];
+    // 「老顾客」提交 O1：定义时括起来的，用的时候也可以括着
+    if (toks[i]?.k === 'text') {
+      const said = lex(toks[i].s).map((t) => t.raw).join(' ');
+      for (const e of [...this.index.get(cat)!.values()].flat()) if (e.raw.join(' ') === said) hits.push({ v: e.v as T, i: i + 1 });
+      return hits;
+    }
     for (const e of this.index.get(cat)!.get(toks[i]?.s ?? '') ?? []) {
       const j = match(toks, i, e.seq);
       if (j < 0) continue;

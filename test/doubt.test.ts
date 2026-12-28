@@ -179,3 +179,26 @@ Refund every order whose fee is at least 3 SGD.`);
   assert.deepEqual(p.problems.map((x) => x.text), []);
   assert.deepEqual(judge(p).unsure.map((u) => u.text).sort(), ["Whether this is met cannot be told: O1's total is not given.", "Whether to refund O1 cannot be told: O1's total is not given.", "Whether to refund O2 cannot be told: O2's buyer is not given."]);
 });
+
+test('没给的是哪一位：只有一位可以是，就是他；一位也没有说到，就看不出来', () => {
+  const said = (managers: string, facts = '') => {
+    const p = compile(`A trader is a kind of thing. A manager is a kind of thing. A manager can approve a trader. A trader has a supervisor, which is a manager.
+${managers} Tom is a trader. ${facts}
+Every trader's supervisor must approve the trader.
+Does Tom's supervisor approve Tom?`);
+    assert.deepEqual(p.problems.map((x) => x.text), []);
+    const r = judge(p);
+    return [r.answers[0].text, r.broken.length, r.unsure.length];
+  };
+  const dark = "Cannot be told: Tom's supervisor is not given.";
+  assert.deepEqual(said('Mia is a manager.', 'Mia approves Tom.'), ['Yes.', 0, 0]);
+  assert.deepEqual(said('Mia is a manager.'), ['No.', 1, 0]);
+  assert.deepEqual(said('Mia and Ned are managers.', 'Mia approves Tom.'), [dark, 0, 1]);
+  assert.deepEqual(said('Mia and Ned are managers.', 'Mia approves Tom. Ned approves Tom.'), ['Yes.', 0, 0]);
+  assert.deepEqual(said(''), [dark, 0, 1]);
+  // 人很多时，要紧的那一位也试得到：说得一样的几百位里，只有一位是会员
+  const p = compile(`A customer is a kind of thing. An order is a kind of thing. A customer can be a member. An order has a buyer, which is a customer.
+${Array.from({ length: 300 }, (_, i) => `C${i + 1} is a customer.`).join('\n')}
+O1 is an order. C299 is a member. Is O1's buyer a member?`);
+  assert.deepEqual(judge(p).answers.map((a) => a.text), ["Cannot be told: O1's buyer is not given."]);
+});

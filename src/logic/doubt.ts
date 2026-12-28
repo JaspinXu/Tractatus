@@ -13,6 +13,9 @@ import { Rat } from '../lang/rational.ts';
 import type { Form, Id, Lit } from '../lang/types.ts';
 import { dayOf, type Env, type Law, type Thing, type Told, type V, type World } from './world.ts';
 
+/** 没给的是谁：最多试这么多位。 */
+const MANY = 200;
+
 /** 哪样东西的哪个属性没有给出。 */
 export interface Gap { f: Id; x: V }
 
@@ -94,7 +97,8 @@ interface Trial { pick: number[]; seen: Seen }
 
 export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V[], look: (told: Told[]) => Seen, base: Seen, size: number): Doubts {
   const out: Doubts = { answers: new Map(), settled: new Map(), marks: new Map() };
-  const slots = gaps.map((g) => ({ g, vals: guess(g) })).filter((s) => s.vals.length > 1);
+  // 只有一位经理时，主管就是他：没有别的补法，也得补上，不能当作没有主管
+  const slots = gaps.map((g) => ({ g, vals: guess(g) })).filter((s) => s.vals.length);
   if (!slots.length) return out;
 
   const from0 = reaching(laws);
@@ -119,7 +123,10 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
     // 只牵涉到一两个，倒推出来的数也都试得过来；三个以上，每个先挑要紧的那几种
     const each = Math.max(5, Math.floor(most ** (1 / mine.length)));
     const wide = (i: number) => Math.min(slots[i].vals.length, mine.length > 2 ? Math.max(each, 12) : each);
+    // 是哪一位，没有“差不多”可言：有一位没试到，就不算都试过
+    const thing = (i: number) => p.lex.attrs.get(slots[i].g.f)!.type.k === 'obj';
     const every = mine.reduce((n, i) => n * wide(i), 1) <= most;
+    const whole = every && mine.every((i) => !thing(i) || (wide(i) === slots[i].vals.length && slots[i].vals.length < MANY));
     let picks: number[][] = [slots.map(() => 0)];
     if (every) for (const i of mine) picks = picks.flatMap((x) => Array.from({ length: wide(i) }, (_, k) => x.with(i, k)));
     else {
@@ -127,7 +134,7 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
       for (let seed = 1; picks.length < most; ) picks.push(slots.map((_, i) => (mine.includes(i) ? (seed = (seed * 48271) % 2147483647) % wide(i) : 0)));
     }
     const fits = (s: Seen) => [...s.marks].every(([key, m]) => m.t !== 'clash' || base.marks.has(key));
-    const now = { every, all: picks.map((pick) => ({ pick, seen: at(pick) })).filter((x) => fits(x.seen)) };
+    const now = { every: whole, all: picks.map((pick) => ({ pick, seen: at(pick) })).filter((x) => fits(x.seen)) };
     plans.set(key, now);
     return now;
   };
@@ -214,7 +221,7 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
  * “花费 + 5 是 37”“2 × 花费不低于 100”，得倒推回来，所以把这些数两两加减乘除一遍。日期也一样，前后差几天。
  * 东西：同一种的每一样，先挑说到过的；文本：说到过的，和一个没说到过的。先列要紧的，太多了就只取前面的。
  */
-export function guesses(p: Program, laws: Law[], things: Thing[], asks: Form[], known: World['facts']['slots']): (g: Gap) => V[] {
+export function guesses(p: Program, laws: Law[], things: Thing[], asks: Form[], { slots: known, tuples }: World['facts']): (g: Gap) => V[] {
   const said = [...laws.map((l) => l.rule), ...asks].map((x) => JSON.stringify(x));
   const cache = new Map<Id, V[]>();
   const lits = (near: (s: string) => boolean): Lit[] => {
@@ -255,7 +262,15 @@ export function guesses(p: Program, laws: Law[], things: Thing[], asks: Form[], 
     } else {
       const mine = things.filter((t) => p.lex.isa(t.kind, type.kind)).map((t) => t.v);
       const spoken = mine.filter((v) => said.some((s) => s.includes(`"id":${JSON.stringify(v)}`)));
-      out = [...new Set([...spoken.slice(0, 6), ...mine.slice(0, 4)])];
+      // 两位顾客要是处处说得一样，补谁都一样：规则没有点名的，每一种只要一位。先挑大处就不同的（是会员的、推荐过人的）
+      const about = new Map(mine.map((v) => [v, { rough: new Set<string>([things.find((t) => t.v === v)!.kind]), fine: [] as string[] }]));
+      for (const { node: id, xs } of tuples) xs.forEach((x, i) => { const y = about.get(x); if (y) { y.rough.add(`${id} ${i}`); y.fine.push(`${id} ${xs.map((z) => (z === x ? '*' : z)).join()}`); } });
+      for (const s of known) {
+        about.get(s.x)?.fine.push(`${s.f} ${s.val === s.x ? '*' : s.val}`);
+        if (s.val !== s.x) about.get(s.val)?.fine.push(`${s.x} ${s.f}`);
+      }
+      const once = (of: (v: V) => string) => [...new Map([...mine].reverse().map((v) => [of(v), v])).values()].reverse();
+      out = [...new Set([...spoken, ...once((v) => [...about.get(v)!.rough].sort().join()), ...once((v) => about.get(v)!.fine.sort().join())])].slice(0, MANY);
     }
     cache.set(f, (out = [...new Set(out)]));
     return out;

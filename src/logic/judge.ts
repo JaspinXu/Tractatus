@@ -1,7 +1,7 @@
 /** 把一篇文字从头到尾核一遍：世界是什么样、有没有矛盾、要求做到没有、问题的答案、该做的事。 */
 import { compile, type Program, type Problem } from '../lang/compile.ts';
 import { Fault } from '../lang/fault.ts';
-import type { Form, Id, Lang, Sense } from '../lang/types.ts';
+import type { Form, Id, Lang, Sense, Term } from '../lang/types.ts';
 import { closed, doubt, filling, guesses, markOf, type Gap, type Mark, type Seen } from './doubt.ts';
 import { count, notes } from './notes.ts';
 import { Teller } from './why.ts';
@@ -109,12 +109,25 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
     ]),
   });
   const gaps = missing.map(({ f, x }): Gap => ({ f, x }));
-  const guess = guesses(p, laws, things, asks.flatMap(({ s }) => (s.f ? [s.f] : [])), world.facts.slots);
+  const guess = guesses(p, laws, things, asks.flatMap(({ s }) => (s.f ? [s.f] : [])), world.facts);
   const fill = filling(p, laws, guess, (told) => new World(p.lex, laws, things, [...(opts.told ?? []), ...told], opts.no));
   const unknown = gaps.length ? doubt(p, laws, gaps, guess, (told) => look(fill(told)), look(world), world.facts.tuples.length + world.facts.slots.length) : undefined;
   const sureOf = (key: string) => !unknown?.marks.has(key);
+  /** 主管没有给出，一位经理也没有说到：是谁都补不出来，靠他才定得下来的，也看不出来。 */
+  const blank = new Set(gaps.filter((g) => !guess(g).length).map((g) => `${g.f} ${g.x}`));
+  const lost = (f: Form, env: Env): Gap | undefined => {
+    const go = (x: Term): Gap | undefined => {
+      if (x.t === 'calc') return go(x.a) ?? go(x.b);
+      if (x.t !== 'attr') return undefined;
+      const of = world.term(x.x, env);
+      return go(x.x) ?? (of !== undefined && blank.has(`${x.f} ${of}`) ? { f: x.f, x: of } : undefined);
+    };
+    if (f.t === 'not') return lost(f.f, env);
+    return (f.t === 'pred' ? f.xs : f.t === 'cmp' ? [f.a, f.b] : f.t === 'isa' || f.t === 'has' ? [f.x] : []).map(go).find(Boolean);
+  };
   const met2 = new Set<string>();
-  const unsure = [...(unknown?.marks.values() ?? [])].flatMap(({ mark, gap }): (Finding & { t: Mark['t'] })[] => {
+  const adrift = new Map(blank.size ? world.broken.flatMap((b) => { const gap = b.law.rule.head.t === 'need' ? lost(b.law.rule.head.f, b.env) : undefined; return gap ? [[markOf.broken(b), { mark: { t: 'broken' as const, item: b.law.item, about: [...b.env.values()] }, gap }] as const] : []; }) : []);
+  const unsure = [...(unknown?.marks.values() ?? []), ...adrift.values()].flatMap(({ mark, gap }): (Finding & { t: Mark['t'] })[] => {
     if (!gap) return [];
     const t = at(mark.item);
     const lost = t.absent(gap.f, gap.x);
@@ -141,7 +154,7 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
 
   // “甲不信任乙，或乙不信任甲”：甲乙对调过来还是同一处
   const met = new Set<string>();
-  const once = world.broken.filter((b) => sureOf(markOf.broken(b))).filter(({ law, env }) => {
+  const once = world.broken.filter((b) => sureOf(markOf.broken(b)) && !adrift.has(markOf.broken(b))).filter(({ law, env }) => {
     const key = `${law.item} ${closed(law.rule.head, env)}`;
     return !met.has(key) && !!met.add(key);
   });
@@ -157,7 +170,10 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
   const answers: Answer[] = [];
   const failed: Finding[] = [];
   p.items.forEach((x, item) => {
-    if (x.sense?.t === 'ask') answers.push({ item, ...reply(world, at(item), x.sense, unknown?.answers.get(item), unknown?.settled.get(item)) });
+    if (x.sense?.t === 'ask') {
+      const none = x.sense.form === 'whether' && x.sense.f && !outcome(world, x.sense).length ? lost(x.sense.f, new Map()) : undefined;
+      answers.push({ item, ...reply(world, at(item), x.sense, unknown?.answers.get(item) ?? (none && { gaps: [none], sure: [], open: [] }), unknown?.settled.get(item)) });
+    }
     if (x.sense?.t === 'answer') {
       const got = answers.at(-1);
       if (!got || got.item !== item - 1) return;

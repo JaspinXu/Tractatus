@@ -546,3 +546,13 @@ test('情形里给的数自己就违反了一句，那是它的毛病，不是�
   assert.deepEqual(clash(`${words}任何项目的预算都不得超过 X1 的预算。`), []);
   assert.deepEqual(clash(`${words}任何项目的预算都不得超过 90000 元。`).map((c) => c.kind), ['torn']);
 });
+
+test('每个订单要几位，和一共许有几位：要的人总归是全部里头的', () => {
+  const said = (text: string) => find(text).map((c) => [c.kind, c.scene]);
+  assert.deepEqual(said('Every order must be placed by at least 2 customers. There must be at most 1 customer.'), [['torn', 'There is an order.']]);
+  assert.deepEqual(said('Every order must be placed by at least 2 members. There must be at most 1 customer.'), [['torn', 'There is an order.']]);
+  assert.deepEqual(said('If a customer is a member, then the customer must place at least 3 orders. There must be at most 2 orders.'), [['torn', 'A customer is a member.']]);
+  // 正好够，或者限的是另一种人，就做得到
+  assert.deepEqual(said('Every order must be placed by at least 2 customers. There must be at most 2 customers.'), []);
+  assert.deepEqual(said('Every order must be placed by at least 2 customers. There must be at most 1 member.'), []);
+});

@@ -100,6 +100,7 @@ export interface Idiom extends Omit<Trap, 'words'> {
 }
 
 const EN_IDIOMS: Idiom[] = [
+  { re: /(?<at>(?:(?:more|less|fewer) than |at least |at most |within |exactly )?\d+ days? (?:before|after|from) )/d, why: { en: 'a date some days off is worked out with + and -', zh: '隔几天的日期，用加减来算' }, say: { en: '“is before 2027-01-31 - 30 days”, “is at most 2027-01-31 + 2 days”', zh: '“is before 2027-01-31 - 30 days”、“is at most 2027-01-31 + 2 days”' } },
   { re: /^why .*\bnot\b[^,?]*\b(?<at>and|or)\b/d, why: { en: 'how far does “not” reach?', zh: 'not 管到哪里？' }, say: { en: '“Why is O1 neither late nor damaged?”, or ask about one of them', zh: '“Why is O1 neither late nor damaged?”，或者一样一样地问' } },
   { re: /, (?<at>who|which|whose)\b[^,]*,/d, why: { en: 'a remark between commas is a sentence of its own', zh: '逗号之间插的一句，是另外一句话' }, say: { en: 'two sentences, one for each', zh: '分成两句，各说各的' } },
   { re: /\b(?:more|less|higher|lower|larger|smaller|greater|fewer)\b.*\b(?<at>by) \d/d, why: { en: 'exactly that much more, or at least that much?', zh: '正好多这么多，还是至少多这么多？' }, say: { en: '“more than the grant\'s budget + 10% of the grant\'s budget”, “at least 5 SGD more than the grant\'s budget”', zh: '“more than the grant\'s budget + 10% of the grant\'s budget”“at least 5 SGD more than the grant\'s budget”' } },

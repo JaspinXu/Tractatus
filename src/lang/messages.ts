@@ -379,8 +379,8 @@ const TEXTS: Record<string, Text> = {
   },
   'plus-percent': {
     ref: '3.24',
-    en: (a) => `${a.word} of what? For that much more than the thing itself, write “${a.more}% of …”; for a share of it, “… + ${a.word} of …”.`,
-    zh: (a) => `${a.word}是谁的 ${a.word}？说比它本身多这么多，写“……的 ${a.more}%”；说别的东西的几成，写“……加……的 ${a.word}”。`,
+    en: (a) => `${a.word} of what? For that much ${a.op === '+' ? 'more' : 'less'} than the thing itself, write “${a.more}% of …”; for a share of something, “… ${a.op} ${a.word} of …”.`,
+    zh: (a) => `${a.word}是谁的 ${a.word}？说比它本身${a.op === '+' ? '多' : '少'}这么多，写“……的 ${a.more}%”；说别的东西的几成，写“……${a.op === '+' ? '加' : '减'}……的 ${a.word}”。`,
   },
   'list-join': {
     ref: '3.31',
@@ -426,6 +426,11 @@ const TEXTS: Record<string, Text> = {
     ref: '4.032',
     en: (a, s) => `${q(a.word)}: by whom, and to what? Say it in full, for example “${s.whole(a.pred)}”.`,
     zh: (a, s) => `${q(a.word)}：是谁做，对什么做？写完整，例如“${s.whole(a.pred)}”。`,
+  },
+  dative: {
+    ref: '4.032',
+    en: (a) => `Say who gets it with “${a.word}”: “${a.say}”.`,
+    zh: (a) => `给谁、对谁，用“${a.word}”说出来：“${a.say}”。`,
   },
   'object-first': {
     ref: '4.032',
@@ -583,6 +588,11 @@ const TEXTS: Record<string, Text> = {
     ref: '3.3',
     en: (a, s) => (a.letter ? `Nothing in this sentence is called ${a.letter}. Introduce it first: “${s.some()} ${a.letter}”. If it is somebody's name, put it in quotes: “"${a.letter}" is a …”.` : `${q(`the ${s.noun(a.noun)}`)} points at nothing: this sentence has not introduced ${s.a(a.noun)}.${have(a, s)}`),
     zh: (a, s) => (a.letter ? `这句话里没有叫“${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter}”的东西，要先引出来：“${s.some()}${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? ` ${a.letter}`}”。要是个名字，先说它是谁：“「${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter}」是……”。` : `“该${s.noun(a.noun)}”没有着落：这句话里还没有引出“某${s.noun(a.noun)}”。${have(a, s)}`),
+  },
+  'count-per': {
+    ref: '3.24',
+    en: (a, s) => `Must every ${s.noun(a.noun)} have ${a.n} such ${a.n === '1' ? s.noun(a.of) : s.nouns(a.of)}, or only those who have any at all? For all of them, start with “For every ${s.noun(a.noun)}, …”; for the others, with “For every ${s.noun(a.noun)} who …, …”.`,
+    zh: (a, s) => `是每个${s.noun(a.noun)}都得有 ${a.n} 个这样的${s.noun(a.of)}，还是只说本来就有的那些？说每一个，用“对于每个${s.noun(a.noun)}，……”开头；说那些，用“如果某${s.noun(a.noun)}……，则……”开头。`,
   },
   'count-whose': {
     ref: '3.24',

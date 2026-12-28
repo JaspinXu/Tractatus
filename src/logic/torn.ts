@@ -191,8 +191,10 @@ class Finder {
         }
         // 总额超过 100 元的订单：数到的那一个的总额
         for (const x of within(deep ? c.f : c.main)) if (x.t === 'attr' && same(x.x, { t: 'var', v: c.v })) out.push({ key: `${x.f}#`, xs: [], at: 0, way });
-        // 至少 3 个班、至多 2 个开着的班：数的都是班
-        if (![...within([c.f, c.n])].some((x) => x.t === 'var' && x.v !== c.v)) out.push({ key: `*${this.top(c.kind)}`, xs: [], at: -1, way });
+        // 至少 3 个班、至多 2 个开着的班：数的都是班。
+        // 每个订单都要有至少 2 位顾客提交、顾客至多 1 位：说的是某一个订单，要的人也总归是全部顾客里头的
+        const all = ![...within([c.f, c.n])].some((x) => x.t === 'var' && x.v !== c.v);
+        if (all || way < 0) out.push({ key: `*${this.top(c.kind)}`, xs: [], at: -1, way });
         continue;
       }
       if (f.t === 'cmp' && this.numeric(f, s)) {

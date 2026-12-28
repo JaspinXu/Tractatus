@@ -344,9 +344,10 @@ class Elab {
         const xs = np.xs.map((x) => this.np(x, cx));
         // O2 的总额加 10%：谁的 10%？
         const pct = np.op === '+' || np.op === '-' ? np.xs.find((x) => x.t === 'lit' && x.v.t === 'num' && !!x.v.pct) : undefined;
+        // 利率本身就是百分数的不问：“基准利率 + 10%”，六家模型读了 36 遍，36 遍都是加 10 个百分点（bench/results/read.json 的 rate）
         if (pct?.t === 'lit' && pct.v.t === 'num' && xs.some((x) => x.type.k === 'num' && !!x.type.dim)) {
           const n = Rat.of(pct.v.n).mul(Rat.of(100));
-          throw new Fault('plus-percent', { word: `${n.show()}%`, more: (np.op === '+' ? Rat.of(100).add(n) : Rat.of(100).sub(n)).show() });
+          throw new Fault('plus-percent', { word: `${n.show()}%`, op: np.op, more: (np.op === '+' ? Rat.of(100).add(n) : Rat.of(100).sub(n)).show() });
         }
         return xs.slice(1).reduce((a, b) => {
           if (a.q || b.q) throw new Fault('quantified-sum', { noun: np.xs.map((x) => root(x) as { t: string; noun?: Noun }).find((x) => ['each', 'none', 'any', 'notall', 'count'].includes(x.t))?.noun });
@@ -634,6 +635,7 @@ class Elab {
       body.push(...this.introduce(x.noun, x.t === 'new' ? x.letter : undefined, x.rel, cx, vars).pre);
       if (x.t === 'new' && x.banned) banned.push(Object.assign(vars[at], { lifted: true }));
     }
+    const front = [...vars];
     // 如果小安在 1 号上某个班，则小安不得在 2 号上某个班：禁止的是随便哪个班，条件里说过的那个也算
     for (const x of banned) this.bound.add(x.v);
     for (const c of r.after ?? []) body.push(this.cond(c, cx));
@@ -705,9 +707,11 @@ class Elab {
       return said.filter((y) => JSON.stringify(y.x) !== it && this.lex.isa(y.kind, x.kind) && about.every((f) => met.has(JSON.stringify(f).replaceAll(it, JSON.stringify(y.x))))).map((y) => y.x);
     };
     const differs = (x: { v: string }, y: Term): Form => ({ t: 'cmp', op: '!=', a: { t: 'var', v: x.v }, b: y, auto: true });
-    for (const x of [...banned, ...late]) {
+    // 写在最前面的“对于每个顾客”也一样
+    for (const x of new Set([...front, ...late])) {
       const own = body.flatMap(pieces).filter((b) => !isAuto(b) && JSON.stringify(b).includes(`"v":"${x.v}"`));
-      for (const { f } of concls) if (f.t === 'not' && f.f.t === 'pred') body.push(...inside(x, [...own, f.f]).map((y) => differs(x, y)));
+      // 只有这一个结论把他除外：每个顾客都必须提交 O1 且不得推荐小博，小安照样得提交 O1
+      for (const c of concls) if (c.f.t === 'not' && c.f.f.t === 'pred' && JSON.stringify(c.f.f).includes(`"v":"${x.v}"`)) { const rest = inside(x, [...own, c.f.f]).map((y) => differs(x, y)); if (rest.length) c.when = and(...(c.when ? [c.when] : []), ...rest); }
     }
     // 几个结论并在一句里，“一个订单都不得提交”说在结论里头，也是这样
     const another = (f: Form): Form => {

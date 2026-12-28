@@ -508,8 +508,8 @@ A thing that is and is not so, an attribute with two values, a requirement not m
 **5.21** 缺了数，靠它才定得下来的事就说看不出来，并说出缺的是哪一个：员工的月薪少给一个，“月薪之和超过 30000 元吗”就答“看不出来”。“除非申请的金额不超过 1000 元，不得批准”，金额没给，批准的人违没违反，也看不出来，不会就当他没违反，也不会冤枉他。要求做没做到看不出来，就先不动手；只是某一件该不该做看不出来，别的照做。
 When a number is missing, whatever turns on it cannot be told, and the missing one is named. With one salary not given, “is the sum more than 30000?” is answered “Cannot be told”. If nobody may approve a request unless its amount is at most 1000 and the amount is not given, then whether the approval broke the rule cannot be told: nobody is cleared, and nobody is accused. While a requirement cannot be told, nothing is carried out; if only one action cannot be told, the others go ahead.
 
-**5.211** 说看不出来是有凭据的：把缺的数补上不同的，真的算过，结果真的不同。怎么补都一样，就照那个答。
-“Cannot be told” is not a shrug: the missing number was filled in both ways and the outcome really differed. If it comes out the same however it is filled in, that is the answer.
+**5.211** 说看不出来是有凭据的：把缺的数补上不同的，真的算过，结果真的不同。怎么补都一样，就照那个答。没给的是哪一位（主管是谁），补的就是说到过的那几位：只有一位可以是，就是他。
+“Cannot be told” is not a shrug: the missing number was filled in both ways and the outcome really differed. If it comes out the same however it is filled in, that is the answer. When what is missing is a who, everyone mentioned is tried: if only one of them could be it, it is that one.
 
 **5.3** 靠自己不成立才成立的规则不是话（3.332）。条件互相打架、永远用不上的规则，会被指出来（4.461）。
 A rule that rests on its own denial says nothing (3.332). A rule whose conditions can never all hold is pointed out (4.461).

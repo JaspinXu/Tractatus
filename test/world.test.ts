@@ -385,6 +385,11 @@ ${rule}`)).broken.length;
     assert.equal(broken(rule, 'Ann refers Bob.'), 0, rule);
     assert.equal(broken(rule, 'Ann refers Bob. Cat refers Bob.'), 1, rule);
   }
+  // 除外的只是那一件：小安照样得提交 O1
+  for (const rule of ['If Ann refers Bob, then every customer must place O1 and must not refer Bob.', 'If a customer A refers a customer B, then every customer must place O1 and must not refer B.', '如果 Ann 推荐 Bob，则每个顾客都必须提交 O1 且不得推荐 Bob。']) {
+    assert.equal(broken(rule, 'Ann refers Bob. Bob places O1. Cat places O1.'), 1, rule);
+    assert.equal(broken(rule, 'Ann refers Bob. Ann, Bob and Cat place O1.'), 0, rule);
+  }
   assert.equal(broken('If Ann places O1, then Ann must not place an order.', 'Ann places O1.'), 0);
   assert.equal(broken('If Ann places O1, then Ann must not place an order.', 'Ann places O1 and O2.'), 1);
   // O1 超过不了它自己，说的是别的订单

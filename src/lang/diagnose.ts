@@ -6,7 +6,7 @@
  */
 import { inflections } from './en.ts';
 import { Fault } from './fault.ts';
-import { past } from './forms.ts';
+import { past, third } from './forms.ts';
 import type { Ctx } from './grammar.ts';
 import type { Lexicon, Pred } from './lexicon.ts';
 import { Look } from './look.ts';
@@ -445,6 +445,27 @@ const missing: Check = (x) => {
   return undefined;
 };
 
+/** Marina must offer Ann O1：定义的是 offer an order to a customer。把给谁挪到后面，补上 to，就读得通。 */
+const dative: Check = (x) => {
+  const { toks, L } = x;
+  for (const p of x.verbs()) {
+    const { parts } = L.verb(p, 'en');
+    const [verb, a, prep, b] = parts;
+    if (parts.length !== 4 || !('lit' in verb) || !('slot' in a) || !('lit' in prep) || !('slot' in b)) continue;
+    for (let i = 0; i < toks.length; i++) {
+      const n = x.starts(i, verb.lit) || x.starts(i, third(verb.lit));
+      if (!n) continue;
+      const from = i + n;
+      for (let cut = from + 1; cut < Math.min(toks.length, from + 8); cut++) for (let end = cut + 1; end <= toks.length; end++) {
+        if (toks.slice(from, end).some((t) => t.s === prep.lit)) break;
+        const next = [...toks.slice(0, from), ...toks.slice(cut, end), ...x.put(0, prep.lit, toks).slice(0, 1), ...toks.slice(from, cut), ...toks.slice(end)];
+        if (x.reach(next) === Infinity && x.sound(next)) return new Fault('dative', { word: prep.lit, say: `${x.text(i, from)} ${x.text(cut, end)} ${prep.lit} ${x.text(from, cut)}` }, from);
+      }
+    }
+  }
+  return undefined;
+};
+
 // ── 英文 ───────────────────────────────────────────────────────────────
 
 /** 5 SGD for every week：满一周才算，还是按比例？ */
@@ -770,7 +791,7 @@ const hasOf: Check = (x) => {
 /** 按这个次序去找，头一个找到的就是要说的。 */
 const BOTH: Check[] = [strayJoin, oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, mixedSum, sumEvery, sayHas, hasWho, hasOf, idiom, needsMore, commaAnd, listPlace, listHead, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, valueWord, ofWhat];
 const CHECKS: Record<Lang, Check[]> = {
-  en: [...BOTH, forEvery, wordsEn, theOne, missing],
+  en: [...BOTH, dative, forEvery, wordsEn, theOne, missing],
   zh: [fixedWords, oddFigure, ...BOTH, otherPrep, wordsZh, objectFirst, byWhom, oneWay, missing, sayIs, unknownZh],
 };
 

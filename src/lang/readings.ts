@@ -9,7 +9,7 @@
  * 所以“有这么一个”一律起个字母，用“有……使得……”来说：它放在哪里都放得下。
  */
 import { hung } from './attach.ts';
-import { about, all, fields, fill, mapNP, negate, NEGATED, overAll, ownIn, refill, reroot, root, tangled, twoDeeds } from './build.ts';
+import { about, all, fields, fill, isNeg, mapNP, negate, NEGATED, overAll, ownIn, refill, reroot, root, tangled, twoDeeds } from './build.ts';
 import { Fault } from './fault.ts';
 import type { Lexicon } from './lexicon.ts';
 import { Rat } from './rational.ts';
@@ -270,6 +270,8 @@ class Expand {
       case 'or': {
         // 状态不得是草稿或已付款：总有一样不是，“不全是”等于没说
         if (c.either === 'list-not' && rivals(c.xs)) return this.cond({ t: 'and', xs: c.xs }, pos);
+        // 不是损坏的或延误的：两样都不是；还是不是损坏的，或者延误？后一种里，“不”只管头一样
+        if (c.either === 'list-not' && c.t === 'or' && c.xs.every(isNeg)) return again('spread', { t: 'and', xs: c.xs }, { t: 'or', xs: c.xs.map((x, i) => (i ? negate(x)! : x)) });
         if (c.either) return again(c.either, { t: 'and', xs: c.xs }, { t: 'or', xs: c.xs });
         if (c.t === 'and' && c.xs.some((x, i) => x.t === 'cmp' && x.op === '=' && root(x.a).t === 'gap' && c.xs.slice(0, i).some((y) => rivals([y, x]) && (y as typeof x).op === '='))) throw new Fault('one-thing');
         // 提交超过 5 个订单或超过 2 个延误的订单：后半句少了动词
@@ -586,7 +588,9 @@ class Expand {
       // 每个员工都没有批准某订单：还可能是各有一个没批准
       const own = neg && k > 0 && q[0] === 'each' ? this.eachMisses(c, xs, pos) : [];
       if (pos === 'concl') return [...own, ...again(code, ...any, narrow, this.such(r, c, k))];
-      return [...own, ...again(code, narrow), ...((pos === 'fixed' || pos === 'sum') && neg ? again(code, this.such(r, c, k)) : []), ...this.first(r, c, k, pos, code)];
+      // 每个商店都给每个顾客提供某订单：还可能是一家店有一个，给了每个顾客
+      const mid = (pos === 'fixed' || pos === 'sum') && (neg || q.slice(0, k).some(Boolean));
+      return [...own, ...again(code, narrow), ...(mid ? again(code, this.such(r, c, k)) : []), ...this.first(r, c, k, pos, code)];
     }
     // 是损坏的订单：是订单，而且损坏
     if (c.t === 'isa' && c.rel) {
@@ -1090,14 +1094,16 @@ function onceOnly(ast: RuleAst | AskAst, lex: Words): void {
  * place orders with a total of more than 100 SGD：每个都超过，还是合起来超过？
  * damaged and late orders：两样都是的，还是损坏的和延误的都算？单数就只有一种意思。
  */
-function heaped(ast: RuleAst | AskAst): void {
+function heaped(ast: RuleAst | AskAst, lex: Words): void {
   JSON.stringify(ast, (_, x) => {
     const rel = x && typeof x === 'object' ? (x as { rel?: Cond }).rel : undefined;
     if (!rel) return x;
     const piles = [rel, ...(rel.t === 'and' ? rel.xs : [])].flatMap((c) => (c.pile ? [c.pile] : []));
     const { noun } = x as { noun: Noun };
     if (piles.includes('and')) throw new Fault('both-or-each', { noun });
-    if (piles.includes('with') && (x.t === 'any' || (x.t === 'count' && x.n !== '1'))) throw new Fault('each-or-total', { noun });
+    // with a due date of 2027-01-05：日子加不到一起，只能是各自的
+    const adds = [rel, ...(rel.t === 'and' ? rel.xs : [])].some((c) => c.pile === 'with' && c.t === 'cmp' && c.a.t === 'attr' && lex.attrs.get(c.a.attr)!.type.k === 'num');
+    if (piles.includes('with') && adds && (x.t === 'any' || (x.t === 'count' && x.n !== '1'))) throw new Fault('each-or-total', { noun });
     return x;
   });
 }
@@ -1112,6 +1118,19 @@ function whoseCount(ast: RuleAst | AskAst): void {
     return x;
   });
   if (bare && (others || (ast.t === 'rule' && (ast.all || ast.if || ast.after)))) throw new Fault('count-whose', { noun: bare });
+}
+
+/**
+ * At least 1 order that a customer places must be offered to the customer：没有提交过订单的顾客，也得有一个吗？
+ * 数的是“某顾客提交的订单”，后面又指回那位顾客，就只剩“每位顾客都得有”一种搭得起来；听的人多半只想到提交过订单的那些。
+ */
+function countPer(c: Cond): void {
+  for (const x of c.t === 'apply' ? [c.subj, ...(c.body.t === 'and' || c.body.t === 'or' ? c.body.xs : [c.body]).flatMap(fields)] : fields(c)) {
+    const r = root(x);
+    if (r.t !== 'count' || !r.rel || !['>=', '>', '='].includes(r.op)) continue;
+    const who = (r.rel.t === 'and' ? r.rel.xs : [r.rel]).flatMap(fields).map(root).find((y): y is Extract<NP, { t: 'new' }> => y.t === 'new' && !y.letter);
+    if (who && JSON.stringify(c).replace(JSON.stringify(r.rel), '').includes(`{"t":"ref","noun":${JSON.stringify(who.noun)}}`)) throw new Fault('count-per', { noun: who.noun, of: r.noun, n: r.n });
+  }
 }
 
 /** 一句话的所有读法。只有一种时就是它自己。 */
@@ -1132,7 +1151,8 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
   if (raw.t === 'rule') raw.then.forEach(({ bare }, i) => { if (bare && overheard(raw.then[i - 1], bare, lex)) throw new Fault('who-does'); });
   const ast = recall(raw);
   onceOnly(ast, lex);
-  heaped(ast);
+  if (ast.t === 'rule') for (const x of ast.then) if (x.mode === 'must') countPer(x.c);
+  heaped(ast, lex);
   whoseCount(ast);
   twice(ast, (a, b) => lex.overlap(a, b));
   const e = new Expand(ast, lex);

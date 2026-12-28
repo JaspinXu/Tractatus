@@ -115,7 +115,7 @@ function unsaid(ast: Ast, lex: Lexicon): Weak | undefined {
  * 说得通、只是还没说清的：指着两样东西，或者一个词组归谁有两说；还有说得通、只是一句话装不下的（two-in-one）。
  * 有一种读法是这样的，另外哪怕只剩一种，也要整句退回：悄悄丢掉它，就是替作者选了。
  */
-const DOUBT = new Set(['two-referents', 'not-every-do', 'respectively', 'each-asks', 'needs-name', 'both-or-each', 'each-or-total', 'count-whose', 'most-must', 'which-one', 'if-two', 'unless-two', 'unless-and', 'not-and', 'count-what', 'count-total', 'and-also', 'who-does', 'who-half', 'or-noun', 'one-of-both', 'has-whose', 'list-mixed', 'two-in-one', 'and-or-mix', 'letter-taken']);
+const DOUBT = new Set(['two-referents', 'not-every-do', 'respectively', 'each-asks', 'needs-name', 'both-or-each', 'each-or-total', 'count-whose', 'most-must', 'which-one', 'if-two', 'unless-two', 'unless-and', 'not-and', 'count-what', 'count-total', 'count-per', 'and-also', 'who-does', 'who-half', 'or-noun', 'one-of-both', 'has-whose', 'list-mixed', 'two-in-one', 'and-or-mix', 'letter-taken']);
 const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'say-attr', 'never-kind', 'not-itself', 'same-again', 'not-a-number', 'and-unlike', 'whose']);
 /** 2026-02-30 写得像个日期，却没有这一天。 */
 export const realDay = (s: string): boolean => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
