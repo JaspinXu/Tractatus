@@ -1,0 +1,30 @@
+# Words = 词语
+
+An employee is a kind of thing. = 员工是一种事物。
+A claim is a kind of thing. = 报销单是一种事物。
+SGD is a unit. = 新元是一种单位。
+
+A claim has an amount in SGD. = 报销单有金额，以新元计。
+A claim can be pre-approved. = 报销单可以是特批的。
+A claim can be paid. = 报销单可以是付清的。
+An employee can approve a claim. = 员工可以批准报销单。
+
+# 通知
+
+> 一份平常的报销通知。每一句都会退回来。
+报销单请尽快提交。
+每张原则上不超过 1000 新元。
+金额较大的，要经理批准。
+近期的优先处理。
+批准后 30 天以内到账。
+其他事项另行通知。
+
+# Notice
+
+> An ordinary notice about expenses. Every sentence of it comes back.
+Claims should be filed asap.
+Every claim must be around 1000 SGD.
+Large claims must be pre-approved.
+Recent claims come first.
+Claims are paid within 30 days.
+Someone will get back to you soon.

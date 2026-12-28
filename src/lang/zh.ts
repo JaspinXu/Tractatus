@@ -1013,7 +1013,8 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
     // 小安不得是黄金顾客：说的是要求，不是给“小安不得”起名字。成都是城市：“都”是名字里的字
     const lead = (w: string) => i - pieces(w).length;
     if (t.slice(0, i).some((_, k) => is(k, '必须') || is(k, '不得'))) continue;
-    if (['都', '也', '就', '仍', '还', '均', '不可', '一定'].some((w) => lead(w) > 0 && is(lead(w), w) && np(new Ctx(t.slice(0, lead(w)), lex), 0).some((h) => h.i === lead(w)))) continue;
+    // 任何白马都不是马：“不是”前面说的是哪些，也不是在起名字
+    if (['都', '也', '就', '仍', '还', '均', '不可', '一定', '不', '都不', '也不', '并不', '均不'].some((w) => lead(w) > 0 && is(lead(w), w) && (np(new Ctx(t.slice(0, lead(w)), lex), 0).some((h) => h.i === lead(w)) || (w.endsWith('不') && kindAt(0)?.i === lead(w))))) continue;
     if (!linked && !t.slice(0, i).some((x) => x.k === 'text') && np(new Ctx(t.slice(0, i), lex), 0).some((h) => h.i === i)) continue;
     const named = lex.nouns('zh', 'sg', t, i + 1).some((h) => h.i === t.length && !h.v.prop) ? several(i) : [];
     // 张和平是人：是一个名字，还是两个？

@@ -188,3 +188,15 @@ test('读到句尾才接不下去，不怪最后一个字', () => {
     assert.notEqual(problem.code, 'undefined', problem.text);
   }
 });
+
+test('4.461 本来就是的：说它是，等于没说；说它不是，不可能成立', () => {
+  for (const [text, zh, en] of [
+    ['O1 是订单。', /等于没说/, /says nothing/],
+    ['任何黄金顾客都不是顾客。', /不可能成立/, /can never be true/],
+    ['小安是订单。', /不可能成立/, /can never be true/],
+    ['小安不是订单。', /等于没说/, /says nothing/],
+  ] as const) {
+    assert.match(one(text, 'zh').problem.text, zh, text);
+    assert.match(one(text, 'en').problem.text, en, text);
+  }
+});

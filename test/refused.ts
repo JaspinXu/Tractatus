@@ -118,7 +118,7 @@ export const READINGS: [text: string, readings: string[]][] = [
     ],
   ],
   // 对一个人说不清的话，对每个人、对几个人说也说不清
-  ['Any customer must not place every order.', ['For every customer, there must be an order that the customer does not place.', 'Every customer must place no order.']],
+  ['Any customer must not place every order.', ['For every customer, there must be an order that the customer does not place.', 'No customer may place any order.']],
   ['Any customer must not place at least 2 orders.', ['For every customer, the customer must place at most 1 order.', 'For every customer, there must be at least 2 orders that the customer does not place.']],
   ['每个顾客都不得提交至少 2 个订单。', ['对于每个顾客，该顾客不得提交超过 1 个订单。', '对于每个顾客，必须有至少 2 个该顾客没有提交的订单。']],
   ['每个顾客都没有提交 O1 或 O2。', ['每个顾客都没有提交 O1 且没有提交 O2。', '每个顾客都没有提交 O1 或没有提交 O2。']],
@@ -797,6 +797,21 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   ['Ann is an order.', 'never-kind'],
   ['Ann is a damaged order.', 'never-kind'],
   ['O1 is an order.', 'always-kind'],
+  // 较大的订单：毛病是没说界线；两个数里取较大的，才是保底、封顶
+  ['每个总额较大的订单都是可退款的。', 'trap', '较大'],
+  ['每个较大的订单都是可退款的。', 'trap', '较大'],
+  ['O1 的总额是 5 新元和 10 新元中较大的。', 'phrase', '和'],
+  // 到某一天为止：那一天算不算
+  ['2026 年 12 月 31 日前提交的订单都是可退款的。', 'phrase', '前'],
+  ['2026-12-31 前提交的订单都是可退款的。', 'phrase', '前'],
+  ['Orders placed by 31 December 2026 are refundable.', 'trap', 'by'],
+  // 白马非马：“不是”前面说的是哪些，不是在起名字
+  ['No gold customer is a customer.', 'always-kind'],
+  ['任何黄金顾客都不是顾客。', 'always-kind'],
+  ['每个黄金顾客都不是顾客。', 'always-kind'],
+  ['小安不是顾客。', 'always-kind'],
+  ['小安不是订单。', 'never-kind'],
+  ['黄金顾客不是顾客。', 'bare-noun', '黄金顾客'],
   // 形式不对
   ['O1 places O2.', 'wrong-kind'],
   ["Ann's total is 5 SGD.", 'no-attribute'],

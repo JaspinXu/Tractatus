@@ -71,7 +71,10 @@ const indent = (s: string, by: string) => s.replace(/\n/g, `\n${by}`);
 
 function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang): string {
   const out: string[] = [];
-  const quote = (items: number[]) => [...items].sort((a, b) => a - b).map((i) => `     ${bold(p.items[i].no.padEnd(5))} ${indent(p.items[i].text, '           ')}`).join('\n');
+  // 作者两种语言都写了的句子，按读者的语言显示；只写了一种的，照原样
+  const shown = (i: number): Lang => (p.items[i].link?.lang === lang ? lang : p.items[i].lang);
+  const own = (i: number) => (p.items[i].link?.lang === lang ? p.items[i].link!.text : p.items[i].text);
+  const quote = (items: number[]) => [...items].sort((a, b) => a - b).map((i) => `     ${bold(p.items[i].no.padEnd(5))} ${indent(own(i), '           ')}`).join('\n');
   const nos = (items: number[]) => [...items].sort((a, b) => a - b).map((i) => p.items[i].no);
   const and = (xs: string[]) => listed(xs, lang);
 
@@ -102,7 +105,7 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
       `     ${dim(say(lang, 'Then ', '结果 '))} ${asks ? c.text : red(c.text)}`,
       ...(c.advice ? [`     ${c.advice}`] : []),
       ...(asks && !ways.length ? [`     ${dim(say(lang, 'If that is what you mean, leave it.', '本意如此，就不用改。'))}`] : []),
-      ...ways.map((w, i) => `${i ? '' : `     ${dim(lead)}\n`}       ${bold(say(lang, `${p.items[w.wins].no} wins`, `以 ${p.items[w.wins].no} 为准`))}   ${p.items[w.item].no.padEnd(5)} ${indent(w.text[p.items[w.item].lang], '             ')}`),
+      ...ways.map((w, i) => `${i ? '' : `     ${dim(lead)}\n`}       ${bold(say(lang, `${p.items[w.wins].no} wins`, `以 ${p.items[w.wins].no} 为准`))}   ${p.items[w.item].no.padEnd(5)} ${indent(w.text[shown(w.item)], '             ')}`),
     ].join('\n'));
   }
   for (const c of r.clashes) out.push(`${red('⚡')} ${red(c.text)}\n${quote(c.items)}`);
@@ -116,7 +119,7 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
 
   if (r.answers.length) {
     const rows = r.answers.map((a) => {
-      const q = p.items[a.item].text;
+      const q = own(a.item);
       const mark = r.failed.some((f) => f.items[0] === a.item) ? red('✗') : p.items[a.item + 1]?.ast?.t === 'answer' ? green('✓') : ' ';
       return `${mark} ${q}  ${a.text.includes('\n') ? `\n     ${indent(a.text, '     ')}` : cyan(a.text)}`;
     });

@@ -36,3 +36,9 @@ test('英文的数', () => {
   // three thousand five：3005 还是 3500
   for (const s of ['twenty-ten', 'hundred', 'three thousand five']) assert.equal(read(`B1's weight is ${s}.`), undefined, s);
 });
+
+test('数后面跟着 constructor 这样的词，也只是一个没定义的词', () => {
+  for (const w of ['constructor', 'toString', 'valueOf', '__proto__']) {
+    for (const text of [`B1's weight is 5 ${w}.`, `B1 的重量是 5 ${w}。`]) assert.ok(compile(WORDS + text).problems.length > 0, text);
+  }
+});

@@ -163,7 +163,11 @@ test('3.332 靠自己不成立才成立的话，不是话', () => {
   const p = compile(`${SHOP} If an order is not refundable, then the order is refundable.`);
   const r = judge(p);
   assert.equal(r.problems[0].code, 'paradox');
+  assert.match(r.problems[0].text, /\(sentence \d+\)/, '只有一句，就不说 sentences');
   assert.equal(r.ok, false);
+  // 罗素的理发师：给每个不给自己理发的人理发
+  const barber = judge(compile('A villager is a kind of thing. A villager can shave a villager. Bob is a villager. For every villager, if the villager does not shave the villager, then Bob shaves the villager.'));
+  assert.equal(barber.problems[0].code, 'paradox');
 });
 
 test('没有做到的要求，里面还套着“有一个”，也说得出来', () => {

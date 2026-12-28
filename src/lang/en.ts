@@ -1236,7 +1236,8 @@ export class Say {
   private given(c: Cond & { t: 'such' }): string { return c.when ? ` such that (${this.inline(c.when)})` : ''; }
 
   /** yours：前面有别的主语，要写明是“你”。 */
-  concl({ mode, c }: Concl, yours = false): string {
+  concl({ mode, c: said }: Concl, yours = false): string {
+    const c = mode === 'do' ? said : noAny(said);
     if (c.t === 'such' && c.all && c.body.t !== 'such') return `for every ${this.noun(c.noun)} ${c.letter}${this.given(c)}, ${this.concl({ mode, c: c.body })}`;
     if (mode === 'is') return c.t === 'or' || c.t === 'and' ? this.cond(c) : this.clause(c);
     if (mode === 'do') {
@@ -1390,6 +1391,15 @@ export class Say {
     const s = ast.t === 'rule' ? this.rule(ast) : ast.t === 'ask' ? this.ask(ast) : ast.t === 'answer' ? this.answer(ast) : this.def(ast);
     return s[0].toUpperCase() + s.slice(1) + (ast.t === 'ask' ? '?' : '.');
   }
+}
+
+/** 每个都不……任何……：英文把“不”提到前面说，No spear pierces any shield，不说 Every spear pierces no shield。 */
+function noAny(c: Cond): Cond {
+  if (c.t !== 'pred' || c.neg || c.order) return c;
+  const [s, ...rest] = c.args;
+  const none = rest.filter((x) => x.t === 'none');
+  if (s?.t !== 'each' || none.length !== 1 || rest.some((x) => x !== none[0] && !['name', 'ref', 'role', 'lit', 'const'].includes(x.t))) return c;
+  return { ...c, args: [{ ...s, t: 'none' } as NP, ...rest.map((x) => (x === none[0] ? { ...x, t: 'count', op: '>=', n: '1' } as NP : x))] };
 }
 
 /** 在否定的管辖之下，“至少一个”说成 any：No shop sends any order to any address。 */

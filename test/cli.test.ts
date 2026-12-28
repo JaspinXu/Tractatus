@@ -18,6 +18,20 @@ test('check：有矛盾就列出情形，退出码 1', () => {
   assert.match(cli(['check', '--lang', 'zh', 'examples/refund-draft.tract']).out, /以 2\.4 为准 +2\.1 /);
 });
 
+test('check：作者写了两种语言的句子，按读者的语言显示', () => {
+  const zh = cli(['check', '--lang', 'zh', 'examples/spear-draft.tract']).out;
+  assert.match(zh, /2\.1 +每个本店的矛都刺穿每个盾。/);
+  assert.match(zh, /以 2\.2 为准 +2\.1 +每个本店的矛都刺穿每个盾，除非该盾是本店的。/);
+  const en = cli(['check', '--lang', 'en', 'examples/spear-draft.tract']).out;
+  assert.match(en, /2\.1 +Every spear that is ours pierces every shield\./);
+  assert.match(en, /2\.2 wins +2\.1 +Every spear that is ours pierces every shield, unless the shield is ours\./);
+  // 只写了一种的，照原样；问句也一样
+  const words = 'An order is a kind of thing. = 订单是一种事物。\nAn order can be late. = 订单可以延误。\nO1 is an order.\n';
+  const r = cli(['check', '-', '--lang', 'zh'], `${words}Is O1 late? = O1 延误吗？\nDoes O1 exist?\nWhich orders are late?`).out;
+  assert.match(r, /O1 延误吗？ {2}不是。/);
+  assert.match(r, /Which orders are late\?/);
+});
+
 test('check：没有问题，退出码 0', () => {
   const r = cli(['check', 'examples/refund.tract']);
   assert.equal(r.code, 0, r.out + r.err);

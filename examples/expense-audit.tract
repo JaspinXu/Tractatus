@@ -10,11 +10,11 @@ An employee can approve a claim. = 员工可以批准报销单。
 
 # Rules = 规则
 
-No employee may approve a claim, unless the claim's amount is at most 1000 SGD or the claim is pre-approved.
+No employee may approve a claim, unless the claim's amount is at most 1000 SGD or the claim is pre-approved. = 任何员工都不得批准任何报销单，除非该报销单的金额不超过 1000 新元，或该报销单是特批的。
 
 # Cases = 情形
 
-> Nobody wrote down how much C2 is for.
+> Nobody wrote down how much C2 is for. = C2 是多少钱，谁也没写。
 Ann and Bob are employees. = 小安、小博是员工。
 C1, C2 and C3 are claims.
 C1's amount is 1200 SGD. Ann approves C1.

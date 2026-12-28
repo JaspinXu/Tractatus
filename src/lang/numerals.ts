@@ -51,7 +51,8 @@ export const numberEn: P<string> = (c, i) => {
 };
 
 const DIGITS = '零一二三四五六七八九';
-const BIG: Record<string, number> = { 万: 10_000, 亿: 100_000_000 };
+/** 用 Map：后面跟着的可能是任何字，叫 constructor 的也有。 */
+const BIG = new Map([['万', 10_000], ['亿', 100_000_000]]);
 /** 一万以内的数，规矩的念法。 */
 function read(n: number): string {
   let out = '';
@@ -67,7 +68,7 @@ function read(n: number): string {
 function han(s: string): number | undefined {
   const plain = s.replace(/两/g, '二').replace(/〇/g, '零').replace(/^十/, '一十');
   if (plain === '零') return 0;
-  for (const [w, size] of [['亿', BIG.亿], ['万', BIG.万]] as const) {
+  for (const [w, size] of [...BIG].reverse()) {
     const at = plain.indexOf(w);
     if (at < 0) continue;
     const [high, rest] = [han(plain.slice(0, at)), plain.slice(at + 1)];
@@ -93,7 +94,7 @@ const AFTER = /^[个位名张件份条本台只家笔次项倍的且或则和与
 export const numberZh: P<string> = (c, i) => {
   const { toks } = c;
   if (toks[i]?.k === 'num') {
-    const size = BIG[toks[i + 1]?.s];
+    const size = BIG.get(toks[i + 1]?.s);
     return [{ v: toks[i].s, i: i + 1 }, ...(size ? [{ v: times(toks[i].s, size), i: i + 2 }] : [])];
   }
   let end = i;

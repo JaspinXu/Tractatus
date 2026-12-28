@@ -554,9 +554,11 @@ class Elab {
       }
       case 'isa': {
         const a = this.np(c.a, cx);
-        if (!this.isObj(a.type) || !this.lex.overlap(a.type.kind, c.kind)) throw new Fault('never-kind', { type: a.type, kind: c.kind });
+        // 说的是“不是”：No white horse is a horse 也算
+        const no = !!c.neg !== (c.a.t === 'none');
+        if (!this.isObj(a.type) || !this.lex.overlap(a.type.kind, c.kind)) throw new Fault('never-kind', { type: a.type, kind: c.kind, no });
         if (c.soft && this.lex.isa(a.type.kind, c.kind)) return and(...a.pre, this.wrap(a.q, TRUE));
-        if (this.lex.isa(a.type.kind, c.kind)) throw new Fault('always-kind', { type: a.type, kind: c.kind });
+        if (this.lex.isa(a.type.kind, c.kind)) throw new Fault('always-kind', { type: a.type, kind: c.kind, no });
         const f: Form = { t: 'isa', x: a.x, kind: c.kind };
         return and(...a.pre, this.wrap(a.q, c.neg ? not(f) : f));
       }

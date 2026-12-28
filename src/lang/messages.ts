@@ -158,7 +158,8 @@ interface Text {
 const q = (s: string) => `“${s}”`;
 /** 两段原文接起来：汉字挨着汉字不空格。 */
 const apart = (x: string, y: string) => (/\p{Script=Han}$/u.test(x) && /^\p{Script=Han}/u.test(y) ? x + y : `${x} ${y}`);
-const stop = (s: string, mark: string) => (/[?？]$/.test(s) ? s : s + mark);
+/** 话已经收住了（问号，或者引号里已有句号），就不再加一个。 */
+const stop = (s: string, mark: string) => (/[?？]$|[.。]”$/.test(s) ? s : s + mark);
 /** 拿一样东西和光秃秃的一个数比：多半说的是有几个。 */
 const howMany = (a: Args): boolean => a.a.k === 'obj' && a.b.k === 'num' && !a.b.dim;
 const each = (xs: string[], or: string) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(or === '、' ? '、' : ', ')}${or === '、' ? '、' : ' or '}${xs.at(-1)}`);
@@ -208,8 +209,8 @@ const TEXTS: Record<string, Text> = {
   },
   trap: {
     ref: '3.323',
-    en: (a) => `${q(a.word)} is left out of this language: ${stop((a.trap as Trap).why.en, '.')} Write ${(a.trap as Trap).say.en}.`,
-    zh: (a) => `这门语言里没有${q(a.word)}：${stop((a.trap as Trap).why.zh, '。')}可以这样写：${(a.trap as Trap).say.zh}。`,
+    en: (a) => `${q(a.word)} is left out of this language: ${stop((a.trap as Trap).why.en, '.')} Write ${stop((a.trap as Trap).say.en, '.')}`,
+    zh: (a) => `这门语言里没有${q(a.word)}：${stop((a.trap as Trap).why.zh, '。')}可以这样写：${stop((a.trap as Trap).say.zh, '。')}`,
   },
   phrase: {
     ref: '4.002',
@@ -651,13 +652,13 @@ const TEXTS: Record<string, Text> = {
   },
   'never-kind': {
     ref: '4.461',
-    en: (a, s) => `${cap(s.type(a.type))} is never ${s.a({ kind: a.kind })}, so this says nothing.${a.type.k === 'num' ? ' If it is a name, put it in quotes.' : ''}`,
-    zh: (a, s) => `${s.type(a.type)}不会是${s.a({ kind: a.kind })}，这话等于没说。${a.type.k === 'num' ? '要是个名字，就用「」括起来。' : ''}`,
+    en: (a, s) => `${cap(s.type(a.type))} is never ${s.a({ kind: a.kind })}, so this ${a.no ? 'says nothing' : 'can never be true'}.${a.type.k === 'num' ? ' If it is a name, put it in quotes.' : ''}`,
+    zh: (a, s) => `${s.type(a.type)}不会是${s.a({ kind: a.kind })}，这话${a.no ? '等于没说' : '不可能成立'}。${a.type.k === 'num' ? '要是个名字，就用「」括起来。' : ''}`,
   },
   'always-kind': {
     ref: '4.461',
-    en: (a, s) => `${cap(s.type(a.type))} is always ${s.a({ kind: a.kind })}, so this says nothing.`,
-    zh: (a, s) => `${s.type(a.type)}本来就是${s.a({ kind: a.kind })}，这话等于没说。`,
+    en: (a, s) => `${cap(s.type(a.type))} is always ${s.a({ kind: a.kind })}, so this ${a.no ? 'can never be true' : 'says nothing'}.`,
+    zh: (a, s) => `${s.type(a.type)}本来就是${s.a({ kind: a.kind })}，这话${a.no ? '不可能成立' : '等于没说'}。`,
   },
   'always-has': {
     ref: '4.461',
@@ -978,7 +979,7 @@ const TEXTS: Record<string, Text> = {
   },
   paradox: {
     ref: '3.332',
-    en: (a) => `${q(a.word)} rests on its own denial (sentences ${a.nos}). A sentence cannot speak about itself.`,
+    en: (a) => `${q(a.word)} rests on its own denial (sentence${String(a.nos).includes(',') ? 's' : ''} ${a.nos}). A sentence cannot speak about itself.`,
     zh: (a) => `${q(a.word)}的成立要靠它自己不成立（第 ${a.nos} 句）。一句话不能谈论它自己。`,
   },
   'and-or-mix': {

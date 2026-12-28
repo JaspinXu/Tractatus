@@ -27,3 +27,19 @@ for (const [en, zh] of PAIRS) {
     assert.equal(last(toEn).mine.id, a.mine.id, `译成英文后变了：${toEn}`);
   });
 }
+
+test('译成英文，“任何……都不……任何……”说成 No … any …，不说 Every … no …', () => {
+  for (const [zh, en] of [
+    ['任何顾客都没有推荐任何会员。', 'No customer refers any member.'],
+    ['每个会员都没有提交任何延误的订单。', 'No member places any order that is late.'],
+    ['任何顾客都不得提交任何损坏的订单。', 'No customer may place any order that is damaged.'],
+    ['任何顾客都没有提交任何订单，除非该顾客是会员。', 'No customer places any order, unless the customer is a member.'],
+    // 里面还有别的数目，就照原来的说
+    ['小安没有提交任何订单。', 'Ann places no order.'],
+  ]) {
+    const p = compile(`${WORDS}\n${zh}`);
+    const x = p.items.at(-1)!;
+    assert.equal(p.say(x, 'en'), en);
+    assert.equal(compile(`${WORDS}\n${en}`).items.at(-1)!.id, x.id, en);
+  }
+});

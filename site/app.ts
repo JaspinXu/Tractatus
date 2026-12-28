@@ -1,8 +1,13 @@
 /** 网页版：左扇英文，右扇中文，改哪一边都行，另一边跟着变；中间是两边共同的意思。 */
+import spear from '../examples/spear-draft.tract' with { type: 'text' };
 import refund from '../examples/refund-draft.tract' with { type: 'text' };
 import release from '../examples/release.tract' with { type: 'text' };
 import loan from '../examples/loan-draft.tract' with { type: 'text' };
 import family from '../examples/family.tract' with { type: 'text' };
+import door from '../examples/door-draft.tract' with { type: 'text' };
+import memo from '../examples/memo-draft.tract' with { type: 'text' };
+import fund from '../examples/fund-draft.tract' with { type: 'text' };
+import expense from '../examples/expense-audit.tract' with { type: 'text' };
 import { compile, complete, conflicts, judge, suggest, type Conflict, type Program, type Report } from '../src/index.ts';
 import { needKey, type Told } from '../src/logic/world.ts';
 import { literal as enLiteral } from '../src/lang/en.ts';
@@ -73,12 +78,15 @@ interface Row {
 }
 
 const SAMPLES: { key: string; name: Both; text: string }[] = [
+  { key: 'spear', name: { en: 'Spear and shield', zh: '矛与盾' }, text: spear },
   { key: 'refund', name: { en: 'Refund desk', zh: '退款台' }, text: refund },
   { key: 'loan', name: { en: 'Loan desk', zh: '贷款预审' }, text: loan },
   { key: 'release', name: { en: 'Agent rules', zh: '给 agent 的规则' }, text: release },
   { key: 'family', name: { en: 'Family', zh: '家谱' }, text: family },
   { key: 'blank', name: { en: 'Blank', zh: '空白' }, text: '' },
 ];
+/** 网址后面加 #名字，就直接打开那一篇；README 里的例子都这么链过来。这几篇不摆在外面。 */
+const LINKED: Record<string, string> = { ...Object.fromEntries(SAMPLES.map((s) => [s.key, s.text])), door, memo, fund, expense };
 
 let rows: Row[] = [];
 let ids = 0;
@@ -151,6 +159,7 @@ function join(): { text: string; at: { row: Row; a: number }[] } {
 }
 
 function typed(row: Row, l: Lang): void {
+  own = true;
   const t = field(row, l);
   let v = t.value;
   const mark = /^(#+|>)\s/.exec(v);
@@ -235,6 +244,7 @@ function pasted(e: ClipboardEvent, row: Row): void {
   const more = split(text);
   if (more.length < 2) return;
   e.preventDefault();
+  own = true;
   const i = rows.indexOf(row);
   const empty = !row.text.en.trim() && !row.text.zh.trim();
   rows.splice(empty ? i : i + 1, empty ? 1 : 0, ...more);
@@ -243,9 +253,40 @@ function pasted(e: ClipboardEvent, row: Row): void {
 
 // ── 重算与呈现 ─────────────────────────────────────────────────────────
 
-/** 写到一半关掉也不丢：文字存在这台机器的浏览器里，下次打开接着写。 */
+/** 写到一半关掉也不丢：文字存在这台机器的浏览器里，下次打开接着写。own：亲手写过，不只是点了点按钮。 */
 const KEPT = 'tractatus';
+/** 亲手写过的几篇。换到别的例子之前先收在这里，不会被盖掉。 */
+const MINE = 'tractatus:mine';
+interface Kept { sample?: string; text: string; own?: boolean }
+const stored = <T>(key: string): T | null => {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null');
+  } catch {
+    // 存的东西读不出来，就当没有
+    return null;
+  }
+};
+const store = (key: string, x: unknown) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(x));
+  } catch {
+    // 隐私模式下可能不让存，那就不存
+  }
+};
+const mine = () => {
+  const all = stored<string[]>(MINE);
+  return Array.isArray(all) ? all : [];
+};
+/** 换篇之前收好；原来就收着的那一篇，更新它，清空了就不留。 */
+function stash({ sample: key = '', text, own: by }: Kept): void {
+  if (!by) return;
+  const all = mine();
+  const at = key.startsWith('mine') ? +key.slice(4) : all.indexOf(text);
+  all[at < 0 ? all.length : at] = text;
+  store(MINE, all.filter((x) => x.trim()));
+}
 let sample: string | undefined;
+let own = false;
 let reports: Record<Lang, Report>;
 let clashes: Record<Lang, Conflict[]>;
 let last = { text: '', at: [] as { row: Row; a: number }[] };
@@ -268,11 +309,7 @@ function update(): void {
   clashes = { en: conflicts(program, 'en'), zh: conflicts(program, 'zh') };
   paint();
   cost = performance.now() - from;
-  try {
-    localStorage.setItem(KEPT, JSON.stringify({ sample, text: last.text }));
-  } catch {
-    // 隐私模式下可能不让存，那就不存
-  }
+  store(KEPT, { sample, text: last.text, own });
 }
 
 function paint(): void {
@@ -285,7 +322,9 @@ function paint(): void {
     const problem = i === undefined ? undefined : program.problems.find((p) => p.item === i);
     // 正在写的句子还没写完，不急着说它不对
     const writing = problem?.code === 'unfinished' && active?.row === row && !!row.el.contains(document.activeElement);
-    const paradox = i === undefined ? undefined : reports.en.problems.find((p) => p.item === i && p.code === 'paradox');
+    // 说的是哪个动词，两种语言各说各的
+    const knot = (l: Lang) => (i === undefined ? undefined : reports[l].problems.find((p) => p.item === i && p.code === 'paradox'));
+    const paradox = knot('en');
     const blank = !row.text.en.trim() && !row.text.zh.trim();
     const mine = clashes.en.flatMap((c, k) => (i !== undefined && c.items.includes(i) ? [k] : []));
 
@@ -335,7 +374,7 @@ function paint(): void {
     }
     if ((problem || paradox) && !writing) {
       const p = (problem ?? paradox)!;
-      lines.push(pair('line trouble', { en: esc(program.tell(p, 'en')), zh: esc(program.tell(p, 'zh')) }));
+      lines.push(pair('line trouble', { en: esc(program.tell(p, 'en')), zh: esc(program.tell(problem ?? knot('zh')!, 'zh')) }));
       for (const [k, r] of (p.readings ?? []).entries()) lines.push(pair('reading', { en: esc(r.en), zh: esc(r.zh) }, glyph(r.id), `data-row="${row.id}" data-read="${k}"`));
     }
     const answer = i === undefined ? -1 : reports.en.answers.findIndex((a) => a.item === i);
@@ -494,13 +533,41 @@ function load(next: Row[]): void {
   doc.replaceChildren(...rows.map((r) => r.el));
   update();
 }
-function open(text: string, key?: string): void {
+function open(text: string, key?: string, by = false): void {
   told = [];
   no = new Set();
   active = undefined;
   sample = key;
+  own = by;
   load(split(text));
-  for (const b of document.querySelectorAll<HTMLElement>('.samples button')) b.setAttribute('aria-pressed', String(b.dataset.key === key));
+  samples();
+}
+/** 例子的牌子；自己写过的，一篇多一块。 */
+function samples(): void {
+  const all = [...SAMPLES, ...mine().map((_, i) => ({ key: `mine${i}`, name: { en: `My text${i ? ` ${i + 1}` : ''}`, zh: `我写的${i ? ` ${i + 1}` : ''}` } }))];
+  $('.samples').innerHTML = LANGS.map((l) => `<div class="cell ${l}" lang="${tag[l]}">${all.map((s) => `<button type="button" data-key="${s.key}" aria-pressed="${s.key === sample}">${s.name[l]}</button>`).join('')}</div>`).join('<div class="mark"></div>');
+}
+/** 网址跟着打开的那一篇走，复制下来就是它的链接。 */
+function address(key?: string): void {
+  try {
+    history.replaceState(null, '', key ? `#${key}` : location.pathname + location.search);
+  } catch {
+    // 双击打开的本地文件，有的浏览器不让改网址
+  }
+}
+/** 打开网址里写着的那一篇，把它摆到眼前。点链接进来的总是原样；刷新的，接着改。 */
+function linked(e?: Event): boolean {
+  const key = location.hash.slice(1);
+  if (!Object.hasOwn(LINKED, key)) return false;
+  const was = stored<Kept>(KEPT);
+  const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  if (!e && visit?.type !== 'navigate' && was?.sample === key) open(was.text, key, was.own);
+  else {
+    if (was) stash(was);
+    open(LINKED[key], key);
+  }
+  requestAnimationFrame(() => $('.samples').scrollIntoView());
+  return true;
 }
 const smooth = (f: () => void) => ('startViewTransition' in document && !matchMedia('(prefers-reduced-motion: reduce)').matches ? void document.startViewTransition(f) : f());
 
@@ -510,7 +577,15 @@ document.addEventListener('click', (e) => {
   const d = b.dataset;
   if (d.pick !== undefined) smooth(() => hero(+d.pick!));
   if (d.again !== undefined) smooth(() => hero());
-  if (d.key) open(SAMPLES.find((s) => s.key === d.key)!.text, d.key);
+  // 正写着自己那一篇，再点它不动
+  if (d.key && !(d.key === sample && d.key.startsWith('mine'))) {
+    const text = d.key.startsWith('mine') ? mine()[+d.key.slice(4)] : LINKED[d.key];
+    stash({ sample, text: last.text, own });
+    // 收的时候可能少了一篇（清空了的），序号跟着变
+    const at = mine().indexOf(text);
+    open(text, d.key.startsWith('mine') ? `mine${at}` : d.key, d.key.startsWith('mine'));
+    address(d.key.startsWith('mine') ? undefined : d.key);
+  }
   if (d.read !== undefined) {
     const row = rows.find((r) => r.id === +d.row!)!;
     const p = program.problems.find((x) => x.item === itemOf.get(row))!;
@@ -568,19 +643,21 @@ document.addEventListener('submit', (e) => {
 
 $<HTMLInputElement>('input[type=file]').addEventListener('change', async (e) => {
   const input = e.target as HTMLInputElement;
-  if (input.files?.[0]) open(await input.files[0].text());
+  if (input.files?.[0]) {
+    const text = await input.files[0].text();
+    stash({ sample, text: last.text, own });
+    open(text);
+    address();
+  }
   input.value = '';
 });
 document.addEventListener('selectionchange', () => active && document.activeElement === field(active.row, active.lang) && tiles());
 new ResizeObserver(() => program && wires(new Map([...itemOf].map(([r, i]) => [i, r])))).observe(doc);
 
-$('.samples').innerHTML = LANGS.map((l) => `<div class="cell ${l}" lang="${tag[l]}">${SAMPLES.map((s) => `<button type="button" data-key="${s.key}">${s.name[l]}</button>`).join('')}</div>`).join('<div class="mark"></div>');
+addEventListener('hashchange', linked);
 hero();
-let kept: { sample?: string; text: string } | null = null;
-try {
-  kept = JSON.parse(localStorage.getItem(KEPT) ?? 'null');
-} catch {
-  // 存的东西读不出来，就当没有
+if (!linked()) {
+  const was = stored<Kept>(KEPT);
+  if (was?.text) open(was.text, was.sample, was.own ?? true);
+  else open(refund, 'refund');
 }
-if (kept?.text) open(kept.text, kept.sample);
-else open(refund, 'refund');
