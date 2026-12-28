@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { compile, conflicts } from '../src/index.ts';
+import { compile, conflicts, judge } from '../src/index.ts';
 import { settle } from '../src/logic/settle.ts';
 
 const draft = readFileSync('examples/refund-draft.tract', 'utf8');
@@ -104,4 +104,17 @@ test('文字里给了事实，两种了结照样都给', () => {
     '每个在读的学生都必须选至少 1 个课程，除非该学生是欠费的。',
     '任何欠费的学生都不得选任何课程，除非该学生是在读的。',
   ]);
+});
+
+test('撞在“某人的某样东西”上，让步的只是那同一样，不是随便谁有了那种情形就都让', () => {
+  const inn = `A guest is a kind of thing. A room is a kind of thing. A guest has a room, which is a room. A guest can be late. A guest can be blocked. A room can be closed.
+If a guest is late, then the room of the guest must be closed.
+`;
+  const p = compile(`${inn}If a guest is blocked, then the room of the guest must not be closed.`);
+  const [way] = settle(p, conflicts(p)[0]);
+  assert.match(way.text.en, /A's room is the guest's room and A is blocked/);
+  // 被拦下的是另一间房的客人：这一间照样得关
+  const after = judge(compile(`${inn.split('\n')[0]}\n${way.text.en}
+R1 and R2 are rooms. Ann and Bo are guests. Ann's room is R1. Bo's room is R2. Ann is late. Bo is blocked.`));
+  assert.deepEqual(after.broken.length, 1);
 });

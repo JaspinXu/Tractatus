@@ -585,3 +585,9 @@ ${text}`);
   assert.deepEqual(said('The number of orders that Ann places must be more than the number of orders that Bob places. Ann must not place any order.'), [['torn', 'In any case.']]);
   assert.deepEqual(said('The number of orders that Ann places must be at least the number of orders that Bob places. Ann must not place any order.'), []);
 });
+
+test('有人就叫甲：情形里的几样东西用别的字，不撞名', () => {
+  const p = compile('员工是一种事物。提案是一种事物。员工可以赞成提案。甲、乙是员工。甲必须赞成每个提案。甲不得赞成超过 1 个提案。');
+  assert.deepEqual(p.problems.map((x) => x.text), []);
+  assert.match(conflicts(p)[0].scene, /有提案丙，且有提案丁/);
+});

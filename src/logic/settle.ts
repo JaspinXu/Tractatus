@@ -45,6 +45,8 @@ function yields(p: Program, loser: Item, winner: Item): RuleAst[] {
   const kinds: Form[] = [];
   // 对方说的是随便哪一门课，这边只数个数：那个位置对不上，也不用对
   const any = new Set<string>();
+  // 两边说的都是“某位客人的房间”，客人却未必是同一位：得写明是同一间
+  const same: [Term, Term][] = [];
   for (let i = 0; i < ys.length; i++) {
     const [x, y] = [xs[i], ys[i]];
     if (!x || !y) {
@@ -57,12 +59,13 @@ function yields(p: Program, loser: Item, winner: Item): RuleAst[] {
       if (!to.has(y.v) && own && !p.lex.isa(own, kind)) kinds.push({ t: 'isa', x, kind });
       to.set(y.v, x);
     }
-    else if (JSON.stringify(x) !== JSON.stringify(y)) return [];
+    else if (x.t === 'obj' && y.t === 'obj' ? x.id !== y.id : !('x' in y) && !('x' in x)) return [];
+    else if (x.t !== 'obj' || y.t !== 'obj') same.push([y, x]);
   }
   const rename = <T,>(f: T): T => JSON.parse(JSON.stringify(f), (_, t) => (t?.t === 'var' ? to.get(t.v) ?? { t: 'var', v: `w${t.v}` } : t));
   const told = (theirs.body.t === 'and' ? theirs.body.fs : [theirs.body]).filter((f) => !(f.t === 'cmp' && f.auto) && ![...any].some((v) => JSON.stringify(f).includes(`"v":"${v}"`)));
-  if (!told.length && !kinds.length) return [];
-  const body = and(...kinds, rename(and(...told)));
+  if (!told.length && !kinds.length && !same.length) return [];
+  const body = and(...kinds, rename(and(...told)), ...same.map(([y, x]): Form => ({ t: 'cmp', op: '=', a: rename(y), b: x })));
   // 对方还引出过别的东西，就说“有这么一个”
   const rest = theirs.vars.filter((v) => !to.has(v.v) && !any.has(v.v));
   const cond = rest.reduceRight<Form>((f, v) => ({ t: 'num', v: `w${v.v}`, kind: v.kind, when: { t: 'true' }, f, op: '>=', n: '1' }), body);

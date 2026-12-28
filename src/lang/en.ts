@@ -110,7 +110,10 @@ export const literal: P<Lit> = alt<Lit>(
 );
 
 const LIMIT = alt(map(words('at least', 'no less than'), () => '>=' as const), map(words('at most', 'no more than'), () => '<=' as const), map(kw('exactly'), () => '=' as const));
-const MORE = alt(map(words('more', 'higher', 'greater', 'larger', 'later', 'longer', 'older'), () => true), map(words('less', 'fewer', 'lower', 'smaller', 'earlier', 'shorter', 'younger'), () => false));
+/** later 说的是日子，older 说的是年头长短：一个日子 older，是更早，不是更晚。 */
+const MORE: P<{ more: boolean; when?: 'date' | 'age' | 'span' }> = tok('more', (t) => (/^(?:more|higher|greater|larger|later|longer|older|less|fewer|lower|smaller|earlier|shorter|younger)$/.test(t.s)
+  ? { more: /^(?:more|higher|greater|larger|later|longer|older)$/.test(t.s), ...(/^(?:later|earlier)$/.test(t.s) ? { when: 'date' as const } : /^(?:older|younger)$/.test(t.s) ? { when: 'age' as const } : /^(?:longer|shorter)$/.test(t.s) && { when: 'span' as const }) }
+  : undefined));
 const quantity: P<{ op: Op; n: string }> = seq(
   [
     alt(
@@ -353,7 +356,7 @@ const COMPARE: [string, Op][] = [
 ];
 
 /** before、later than：说的是日子。 */
-const dated = (w: string): { when?: true } => (/before|after|later|earlier/.test(w) ? { when: true } : {});
+const dated = (w: string): { when?: 'date' } => (/before|after|later|earlier/.test(w) ? { when: 'date' } : {});
 
 /** placed by Ann：被动句说出了是谁，就和 Ann places 是一回事。先说的是订单，后说的是她。 */
 const passive: P<Cond> = rule('en.PASSIVE', () => {
@@ -395,8 +398,8 @@ const copula = (form: VForm): P<Cond> => {
     // is at least 10 SGD more than O2's total。
     // at least 10 SGD less than O2's total：至少少 10，还是不低于“比它少 10”的那个数？
     ...([(limit, more, by, x) => beyond(limit, more, by, x), (limit, more, by, x) => { const c = more || limit === '=' ? null : beyond('=', false, by, x); return c && { ...c, op: limit } as Cond; }] as ((...a: Parameters<typeof beyond>) => Cond | null)[]).map((f) =>
-      only(seq([LIMIT, literal, MORE, kw('than'), map(np1, (s) => s.np)], (limit, by, more, _, x) => f(limit, more, by, x)), (c) => c !== null) as P<Cond>),
-    map(only(np2, (s) => definite(s.np)), (b): Cond => ({ t: 'cmp', op: '=', a: { t: 'gap' }, b: b.np })),
+      only(seq([LIMIT, literal, MORE, kw('than'), map(np1, (s) => s.np)], (limit, by, { more, when }, _, x) => { const c = f(limit, more, by, x); return c && when ? ({ ...c, when } as Cond) : c; }), (c) => c !== null) as P<Cond>),
+    map(only(np2, (s) => definite(s.np)), (b): Cond => ({ t: 'cmp', op: '=', a: { t: 'gap' }, b: b.np, ...(!be && { tacit: true }) })),
     isPlural(form)
       ? map(only(noun('pl'), (n) => !n.prop), (n): Cond => ({ t: 'isa', a: { t: 'gap' }, kind: n.kind }))
       : seq([A, only(noun('sg'), (n) => !n.prop)], (_, n): Cond => ({ t: 'isa', a: { t: 'gap' }, kind: n.kind })),
@@ -452,7 +455,12 @@ const vp1 = (form: VForm): P<Cond> => rule(`en.VP1.${form}`, () => alt(verb(form
  */
 const apposed = (c: Cond): boolean => (c.t === 'and' || c.t === 'or') && c.xs.some((x, i) => {
   const before = c.xs[i - 1];
-  return i > 0 && x.t === 'cmp' && x.op === '=' && before.t !== 'cmp' && (before.t === 'pred' && before.args.length > 1 ? ['name', 'ref', 'attr'].includes(x.b.t) : c.t === 'and' && (x.b.t === 'name' || x.b.t === 'ref'));
+  if (!i || x.t !== 'cmp' || x.op !== '=') return false;
+  const named = x.b.t === 'name' || x.b.t === 'ref';
+  if (before.t === 'cmp') return false;
+  if (before.t === 'pred' && before.args.length > 1) return named || x.b.t === 'attr';
+  // is late or O2：是说它就是 O2，还是说 O2 也延误？
+  return named && (c.t === 'and' || !!x.tacit);
 });
 /** does not place O1 or refer Bob / is not damaged or late：后面的动词没有自己的 not，前面那个管不管得到，有两说。 */
 const parallel = (form: VForm): P<Cond> => only(chain(vp1(form), conj), (c) => (c.t === 'and' || c.t === 'or') && !apposed(c));
@@ -500,7 +508,7 @@ const vp = (form: VForm): P<Cond> => rule(`en.VP.${form}`, () => alt(
   ...(form === 'sg' || form === 'pl' || form === 'base' || form === 'bases' ? [together(form), pairs(form), knotted(form)] : []),
   ...(form === 'sg' || form === 'pl' ? [under(form, 'be'), under(form, 'do')] : []),
   // checks a patient with an age of …：说的也可能是去检查的那位
-  seq([vp1(form), kw('with'), amount], (a, _, b): Cond => ({ t: 'and', xs: [a, b], joint: true })),
+  seq([vp1(form), kw('with'), amount], (a, _, b): Cond => ({ t: 'and', xs: [a, b], joint: true, with: true })),
 ));
 
 /** 宾语被挖空的从句：Ann places __。 */
@@ -544,7 +552,7 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       seq([kw('whose'), chainOf, parallel('sg')], (_, of, c) => unit({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of({ t: 'gap' }))) } as Cond)),
       seq([kw('whose'), chainOf, parallel('sg')], (_, of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : fill(x, of({ t: 'gap' })))) }) as Cond),
       // an order with a total of more than 100 SGD
-      seq([kw('with'), amount], (_, c): Cond => (n === 'pl' ? { ...c, pile: 'with' } : c)),
+      seq([kw('with'), amount], (_, c): Cond => ({ ...c, with: true, ...(n === 'pl' && { pile: 'with' }) })),
       passive,
       seq([kw('not'), passive], (_, c): Cond => ({ ...negate(c)!, loose: true })),
       // placed by a member that is late：that 说的可能是前面那个订单，不是会员
@@ -559,7 +567,7 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
     // that Ann places that is late：两个从句叠着，都要成立
     const stacked = map(only(many(linked, next), (xs) => xs.length > 1), (xs): Cond => tangled({ t: 'and', xs }, (x) => x.t !== 'cmp') ?? { t: 'and', xs, joint: true });
     // a customer who refers a customer with a limit of …：with 说的也可能是外面那一位
-    const outer = seq([linked, kw('with'), amount], (a, _, b): Cond => ({ t: 'and', xs: [a, b], joint: true }));
+    const outer = seq([linked, kw('with'), amount], (a, _, b): Cond => ({ t: 'and', xs: [a, b], joint: true, with: true }));
     return map(alt(linked, stacked, clauseWithout, outer), both);
   });
 }

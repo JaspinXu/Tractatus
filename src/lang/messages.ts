@@ -58,6 +58,8 @@ class Show {
     return this.lang === 'en' ? u.pl ?? u.sg : u.sg;
   }
   unit1(id: Id): string { return this.lex.noun(this.lex.units.get(id)!, this.lang).sg; }
+  /** 说到的那一位怎么叫。 */
+  np(x: NP): string { return (this.lang === 'en' ? this.en : this.zh).np(x); }
   /** 动词开头的那几个字：place、提交。 */
   head(id: Id): string {
     const x = this.lex.verb(this.lex.preds.get(id)!, this.lang).parts.find((p) => 'lit' in p && !!p.lit);
@@ -528,6 +530,26 @@ const TEXTS: Record<string, Text> = {
     ref: '3.24',
     en: (a, s) => `Is it about one ${s.noun(a.who)} and all the ${s.nouns(a.noun)} that are theirs, or about every ${s.noun(a.noun)} that has some ${s.noun(a.who)}? Say “at least 1 ${s.noun(a.who)}”, or “every ${s.noun(a.noun)} that at least 1 ${s.noun(a.who)} …”.`,
     zh: (a, s) => `是说有这么一个${s.noun(a.who)}，他的那些${s.noun(a.noun)}都这样；还是说，凡是有${s.noun(a.who)}沾边的${s.noun(a.noun)}都这样？前一种写“有一个${s.noun(a.who)}甲使得（甲……的${s.noun(a.noun)}都……）”，后一种写“至少 1 个${s.noun(a.who)}……的每个${s.noun(a.noun)}都……”。`,
+  },
+  'with-whom': {
+    ref: '3.24',
+    en: (a, s) => `Whose ${s.attr(a.attr)} is it, ${s.np(a.who)}'s or that of whoever was named before? Say so in a clause of its own: “… and ${s.np(a.who)}'s ${s.attr(a.attr)} is …”.`,
+    zh: (a, s) => `with 后面说的是谁的${s.attr(a.attr)}：是${s.np(a.who)}的，还是前面那一位的？另起一段说清：“… and ${s.np(a.who)}'s … is …”。`,
+  },
+  'not-what': {
+    ref: '3.24',
+    en: (a, s) => `How far does 不是 reach: not the two at once, or not the first but yes the second? Write “不是……或不是……的${s.noun(a.noun)}”, or “是……且不是……的${s.noun(a.noun)}”.`,
+    zh: (a, s) => `“不是”管到哪里：不是两样都占的，还是前一样不是、后一样却是？前一种写“不是……或不是……的${s.noun(a.noun)}”，后一种写“是……且不是……的${s.noun(a.noun)}”。`,
+  },
+  'idle-step': {
+    ref: '4.461',
+    en: (a, s) => `This already holds before you have done anything, so it is not a step to wait for. Say what must have been done: “at least 1 ${s.noun(a.noun)}”, “every ${s.noun(a.noun)} …”.`,
+    zh: (a, s) => `什么也没做，这话就已经成立了，等不出先后来。说要先做成哪些：“至少 1 个${s.noun(a.noun)}”“每个……的${s.noun(a.noun)}”。`,
+  },
+  'span-word': {
+    ref: '2.0141',
+    en: (a) => (a.date ? 'An older date is an earlier one. For dates write “earlier than” or “later than”.' : '“Older” and “younger” are for lengths of time. For other numbers write “more than” or “less than”.'),
+    zh: (a) => (a.date ? '日子 older，是更早，不是更晚。说日期，写 earlier than、later than。' : 'older、younger 说的是时间长短；别的数用 more than、less than。'),
   },
   'date-word': {
     ref: '2.0141',

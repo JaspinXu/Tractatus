@@ -300,6 +300,14 @@ export const READINGS: [text: string, readings: string[]][] = [
 
 /** 看着像歧义，其实只有一种读得通：照常收下。 */
 export const FINE: [text: string, same: string][] = [
+  // 有自己的 is，就看得清说的是谁
+  ['If O1 is late or is O2, then Bob is a member.', 'If any of these holds:\n- O1 is late\n- O1 is O2\nthen Bob is a member.'],
+  ["If Ann is O1's buyer or Bob, then Ann is a member.", "If Ann is O1's buyer or Ann is Bob, then Ann is a member."],
+  // Marina 是商店，没有总额：说的只能是订单
+  ['Every order placed by Ann with a total of more than 5 SGD is late.', 'Every order that Ann places and whose total is more than 5 SGD is late.'],
+  ['有哪些小安推荐的顾客？', 'Which customers does Ann refer?'],
+  ['有哪些订单延误？', 'Which orders are late?'],
+  ['凡是不是会员的顾客，都不得提交 O1。', 'No customer who is not a member may place O1.'],
   // 有顾客没有提交的：有那么一位没有提交，不是谁也没有提交
   ['每个有顾客没有提交的订单都延误。', 'Every order that at least 1 customer does not place is late.'],
   ['每个有顾客提交的订单都延误。', 'Every order that at least 1 customer places is late.'],
@@ -604,6 +612,33 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   // 没有提交过订单的顾客，也得有一个吗？
   ['At least 1 order that a customer places must be offered to the customer by Marina.', 'count-per'],
   ['Marina must offer at least 2 orders that a customer places to the customer.', 'count-per'],
+  // 前面的 is 管到 O2 吗：是说 O1 就是 O2，还是说 O2 也延误？
+  ['O1 must not be late or O2.', 'phrase'],
+  ['Is O1 late or O2?', 'phrase'],
+  ['Ann must not be a member or Bob.', 'phrase'],
+  ["If Ann is O1's buyer and Bob, then Ann is a member.", 'one-thing'],
+  // 两个名字对两样东西：谁对谁
+  ['Ann and Bob are the buyers of O1 and O2.', 'respectively'],
+  ["If Ann and Bob are O1's buyer and O2's buyer, then O1 is late.", 'respectively'],
+  // with 跟在名字后面：谁的商店
+  ['If Ann refers Bob with a shop of Marina, then Ann is a member.', 'with-whom'],
+  ['Every customer who refers Bob with a sponsor of Ann is a member.', 'with-whom'],
+  // 什么也没做就已经成立的，等不出先后
+  ['After you refund at most 1 order, refund O1.', 'idle-step'],
+  ['After you refund not every order, refund O1.', 'idle-step'],
+  ['在你为不到 1 个订单退款之后，为 O1 退款。', 'idle-step'],
+  // older 说的是时间长短；日子 older 是更早
+  ["If O1's total is at least 1 SGD older than O2's total, then Ann is a member.", 'span-word'],
+  ["If O1's total is at least 1 SGD later than O2's total, then Ann is a member.", 'date-word'],
+  // 数的是推荐的人，还是被推荐的人；次数不是个数
+  ['有几个黄金顾客推荐的会员？', 'cannot-introduce'],
+  ['有哪些会员推荐的顾客？', 'each-asks'],
+  ['小安推荐超过 2 次顾客吗？', 'phrase'],
+  // 谁都没有提交的，还是有哪位没有提交的
+  ['有没有顾客没有提交的订单？', 'many-senses'],
+  ['如果有顾客没有提交的订单，则小安是会员。', 'many-senses'],
+  // “不是”管到哪里
+  ['每个不是推荐小安的会员的顾客都推荐 Bob。', 'not-what'],
   // who 说的是人，紧挨着的却是订单
   ['Every customer who places an order who is late is a member.', 'who-thing'],
   ['Every order placed by a member who is late is refundable.', 'who-thing'],
@@ -612,8 +647,8 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   ['如果有顾客提交的订单都延误，则小安是会员。', 'there-own'],
   ['有顾客没有提交的订单都延误。', 'there-own'],
   // “有订单”说的是一个，“都”说的不止一个
-  ['有订单的总额都超过 100 新元吗？', 'cannot-read'],
-  ['如果有订单的买家都是会员，则小安是会员。', 'cannot-read'],
+  ['有订单的总额都超过 100 新元吗？', 'phrase'],
+  ['如果有订单的买家都是会员，则小安是会员。', 'phrase'],
   ['谁都提交 O1？', 'phrase'],
   // 早晚说的是日子
   ['如果某订单的总额早于 O1 的总额，则小安是会员。', 'date-word'],

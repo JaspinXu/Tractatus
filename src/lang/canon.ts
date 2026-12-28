@@ -233,17 +233,31 @@ function spell<T extends Said>(s: T, style: Style): T {
   const each = (x: unknown, f: (y: Record<string, unknown>) => unknown): unknown =>
     Array.isArray(x) ? x.map((y) => each(y, f)) : x && typeof x === 'object' ? f(x as Record<string, unknown>) : x;
   const inside = (x: Record<string, unknown>, f: (y: Record<string, unknown>) => unknown) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, each(v, f)]));
-  const scan = (x: Record<string, unknown>): unknown => {
-    const f = x as unknown as Form;
-    if (f.t === 'pred') f.xs.forEach((a, i) => f.xs.slice(0, i).forEach((b) => met.add(pair(a, b))));
-    return inside(x, scan);
+  const meet = (x: unknown, into: Set<string>) => each(x, function scan(y): unknown {
+    const f = y as unknown as Form;
+    if (f.t === 'pred') f.xs.forEach((a, i) => f.xs.slice(0, i).forEach((b) => into.add(pair(a, b))));
+    return inside(y, scan);
+  });
+  meet(s, met);
+  /** 乙推荐某个推荐甲或小博推荐的顾客：只在“或”的一支里碰面，另一支里没有谁替它加上“不是甲”。 */
+  const everywhere = (f: Form, p: string): boolean => {
+    if (f.t === 'or') return f.fs.every((x) => everywhere(x, p));
+    if (f.t === 'and') return f.fs.some((x) => everywhere(x, p));
+    const own = new Set<string>();
+    meet(f, own);
+    return own.has(p);
   };
-  each(s, scan);
   const vars = new Set(s.vars.filter((x) => !x.lifted).map((x) => x.v));
   const known = (t: Term) => t.t === 'var' && vars.has(t.v);
   const go = (x: Record<string, unknown>): unknown => {
     const f = x as unknown as Form;
     if (isAuto(f) && f.t === 'cmp') return met.has(pair(f.a, f.b)) || (known(f.a) && known(f.b)) ? f : { t: 'cmp', op: f.op, a: f.a, b: f.b };
+    if (f.t === 'num' && f.when) {
+      const items = [...parts(f.when), ...parts(f.f)];
+      const bare = new Set<Form>(items.flatMap((y) => (isAuto(y) && y.t === 'cmp' && !(known(y.a) && known(y.b)) && met.has(pair(y.a, y.b)) && !items.some((z) => z !== y && everywhere(z, pair(y.a, y.b))) ? [y] : [])));
+      const say = (g: Form): Form => and(...parts(g).map((y) => (bare.has(y) && y.t === 'cmp' ? { t: 'cmp', op: y.op, a: y.a, b: y.b } as Form : each(y, go) as Form)));
+      if (bare.size) return { ...f, when: say(f.when), f: say(f.f) };
+    }
     // “每个订单的总额”直接写进比较里，读回来会避开自己
     if (f.t === 'all' && style === 'in' && f.f.t === 'cmp' && seat(f.f, f.v) >= 0) return { ...f, when: { t: 'and', fs: parts(f.when).map((y) => (isAuto(y) ? y : each(y, go))) } };
     return inside(x, go);

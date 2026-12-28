@@ -157,6 +157,8 @@ class Expand {
     const sum = this.lex.attrs.get(x.attr)!.type.k === 'num';
     if (r.t === 'list') {
       const own = r.xs.map((y) => reroot(x, y));
+      // 王工和王工的组长：两处是同一个人，“的组长”就只能跟着后一个
+      if (x.split && new Set(r.xs.map((y) => JSON.stringify(y))).size < r.xs.length) return [r.all ? ({ ...x.split, all: r.all } as NP) : x.split];
       // 小安和小博的额度都超过……：说了“都”，就是各自的
       return [
         // the status of neither O1 nor O2：O1 的不是，O2 的也不是
@@ -448,6 +450,9 @@ class Expand {
     }
     // O1 和 O2 的总额 / the total of the orders that Ann places：各自的，还是加在一起的？
     const sum = xs.findIndex(pooled);
+    // Ann and Bob are the buyers of O1 and O2：谁对谁？
+    const pair = c.t === 'cmp' && sum >= 0 ? [xs[1 - sum], root(xs[sum])] : [];
+    if (pair.length && pair.every((x) => x.t === 'list' && x.op === 'and' && !x.all && !x.none)) throw new Fault('respectively');
     if (sum >= 0) {
       const it = pooled(xs[sum])!;
       const ways = this.pool(it, xs[sum], (y) => refill(c, xs.map((x, m) => (m === sum ? y : x))));
@@ -682,9 +687,9 @@ class Expand {
       return this.cond(opens(xs[1 - at]) ? { t: 'apply', subj: xs[1 - at], body: { t: 'and', xs: each } } : { t: 'and', xs: each, apart: true }, pos);
     }
     const many = xs[1];
+    // Ann and Bob are O1's buyer and O2's buyer：谁对谁？
+    if (at === 0 && c.t === 'cmp' && many.t === 'list' && !many.none && many.op === 'and' && !many.all && op === 'and' && more.all !== '都') throw new Fault('respectively');
     if (at === 0 && c.t === 'cmp' && many.t === 'list' && !many.none && many.xs.every(fixed)) {
-      // O1 和 O2 的买家（不）是小安和小博：谁对谁？
-      if (many.op === 'and' && !many.all && op === 'and' && more.all !== '都') throw new Fault('respectively');
       if (c.op === '=' && many.op === 'and') throw new Fault('one-thing');
       if (c.op === '!=' && many.all !== '都') return this.cond({ ...c, b: { ...many, op: 'and', all: '都' } }, pos);
     }
@@ -1124,6 +1129,10 @@ function aboutWhom(ast: RuleAst | AskAst, lex: Words): void {
     if (x.t === 'attr' && r.t === 'howmany' && lex.attrs.get(x.attr)!.type.k === 'obj') throw new Fault('count-what', { attr: x.attr, noun: r.noun, n: '2' });
   }
   JSON.stringify(ast, (_, x) => {
+    // Ann and Bob are O1's buyer and O2's buyer：谁对谁？
+    if (x?.t === 'apply' && x.subj.t === 'list' && x.subj.op === 'and' && !x.subj.all && !x.subj.none && x.body.t === 'and' && x.body.xs.every((c: Cond) => c.t === 'cmp' && c.op === '=') && x.body.xs.some((c: Cond, i: number) => i > 0 && c.t === 'cmp' && c.tacit)) throw new Fault('respectively');
+    // is O1's buyer and Bob：一样东西不会同时是两样
+    if (x?.t === 'and' && x.xs.some((c: Cond, i: number) => { const y = x.xs[i - 1] as Cond | undefined; return y?.t === 'cmp' && y.op === '=' && c.t === 'cmp' && c.tacit && c.op === '=' && ['name', 'ref'].includes(c.b.t); })) throw new Fault('one-thing');
     const { rel, noun } = (x && typeof x === 'object' ? x : {}) as { rel?: Cond; noun?: Noun };
     if (!rel || !noun) return x;
     const xs = [rel, ...(rel.t === 'and' || rel.t === 'or' ? rel.xs : [])];
@@ -1134,8 +1143,25 @@ function aboutWhom(ast: RuleAst | AskAst, lex: Words): void {
       return type?.k === 'obj' ? type.kind : noun.kind;
     };
     if (xs.some((c) => c.who && !lex.animate(about1(c)))) throw new Fault('who-thing', { noun });
+    if (xs.some((c) => c.murky)) throw new Fault('not-what', { noun });
     const some = x.t === 'each' ? xs.find((c) => c.there && c.led) : undefined;
     if (some?.t === 'pred') throw new Fault('there-own', { noun, who: (root(some.args[0]) as Full).noun, pred: some.pred, neg: some.neg });
+    return x;
+  });
+}
+
+/** Ann refers Bob with a shop of Marina：有这家商店的是小安，还是 Bob？Bob 没有商店，才看得清说的是谁。 */
+function withWhom(ast: RuleAst | AskAst, lex: Words): void {
+  const last = (c: Cond): NP | undefined => ('xs' in c ? last(c.xs.at(-1)!) : fields(c).filter((x) => root(x).t !== 'gap').at(-1));
+  JSON.stringify(ast, (_, x) => {
+    const at = x?.t === 'and' && x.joint ? (x.xs as Cond[]).findIndex((c, i) => i > 0 && (c.with || x.with)) : -1;
+    if (at < 0) return x;
+    const [a, b] = [x.xs[at - 1], x.xs[at]] as [Cond, Cond];
+    const own = b.t === 'and' ? b.xs[0] : b;
+    const who = last(a);
+    if (own.t !== 'cmp' || own.a.t !== 'attr' || !who || !['name', 'ref', 'attr'].includes(who.t)) return x;
+    const of = who.t === 'name' ? lex.names.get(who.id)!.kind : who.t === 'ref' ? who.noun?.kind : who.t === 'attr' ? (lex.attrs.get(who.attr)!.type as { kind?: Id }).kind : undefined;
+    if (!of || lex.overlap(of, lex.attrs.get(own.a.attr)!.of)) throw new Fault('with-whom', { who, attr: own.a.attr });
     return x;
   });
 }
@@ -1188,6 +1214,7 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
   if (ast.t === 'rule') for (const x of ast.then) if (x.mode === 'must') countPer(x.c);
   heaped(ast, lex);
   aboutWhom(ast, lex);
+  withWhom(ast, lex);
   whoseCount(ast);
   twice(ast, (a, b) => lex.overlap(a, b));
   const e = new Expand(ast, lex);

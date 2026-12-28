@@ -513,3 +513,9 @@ ${text}`);
   assert.deepEqual(why('If a customer places an order and the order is late and the order is damaged, then the customer is a member. Why is Ann not a member?'), ['Nothing makes it so.\n· Sentence 12 would need: O2 is damaged.']);
   assert.deepEqual(why('Why is every order that Dan places late? Why is every order that Ann places late? Why is no order damaged?'), ['Because Dan places no order.', 'It is not so.\n· O1 is not late.', 'Nothing in the text makes any of them so.']);
 });
+
+test('名字里自己带着 and、“和”的，和别的排在一起时括起来', () => {
+  const p = compile(`A shop is a kind of thing. A shop can be open. "Tom and Jerry" is a shop. Lee is a shop. "Tom and Jerry" is open. Lee is open.
+Which shops are open? How many shops are open?`);
+  assert.deepEqual(judge(p).answers.map((a) => a.text), ['“Tom and Jerry” and Lee.', '2.']);
+});

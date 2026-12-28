@@ -9,7 +9,7 @@ import type { Lexicon } from './lexicon.ts';
 import type { Ast, Cond, Id, NP } from './types.ts';
 
 type List = Extract<NP, { t: 'list' }>;
-type Words = Pick<Lexicon, 'attrs' | 'preds' | 'verb'>;
+type Words = Pick<Lexicon, 'attrs' | 'preds' | 'verb' | 'animate'>;
 const MAX = 24;
 
 /** 每一种接法各成一句。头一种是照紧挨着的那个词接的。说的是上级时，写成“其上级是主管的员工”；叠着几个定语时，说在外面的才够得着上级。 */
@@ -28,9 +28,11 @@ export function hung(ast: Ast, lex: Words): Ast[] {
     let at: NP = { t: 'gap' };
     for (const attr of path) {
       at = { t: 'attr', attr, of: at };
-      if (lex.attrs.get(attr)!.type.k !== 'obj') continue;
+      const { type } = lex.attrs.get(attr)!;
+      if (type.k !== 'obj') continue;
       const who = at;
-      loose.forEach((_, k) => out.push({ ...n, rel: join(xs.map((x) => (loose.slice(0, k + 1).includes(x) ? about(x, who)! : x))) } as NP));
+      // the room of every visitor who is late：who 说的是人，不会是房间
+      loose.forEach((_, k) => (type.kind && !lex.animate(type.kind) && loose.slice(0, k + 1).some((x) => x.who)) || out.push({ ...n, rel: join(xs.map((x) => (loose.slice(0, k + 1).includes(x) ? about(x, who)! : x))) } as NP));
     }
     return out.map((y) => path.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), y));
   };

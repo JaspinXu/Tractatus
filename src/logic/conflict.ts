@@ -829,7 +829,10 @@ function describe(p: Program, w: World, b: { things: Thing[]; told: Told[] }, la
   }
   const letters = new Map<V, string>();
   const own = made.filter((t) => !roles.has(t.v));
-  for (const t of own) if (own.filter((u) => u.kind === t.kind).length > 1) letters.set(t.v, 'ABCDEFGHJKLMNPQRSTUVWXYZ'[letters.size]);
+  // 已经有人叫“甲”了，就不能再拿它当字母
+  const taken = new Set([...p.lex.names.values()].flatMap((n) => Object.values(n.forms)));
+  const free = [...'ABCDEFGHJKLMNPQRSTUVWXYZ'].filter((x, i) => !taken.has(x) && !taken.has('甲乙丙丁戊己庚辛壬癸'[i]));
+  for (const t of own) if (own.filter((u) => u.kind === t.kind).length > 1) letters.set(t.v, free[letters.size]);
   const seen = new Set<V>();
   const alias = (v: V): NP | undefined => {
     const t = made.find((x) => x.v === v);

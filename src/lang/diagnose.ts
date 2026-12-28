@@ -606,7 +606,7 @@ const theOne: Check = (x) => {
 
 /** 老周是不是机长。老周是不是机长吗？请假的机长不可以执飞 F1。 */
 const fixedWords: Check = (x) => {
-  const at = x.find('是不是');
+  const at = x.toks.findIndex((_, i) => x.has(i, '是不是') && x.toks[i - 1]?.s !== '凡');
   if (at >= 0 && (x.end !== '?' || x.toks.at(-1)?.s === '吗')) return new Fault('phrase', { word: '是不是', trap: WHETHER[x.end === '?' ? 'twice' : 'said'] }, at);
   const no = x.find('不可以');
   return no >= 0 ? new Fault('trap', { word: '不可以', trap: TRAPS.zh.find((y) => y.words.includes('不可以'))! }, no) : undefined;

@@ -120,6 +120,9 @@ A unit is part of the meaning: 30 is not 30 days. Seconds, minutes, hours, days 
 1 cent is 0.01 SGD. = 1 分是 0.01 新元。
 ```
 
+`before`、`after`、`later than` / 早于、晚于，说的是日子。几天、多少钱，用“超过”“低于”。
+`before`, `after` and `later than` are for dates. For days or money, write `more than` or `less than`.
+
 **2.4** 给一个值起名字。
 A value can be given a name.
 
@@ -228,6 +231,9 @@ When one sentence counts two things, the second must say in full which ones it c
 **3.23** “有”没说两者是什么关系，所以“每个顾客都有 3 个订单”不收：写出动词。世上有没有这样东西，英文写 `there is`；中文写“有、没有”，前面已经说到了谁，就写“存在、不存在”，因为中文的主语可以省，“且没有任何订单”听着也像是那一位没有。
 “Has” does not say how the two are related, so “every customer has 3 orders” is not accepted: write the verb. For whether there are any at all, English writes `there is`. Chinese writes 有 or 没有, and once somebody has been mentioned 存在 or 不存在, because a Chinese clause can leave its subject out and 没有任何订单 would also sound like that person having none.
 
+“有”说的是有那么一个，“都”说的是好几个全都。两个字碰在一句话里（“有顾客提交的订单都延误”），是有那么一位，他的那些都延误，还是凡是有人提交的都延误？不收。
+有 says there is one, 都 says all of several. Where both turn up (有顾客提交的订单都延误) it could be one customer whose orders are all late, or every order that anybody has placed, so it is refused.
+
 ```tractatus
 If there are at least 2 orders that are damaged, then Ann is a member. = 如果有至少 2 个损坏的订单，则小安是会员。
 If a customer is a member and there is no order that is damaged, then the customer refers Ann. = 如果某顾客是会员，且不存在任何损坏的订单，则该顾客推荐小安。
@@ -333,8 +339,8 @@ Every damaged order Ann places is refundable. = 每个小安提交的损坏订�
 Every order whose total is at least 5 SGD and at most 10 SGD is refundable. = 每个总额不低于 5 新元且不超过 10 新元的订单都是可退款的。
 ```
 
-“the boss of an employee who is a manager”“是主管的员工的上级”：当主管的是这位员工，还是他的上级？词的种类定得下来（“延误的订单的买家”，延误的只能是订单），就照收；定不下来，就不收。
-In “the boss of an employee who is a manager”, who is the manager? Where the kinds of things settle it (“the buyer of an order that is late”: only an order can be late) the sentence is accepted; where they do not, it is refused.
+“the boss of an employee who is a manager”“是主管的员工的上级”：当主管的是这位员工，还是他的上级？词的种类定得下来（“延误的订单的买家”，延误的只能是订单），就照收；定不下来，就不收。`who` 说的是人：“every customer who places an order who is late”里，`who` 紧跟着的是订单，说的却只能是顾客，挂错了地方，也不收。
+In “the boss of an employee who is a manager”, who is the manager? Where the kinds of things settle it (“the buyer of an order that is late”: only an order can be late) the sentence is accepted; where they do not, it is refused. `Who` is for people: in “every customer who places an order who is late” it stands right after the order and can only mean the customer, so it hangs in the wrong place and is refused too.
 
 **3.41** 被动的说法，只要说出了是谁做的，和主动的是一回事；没说是谁，就不收。
 A passive that names the doer says the same as the active. One that leaves the doer out is not accepted.

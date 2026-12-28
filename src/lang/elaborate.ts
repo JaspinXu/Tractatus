@@ -533,7 +533,9 @@ class Elab {
         [a, b] = [nil(a, b.type), nil(b, a.type)];
         this.comparable(c.op, a.type, b.type);
         // 账龄早于 10 天：早晚说的是日子，不是几天
-        if (c.when && a.type.k === 'num') throw new Fault('date-word');
+        if (c.when === 'date' && a.type.k === 'num') throw new Fault('date-word');
+        // due date older than：日子 older 是更早，不是更晚
+        if ((c.when === 'span' && a.type.k !== 'num') || (c.when === 'age' && !(a.type.k === 'num' && a.type.dim === DAY))) throw new Fault('span-word', { date: a.type.k === 'date' });
         // 5 新元必须低于 10 新元：两边都是写定的数，成不成立早就定了
         if (!this.asking && fixed(a.x) && fixed(b.x)) throw new Fault('fixed-already');
         // 借款人是该借款人的贷款：“该借款人”要是说这笔贷款自己的借款人，这话就等于没说。
@@ -648,7 +650,12 @@ class Elab {
     const front = [...vars];
     // 如果小安在 1 号上某个班，则小安不得在 2 号上某个班：禁止的是随便哪个班，条件里说过的那个也算
     for (const x of banned) this.bound.add(x.v);
-    for (const c of r.after ?? []) body.push(this.cond(c, cx));
+    for (const c of r.after ?? []) {
+      // After you refund at most 1 order：什么也没做，就已经是“至多 1 个”了
+      const idle = c.t === 'pred' ? c.args.map(root).find((x) => x.t === 'notall' || (x.t === 'count' && (x.op === '<=' || x.op === '<' || Number(x.n) === 0))) : undefined;
+      if (idle) throw new Fault('idle-step', { noun: (idle as { noun: Noun }).noun });
+      body.push(this.cond(c, cx));
+    }
     if (r.if) body.push(this.cond(r.if, cx));
 
     // “则 A，且 B，除非 C”：C 管两个，还是只管后一个？

@@ -95,7 +95,9 @@ export class Teller {
     return this.lang === 'en' ? s.replace(/^(?:What|Who) (?:is|are) /, '').slice(0, -1) : s.replace(/ ?是(多少|什么|谁|哪个|哪一[^？]*|哪[^？]*)？$/, '');
   }
   list(vs: V[], from?: Term): string {
-    const xs = vs.map((v) => this.value(v, from));
+    // 店名叫 Tom and Jerry：和别的排在一起，就看不出是两家还是三家
+    const murky = this.lang === 'en' ? /,|\b(?:and|or)\b/ : /、|.[和与及或]./;
+    const xs = vs.map((v) => this.value(v, from)).map((x, i) => (vs.length > 1 && this.p.lex.names.has(vs[i]) && murky.test(x) ? this.t(`“${x}”`, `「${x}」`) : x));
     if (this.lang === 'zh') return xs.join('、');
     return listed(xs, 'en');
   }
