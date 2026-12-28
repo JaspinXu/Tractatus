@@ -298,6 +298,8 @@ class Expand {
   /** 一个主语，几个谓语。 */
   private apply(c: Extract<Cond, { t: 'apply' }>, pos: Pos): V<Cond>[] {
     const r = root(c.subj);
+    // No customer may both refer neither Ann nor Bob and place O1：和 may refer neither 一样，绕了两层
+    if ((r.t === 'none' || r.t === 'notall') && neither(c.body)) throw new Fault('list-mixed');
     const put = (y: NP): Cond => ({ ...c, subj: reroot(c.subj, y) });
     const mine = apiece(c.subj);
     if (mine) return this.apart(mine, (y) => ({ ...c, subj: swap(c.subj, mine, y) }), pos);
@@ -891,6 +893,9 @@ function groupings(xs: Cond[], ops: ('and' | 'or')[]): Cond[] {
   };
   return [by('or'), by('and')];
 }
+
+/** 里面有 neither Ann nor Bob。 */
+const neither = (c: Cond): boolean => (c.t === 'and' || c.t === 'or' ? c.xs.some(neither) : c.t === 'pred' && c.args.some((x) => x.t === 'list' && !!x.none));
 
 /** 这句话里头一处“小安和小博”：都算在内的那种说法，和有一个就算的那种。 */
 function listed(c: Cond): [Cond, Cond] | undefined {

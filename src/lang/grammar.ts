@@ -16,15 +16,31 @@ export interface Hit<T> {
 }
 export type P<T> = (c: Ctx, i: number) => Hit<T>[];
 
+/** 一条具名规则在一个位置上的结果。 */
+interface Frame {
+  hits: Hit<unknown>[];
+  /** 还在算；这时候的 hits 只是半成品。 */
+  live: boolean;
+  /** 算它的时候又绕回了自己。 */
+  again: boolean;
+  /** 算它的时候用到了哪些规则的半成品，用的是哪一份。 */
+  on: Map<Frame, Hit<unknown>[]>;
+}
+
 export class Ctx {
   readonly toks: Tok[];
   readonly lex: Lexicon;
-  readonly memo = new Map<string, Map<number, Hit<unknown>[]>>();
+  readonly memo = new Map<string, Map<number, Frame>>();
   /** 正在求的具名规则，由外到内。 */
-  readonly stack: { key: string; hits: Hit<unknown>[]; again: boolean; partial: boolean }[] = [];
+  readonly stack: Frame[] = [];
   /** 走得最远的失败处，以及那里本来可以写什么：报错和自动补全都靠它。 */
   far = -1;
   want = new Set<string>();
+  /**
+   * 你做的事是一步，不是一种情形，所以平常不许说“你退款的订单”。问句问的就是你要做什么，可以说；
+   * 核对一种只说给人看的读法时也可以。
+   */
+  yours = false;
 
   constructor(toks: Tok[], lex: Lexicon) {
     this.toks = toks;
@@ -144,7 +160,8 @@ export function many<T>(p: P<T>, sep: P<unknown>): P<T[]> {
  *
  * 在同一位置又绕回自己（左递归）时，先交出目前已有的结果，外层算完一遍后拿更多的结果再算，直到不再增加。
  * 组合子都是单调的（结果只会多不会少），所以这样迭代得到的就是最小不动点，也就是全部读法。
- * 中途用到了半成品的内层规则不记忆，等外层算定了再重算。
+ * 中途用到了半成品的内层规则也记下来，连同它用的是哪一份半成品：那一份后来没有再长，结果就还算数，
+ * 长了就重算。不这样记，括号套括号的长句里同一处会重算上百遍。
  */
 export function rule<T>(name: string, make: () => P<T>): P<T> {
   const old = RULES.get(name);
@@ -153,30 +170,45 @@ export function rule<T>(name: string, make: () => P<T>): P<T> {
   const parse: P<T> = (c, i) => {
     let row = c.memo.get(name);
     if (!row) c.memo.set(name, (row = new Map()));
+    const outer = c.stack.at(-1);
     const known = row.get(i);
-    if (known) return known as Hit<T>[];
-    const key = `${name}@${i}`;
-    const at = c.stack.findIndex((f) => f.key === key);
-    if (at >= 0) {
-      c.stack[at].again = true;
-      for (const f of c.stack.slice(at + 1)) f.partial = true;
-      return c.stack[at].hits as Hit<T>[];
+    const used = known && (known.live ? new Map([[known, known.hits]]) : pending(known));
+    if (used) {
+      for (const [f, hits] of used) {
+        f.again = true;
+        outer!.on.set(f, hits);
+      }
+      return known!.hits as Hit<T>[];
     }
     p ??= make();
-    const me = { key, hits: [] as Hit<unknown>[], again: false, partial: false };
+    const me: Frame = { hits: [], live: true, again: false, on: new Map() };
+    row.set(i, me);
     c.stack.push(me);
     for (;;) {
       const hits = unique(p(c, i));
-      const more = hits.length > me.hits.length;
+      // 没有再长，就留着原来那一份：里面的规则用的就是它，它们的结果于是都算数
+      if (me.again && hits.length === me.hits.length) break;
       me.hits = hits;
-      if (!me.again || !more) break;
+      if (!me.again) break;
     }
     c.stack.pop();
-    if (!me.partial) row.set(i, me.hits);
+    me.live = false;
+    me.on.delete(me);
+    for (const [f, hits] of me.on) outer!.on.set(f, hits);
     return me.hits as Hit<T>[];
   };
   RULES.set(name, { parse, build: () => void (p ??= make()) });
   return parse;
+}
+
+/** 算完的结果还算数吗？算数就交出它依赖的、还在长的那几条；用过的半成品后来又长了，就不算数了。 */
+function pending(f: Frame, out: Frame['on'] = new Map()): Frame['on'] | undefined {
+  for (const [on, hits] of f.on) {
+    if (on.hits !== hits) return undefined;
+    if (on.live) out.set(on, hits);
+    else if (!pending(on, out)) return undefined;
+  }
+  return out;
 }
 
 function unique<T>(hits: Hit<T>[]): Hit<T>[] {

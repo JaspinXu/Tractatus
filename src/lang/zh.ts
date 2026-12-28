@@ -296,6 +296,8 @@ const every1: P<NP> = alt(seq([those, ALL], (x) => x), seq([words('凡是', '凡
 /** 所有订单都……：有了“都”，说的就是每一个。 */
 const eachOf = (x: NP): NP => { const r = root(x); return r.t === 'each' && r.all ? reroot(x, { t: 'each', noun: r.noun, ...(r.rel && { rel: r.rel }) }) : x; };
 const subject = (s: NP) => s.t !== 'you';
+/** 当得了主语的；“你”只在问句里当得了。 */
+const able = (p: P<NP>): P<NP> => (c, i) => p(c, i).filter((h) => c.yours || subject(h.v));
 
 /** skip 是从句里挖掉的空位。“把”跟着宾语走：把订单寄到地址，Marina 寄到家的订单。 */
 function pattern(all: Part[], skip?: number, loose = false): P<NP[]> {
@@ -456,7 +458,7 @@ const doer: P<NP> = rule('zh.DOER', () => {
   // 会员或学生提交的、小安或会员提交的
   const one = alt(only(np1, (x) => x.t === 'name'), map(N, (n): NP => ({ t: 'new', some: 'bare', ...n })));
   // 你编辑的文件：你做的事是一步，不是一种状态
-  return alt(only(np1, subject), several, named, bare, only(names(one, SEP, 'and'), (x) => x.t === 'list' && x.xs.some((y) => y.t !== 'name')));
+  return alt(able(np1), several, named, bare, only(names(one, SEP, 'and'), (x) => x.t === 'list' && x.xs.some((y) => y.t !== 'name')));
 });
 /** O1 是小安提交的：说的就是小安提交 O1。先说的是 O1，后说的是小安。 */
 const by: P<Cond> = rule('zh.BY', () => bind(doer, (one) => seq([all(one), gapped], (a, c): Cond => {
@@ -602,7 +604,7 @@ const clauseOf = (ok: (s: NP) => boolean): P<Cond> => alt(
   seq([words('有', '有一个'), N, vp], (_, n, b) => led(fill(b, { t: 'new', some: 'there', ...n }))),
   seq([words('存在', '存在一个'), N, vp], (_, n, b) => fill(b, { t: 'new', some: 'there', ...n })),
 );
-const clause: P<Cond> = rule('zh.CLAUSE', () => clauseOf(subject));
+const clause: P<Cond> = rule('zh.CLAUSE', () => (c, i) => clauseOf(c.yours ? () => true : subject)(c, i));
 
 function S_(c: Ctx, i: number) { return S(c, i); }
 /** 有……、没有……；“存在、不存在”说的一定是世上有没有，不会是谁有。 */
@@ -703,7 +705,7 @@ const must: P<Concl> = map(alt<Concl>(
 
 /** 则对于每个顾客乙，…… */
 const forEvery: P<Concl> = seq(
-  [kw('对于每个'), eachOne, kw(','), (c: Ctx, i: number) => concl(c, i)],
+  [kw('对于每个'), eachOne, kw(','), alt((c: Ctx, i: number) => concl(c, i), (c: Ctx, i: number) => map(orClaim, ([x]) => x)(c, i))],
   (_, { noun, letter, such }, __, x) => ({ mode: x.mode, c: { t: 'such', all: true, noun, letter, ...(such && { when: such }), body: x.c } }),
 );
 const concl: P<Concl> = rule('zh.CONCL', () => alt(forEvery, map(alt(clause, there, only(such, (c) => c.t === 'such' && !c.all)), (c): Concl => ({ mode: 'is', c })), map(block, (c): Concl => ({ mode: 'is', c })), must, order));
@@ -821,7 +823,7 @@ const answer: P<AnswerAst> = alt<AnswerAst>(
 );
 
 export function parse(c: Ctx, end: '.' | '?', afterAsk: boolean): Ast[] {
-  if (end === '?') return whole(question, c);
+  if (end === '?') return (c.yours = true), whole(question, c);
   return [...(afterAsk ? whole(answer, c) : []), ...whole(statement, c)];
 }
 
@@ -983,6 +985,9 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
     const places: { type: Type; letter?: string }[] = [{ type: subject, ...(subjLetter && { letter: subjLetter }) }];
     let lit: Tok[] = [];
     const flush = () => {
+      // 顾客可以必须……：把要求写进动词里了
+      const must = lit.findIndex((x, k) => ['必', '不'].includes(x.s) && ['须', '得'].includes(lit[k + 1]?.s) && x.k !== 'text');
+      if (must >= 0) throw new Fault('bad-word', { word: join(lit.slice(must, must + 2)) }, t.indexOf(lit[must]));
       if (lit.length) parts.push({ lit: join(lit) });
       lit = [];
     };
@@ -1011,6 +1016,9 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
         continue;
       }
       if (x.k === 'num' || x.k === 'date') throw new Fault('value-in-definition', { word: x.raw }, i);
+      // 顾客可以推荐小安：说的是能推荐顾客，不是另立一个词叫“推荐小安”。一个字的名字不算（家：搬家）
+      const who = x.k === 'text' ? undefined : lex.nameWords(t, i).find((h) => h.i - i > 1 || !/\p{Script=Han}/u.test(x.raw));
+      if (who) throw new Fault('value-in-definition', { word: join(t.slice(i, who.i)) }, i);
       if (x.k === 'punct' || x.k === 'bullet') throw new Fault('bad-word', { word: x.raw }, i);
       lit.push(x);
       i++;
@@ -1234,14 +1242,7 @@ export class SayZh {
 
   clause(c: Cond, indent = '', list = false): string {
     if (c.t === 'there') return c.np.t === 'none' ? `${this.hasNo(c)}任何${this.full(c.np)}` : c.np.t === 'new' && !c.np.letter ? `${this.has(c)}一个${this.full(c.np)}` : `${this.has(c)}${this.some(c.np)}`;
-    if (c.t === 'such') {
-      const who = `${this.noun(c.noun)}${this.letter(c.letter)}`;
-      const body = this.cond(c.body, indent, list);
-      if (c.all) return `对于每个${this.given(c)}${who}，${body}`;
-      const one = c.op === '>=' && c.n === '1';
-      const none = c.op === '<=' && c.n === '0';
-      return `${none ? `${this.hasNo(c)}任何` : `${this.has(c)}${one ? '一个' : `${COUNT[c.op!]} ${c.n} 个`}`}${who}使得${body}`;
-    }
+    if (c.t === 'such') return this.suchThat(c, this.cond(c.body, indent, list));
     if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'mixed') throw new Unsayable();
     const s = this.subject(c);
     const body = c.t === 'apply' ? c.body : c;
@@ -1259,6 +1260,14 @@ export class SayZh {
     return glue(this.np(s), `${q === 'each' || q === 'notall' ? '都' : ''}${this.vp(body)}`);
   }
 
+  private suchThat(c: Cond & { t: 'such' }, body: string): string {
+    const who = `${this.noun(c.noun)}${this.letter(c.letter)}`;
+    if (c.all) return `对于每个${this.given(c)}${who}，${body}`;
+    const one = c.op === '>=' && c.n === '1';
+    const none = c.op === '<=' && c.n === '0';
+    return `${none ? `${this.hasNo(c)}任何` : `${this.has(c)}${one ? '一个' : `${COUNT[c.op!]} ${c.n} 个`}`}${who}使得${body}`;
+  }
+
   cond(c: Cond, indent = '', list = false): string {
     if (c.t !== 'and' && c.t !== 'or' && c.t !== 'nor') return this.clause(c, indent, list);
     const flat = (x: Cond) => x.t !== 'such' && x.t !== 'and' && x.t !== 'or' && x.t !== 'nor' && !(x.t === 'apply' && (x.body.t === 'and' || x.body.t === 'or') && x.body.t !== c.t);
@@ -1271,7 +1280,7 @@ export class SayZh {
   inline(c: Cond): string {
     if (c.t === 'and' || c.t === 'or') return c.xs.map((x) => (x.t === 'and' || x.t === 'or' || x.t === 'such' ? `（${this.inline(x)}）` : this.inline(x))).join(c.t === 'and' ? '，且' : '，或');
     if (c.t === 'nor') throw new Unsayable();
-    return this.clause(c);
+    return c.t === 'such' ? this.suchThat(c, c.body.t === 'and' || c.body.t === 'or' ? `（${this.inline(c.body)}）` : this.inline(c.body)) : this.clause(c);
   }
 
   private given(c: Cond & { t: 'such' }): string { return c.when ? `使得（${this.inline(c.when)}）的` : ''; }

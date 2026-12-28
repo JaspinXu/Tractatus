@@ -274,6 +274,20 @@ test('没做到的要求，说出来的话和缺的那件事是同一个意思',
   assert.deepEqual(said('每个员工都必须批准每个订单。', 'Eve 批准 O1。'), ['Eve 没有批准 O2。']);
 });
 
+test('不许再提交的是别的订单：并进长句里，也不把刚提交的那张算作违反', () => {
+  const broken = (rule: string, facts: string) => judge(compile(`A customer is a kind of thing. An order is a kind of thing. A customer can place an order. An order can be late. Ann is a customer. O1 and O2 are orders. O2 is late.
+${facts}
+${rule}`)).broken.map((x) => x.text);
+  for (const rule of [
+    'If a customer places an order, then the customer must not place orders.',
+    'If a customer places an order, then the customer must not place orders and O2 must be late.',
+    'If a customer places an order, then the customer must place no order and O2 must be late.',
+  ]) {
+    assert.deepEqual(broken(rule, 'Ann places O1.'), [], rule);
+    assert.ok(broken(rule, 'Ann places O1. Ann places O2.').length > 0, rule);
+  }
+});
+
 test('起什么名字都行，叫 constructor、toString 也只是一个词', () => {
   for (const w of ['constructor', 'toString', 'hasOwnProperty', '__proto__', 'valueOf']) {
     const p = compile(`A ${w} is a kind of thing. = 构造器是一种事物。\nX1 is a ${w}.\nA ${w} can be ready. = 构造器可以是就绪的。\nX1 is ready.\nIs X1 ready?`);
@@ -352,5 +366,16 @@ ${rule}`)).broken.map((x) => x.text);
   // 真违反了的，照样报出来
   assert.equal(broken('Every customer must be a member or refer neither Ann nor Bob.', 'Ann refers Bob.').length, 1);
   assert.equal(broken('No customer may both refer Ann and be referred by Bob.', 'Cat refers Ann. Bob refers Cat.').length, 1);
-  assert.ok(broken('It must hold that for every customer A, for every customer B, B does not refer A or A does not refer B.', 'Ann refers Bob. Bob refers Ann.').length > 0);
+  assert.equal(broken('It must hold that for every customer A, for every customer B, B does not refer A or A does not refer B.', 'Ann refers Bob. Bob refers Ann.').length, 1);
+});
+
+test('两位可以对调的要求，同一处违反只报一遍', () => {
+  const broken = (rule: string, facts: string) => judge(compile(`A person is a kind of thing. A person can trust a person. Ann, Bob and Cat are people.
+${facts}
+${rule}`)).broken.map((x) => x.text);
+  const both = 'For every person A and every person B, it must hold that A does not trust B or B does not trust A.';
+  assert.equal(broken(both, 'Ann trusts Bob. Bob trusts Ann.').length, 1);
+  // 两处就是两处；只有一头的，也还是各报各的
+  assert.equal(broken(both, 'Ann trusts Bob. Bob trusts Ann. Bob trusts Cat. Cat trusts Bob.').length, 2);
+  assert.equal(broken('No person may trust a person.', 'Ann trusts Bob. Bob trusts Ann.').length, 2);
 });

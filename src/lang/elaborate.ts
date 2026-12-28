@@ -111,6 +111,17 @@ function others(f: Form): Form | undefined {
   return apart.length ? and(...apart, ...ways.reduce<Form[][]>((out, xs) => out.flatMap((a) => xs.map((x) => [...a, x])), [[]]).map((fs) => or(...fs))) : undefined;
 }
 
+/** 条件里已经说了该顾客不是小安，结论里就不用再带着“不是小安”。 */
+function given(premise: Form, f: Form): Form {
+  const pair = (x: Extract<Form, { t: 'cmp' }>) => [x.a, x.b].map((y) => JSON.stringify(y)).sort().join();
+  const known = new Set(pieces(premise).flatMap((x) => (x.t === 'cmp' && x.op === '!=' ? [pair(x)] : [])));
+  if (!known.size) return f;
+  const go = (x: Form): Form =>
+    x.t === 'and' ? and(...x.fs.filter((y) => !(isAuto(y) && known.has(pair(y as Extract<Form, { t: 'cmp' }>)))).map(go))
+    : x.t === 'or' ? { ...x, fs: x.fs.map(go) } : x;
+  return go(f);
+}
+
 /** 列在一起的几条结论里，“没有延误的订单损坏”和“每个延误的订单都不损坏”是一回事，写成同一个样子。 */
 const swept = (f: Form): Form =>
   f.t === 'num' && f.op === '<=' && f.n === '0' && f.f.t !== 'true' ? swept({ t: 'all', v: f.v, kind: f.kind, when: f.when, f: not(f.f) }) : f.t === 'all' ? { ...f, f: swept(f.f) } : f;
@@ -584,8 +595,8 @@ class Elab {
           f = not(f.f);
         } else if (others(f)) {
           f = others(f)!;
-        } else if (f.t === 'or' && f.fs.some(same) && !(mode === 'must' && f.fs.every(same))) {
-          // “甲就是乙，或者……”：如果甲不是乙，则……
+        } else if (f.t === 'or' && r.then.length === 1 && f.fs.some(same) && !f.fs.every(same)) {
+          // “甲就是乙，或者……”：如果甲不是乙，则……。还有别的结论时不能这样挪，不然别的结论也平白多了个“甲不是乙”
           body.push(...f.fs.filter(same).map((x): Form => ({ ...x, op: '!=' } as Form)));
           f = or(...f.fs.filter((x) => !same(x)));
         } else break;
@@ -599,6 +610,8 @@ class Elab {
       for (const y of parts.filter(isAuto)) {
         const own = said.flatMap((x, i) => (meets(x, y) ? [i] : []));
         if (own.length) own.forEach((i) => apart[i].push(y));
+        // 只有这一个结论，算进条件里也一样；还有别的结论，就只跟着这一个
+        else if (r.then.length > 1) apart.forEach((x) => x.push(y));
         else body.push(y);
       }
       return said.map((x, i) => claim(mode, x, apart[i]));
@@ -611,9 +624,20 @@ class Elab {
       const as = (f: Form) => JSON.stringify(f).replaceAll(`"v":"${x.v}"`, `"v":"${y.v}"`);
       if (x !== y && concls.some(({ f }) => f.t === 'not' && body.flatMap((b) => (b.t === 'and' ? b.fs : [b])).some((b) => b.t === 'pred' && JSON.stringify(b) === as(f.f)))) body.push({ t: 'cmp', op: '!=', a: { t: 'var', v: x.v }, b: { t: 'var', v: y.v }, auto: true });
     }
+    // 几个结论并在一句里，“一个订单都不得提交”说在结论里头，也是这样
+    const met = body.flatMap(pieces).filter((b) => b.t === 'pred').map((b) => JSON.stringify(b));
+    const another = (f: Form): Form => {
+      if (f.t === 'and' || f.t === 'or') return { ...f, fs: f.fs.map(another) };
+      const no = f.t === 'all' && f.f.t === 'not' ? f.f.f : f.t === 'num' && f.op === '<=' && f.n === '0' ? f.f : undefined;
+      if (no?.t !== 'pred' || (f.t !== 'all' && f.t !== 'num')) return f;
+      const same = vars.filter((y) => y.v !== f.v && met.includes(JSON.stringify(no).replaceAll(`"v":"${f.v}"`, `"v":"${y.v}"`)));
+      return same.length ? { ...f, when: and(f.when, ...same.map((y): Form => ({ t: 'cmp', op: '!=', a: { t: 'var', v: f.v }, b: { t: 'var', v: y.v }, auto: true }))) } : f;
+    };
+    if (r.then.length > 1 || concls.length > 1) concls.forEach((c) => { c.f = another(c.f); });
     if (r.unless) body.push(not(this.local(r.unless, { bind: null })));
     // “每个顾客都推荐小安且推荐小博”拆开以后是两条，各成一个结论
-    const sense: Sense = { t: 'rule', vars, body: settled(and(...body)), concls: settled(concls).flatMap((c) => pieces(c.f).map((f) => ({ ...c, f }))) };
+    const premise = settled(and(...body));
+    const sense: Sense = { t: 'rule', vars, body: premise, concls: settled(concls).flatMap((c) => pieces(c.f).map((f) => ({ ...c, f: given(premise, f) }))) };
     this.guards(sense);
     return sense;
   }

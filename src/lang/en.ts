@@ -505,7 +505,7 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
     const some = alt(map(only(np1, (s) => s.np.t === 'name'), (s) => s.np), seq([A, N('sg')], (_, n): NP => ({ t: 'new', ...n })));
     const mixed = map(only(names(some, conj), (x) => x.t === 'list' && x.xs.some((y) => y.t !== 'name')), (x): Sub => ({ np: x, pl: x.t === 'list' && x.op === 'and' }));
     // a file that you edit：你做的事是一步，不是一种状态
-    const clauseWithout = bind(alt(only(np1, subject), several, mixed), (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)));
+    const clauseWithout = bind(alt(able(np1), several, mixed), (s) => map(gapped(s.pl ? 'pl' : 'sg'), (c) => withSubject(c, s.np)));
     // every order that Ann places and Bob places：两人都有份的，还是有一人就算？
     const both = (c: Cond): Cond => {
       const xs = c.t === 'and' ? c.xs : [];
@@ -546,7 +546,9 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
 }
 
 const subject = (s: Sub) => s.np.t !== 'you';
-const clause: P<Cond> = rule('en.CLAUSE', () => bind(only(np2, subject), (s) => map(vp(s.pl ? 'pl' : 'sg'), (c) => fill(c, s.np))));
+/** 当得了主语的；“你”只在问句里当得了。 */
+const able = (p: P<Sub>): P<Sub> => (c, i) => p(c, i).filter((h) => c.yours || subject(h.v));
+const clause: P<Cond> = rule('en.CLAUSE', () => bind(able(np2), (s) => map(vp(s.pl ? 'pl' : 'sg'), (c) => fill(c, s.np))));
 
 function S_(c: Ctx, i: number) { return S(c, i); }
 const some = (s: Sub) => s.np.t === 'new' || s.np.t === 'none' || s.np.t === 'count';
@@ -613,7 +615,7 @@ const must: P<Concl> = alt(
 );
 
 /** then for every customer B, … */
-const forEvery: P<Concl> = seq([kw('for every'), noun('sg'), letter, opt(suchThat), kw(','), (c: Ctx, i: number) => concl(c, i)], (_, noun, letter, when, __, x) => ({ mode: x.mode, c: { t: 'such', all: true, noun, letter, ...(when && { when }), body: x.c } }));
+const forEvery: P<Concl> = seq([kw('for every'), noun('sg'), letter, opt(suchThat), kw(','), alt((c: Ctx, i: number) => concl(c, i), (c: Ctx, i: number) => map(orClaim, ([x]) => x)(c, i))], (_, noun, letter, when, __, x) => ({ mode: x.mode, c: { t: 'such', all: true, noun, letter, ...(when && { when }), body: x.c } }));
 const concl: P<Concl> = rule('en.CONCL', () => alt(forEvery, map(alt(clause, there, only(such, (c) => c.t === 'such' && !c.all)), (c): Concl => ({ mode: 'is', c })), map(block, (c): Concl => ({ mode: 'is', c })), must, order));
 /** “A or B”不能断言，但要读得懂，才说得出为什么不能。 */
 const orClaim: P<Concl[]> = map(only(S, (c) => c.t === 'or' || c.t === 'mixed'), (c) => [{ mode: 'is', c }]);
@@ -741,7 +743,7 @@ const answer: P<AnswerAst> = alt<AnswerAst>(
 );
 
 export function parse(c: Ctx, end: '.' | '?', afterAsk: boolean): Ast[] {
-  if (end === '?') return whole(question, c);
+  if (end === '?') return (c.yours = true), whole(question, c);
   return [...(afterAsk ? whole(answer, c) : []), ...whole(statement, c)];
 }
 
@@ -933,6 +935,9 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
       }
       if (open && !(lit[0] === 'be' && !parts.length && lit.length === 1)) throw new Fault('undefined', { word: t[i + 1]?.raw ?? '?', place: true }, i + 1);
       if (x.k === 'num' || x.k === 'date' || x.k === 'text') throw new Fault('value-in-definition', { word: x.raw }, i);
+      // A customer can refer Ann：说的是能推荐顾客，不是另立一个词叫 refer Ann
+      const [who] = lex.nameWords(t, i);
+      if (who) throw new Fault('value-in-definition', { word: raw(i, who.i) }, i);
       if (x.k === 'punct' || x.k === 'bullet' || (RESERVED.has(x.s) && !open && x.s !== 'the')) throw new Fault('bad-word', { word: x.raw }, i);
       lit.push(x.raw);
       i++;
@@ -1022,7 +1027,8 @@ export class Say {
       }
       case 'calc': {
         // 先加后减、几成写在最后，不用括号也只有一种算法
-        const bare = (y: NP, i: number) => (x.op === '-' && !i && y.t === 'calc' && y.op === '+') || ((x.op === '+' || x.op === '-') && i === x.xs.length - 1 && y.t === 'part');
+        // (A + 10% of B) - 2：不括起来，10% 就可能是 B - 2 的
+        const bare = (y: NP, i: number) => (x.op === '-' && !i && y.t === 'calc' && y.op === '+' && y.xs.at(-1)!.t !== 'part') || ((x.op === '+' || x.op === '-') && i === x.xs.length - 1 && y.t === 'part');
         return x.xs.map((y, i) => ((y.t === 'calc' || y.t === 'part') && !bare(y, i) ? `(${this.np(y)})` : this.np(y))).join(` ${x.op === '*' ? '×' : x.op} `);
       }
       case 'part': return `${Rat.of(x.n).mul(Rat.of(100)).show()}% of ${this.np(x.of)}`;
@@ -1129,18 +1135,19 @@ export class Say {
 
   clause(c: Cond, indent = '', list = false): string {
     if (c.t === 'there') return `there ${this.plural(c.np) ? 'are' : 'is'} ${this.np(c.np)}`;
-    if (c.t === 'such') {
-      const n = this.noun(c.noun);
-      const body = this.cond(c.body, indent, list);
-      if (c.all) return `for every ${n} ${c.letter}${this.given(c)}, ${body}`;
-      const one = c.op === '>=' && c.n === '1';
-      const none = c.op === '<=' && c.n === '0';
-      if (one || none) return `there is ${none ? 'no' : article(n)} ${n} ${c.letter} such that ${body}`;
-      return `there ${c.n === '1' ? 'is' : 'are'} ${this.np({ t: 'count', op: c.op!, n: c.n!, noun: c.noun })} ${c.letter} such that ${body}`;
-    }
+    if (c.t === 'such') return this.suchThat(c, this.cond(c.body, indent, list));
     if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'mixed') throw new Unsayable();
     const s = this.subject(c);
     return `${this.np(s)} ${this.vp(c.t === 'apply' ? c.body : c, this.plural(s) ? 'pl' : 'sg', root(s).t === 'none')}`;
+  }
+
+  private suchThat(c: Cond & { t: 'such' }, body: string): string {
+    const n = this.noun(c.noun);
+    if (c.all) return `for every ${n} ${c.letter}${this.given(c)}, ${body}`;
+    const one = c.op === '>=' && c.n === '1';
+    const none = c.op === '<=' && c.n === '0';
+    if (one || none) return `there is ${none ? 'no' : article(n)} ${n} ${c.letter} such that ${body}`;
+    return `there ${c.n === '1' ? 'is' : 'are'} ${this.np({ t: 'count', op: c.op!, n: c.n!, noun: c.noun })} ${c.letter} such that ${body}`;
   }
 
   /** 条件：同一种连词写在一行；一混用就改成逐条列出。 */
@@ -1156,7 +1163,7 @@ export class Say {
   inline(c: Cond): string {
     if (c.t === 'and' || c.t === 'or') return c.xs.map((x) => (x.t === 'and' || x.t === 'or' || x.t === 'such' ? `(${this.inline(x)})` : this.inline(x))).join(` ${c.t} `);
     if (c.t === 'nor') throw new Unsayable();
-    return c.t === 'such' ? this.clause({ ...c, body: { t: 'and', xs: [c.body] } }).replace(/all of these hold:\n- /, '') : this.clause(c);
+    return c.t === 'such' ? this.suchThat(c, c.body.t === 'and' || c.body.t === 'or' ? `(${this.inline(c.body)})` : this.inline(c.body)) : this.clause(c);
   }
 
   private given(c: Cond & { t: 'such' }): string { return c.when ? ` such that (${this.inline(c.when)})` : ''; }

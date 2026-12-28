@@ -357,6 +357,20 @@ then the order is refundable.`,
   // 表里的一项说了两样，就是两条
   ['All of these hold:\n- every customer refers Ann and refers Bob\n- O1 is late.', '以下各项都成立：\n- 每个顾客都推荐小安\n- 每个顾客都推荐 Bob\n- O1 延误。'],
   ['For every order, Ann must refer no customer that Marina does not offer the order to and must not refer Bob.', '对于每个订单，必须满足：以下各项都成立：\n- 对于每个使得（Marina 没有给甲提供该订单）的顾客甲，小安没有推荐甲\n- 小安没有推荐 Bob。'],
+  // 做完的那一步说的是每一个，后面有两件事或者“除非”
+  ['After you refund every order that is late, do not refund O1 or O2, unless O1 is damaged.', '在你为每个延误的订单退款之后，不要为 O1 或 O2 退款，除非 O1 是损坏的。'],
+  ['After you refund at least 2 orders, do not refund O1 or O2, unless O1 is damaged.', '在你为至少 2 个订单退款之后，不要为 O1 或 O2 退款，除非 O1 是损坏的。'],
+  // 问句里，你要做的事也可以当成一种情形来说
+  ['Which customers place an order that you refund?', '你为哪些顾客提交的订单甲退款？'],
+  ['How many customers place an order that you do not refund?', '多少个顾客甲使得有一个订单乙使得甲提交乙，且你没有为乙退款？'],
+  ['Is there an order that Ann places and that you refund?', '你为小安提交的任何订单退款吗？'],
+  // 双重否定：小安推荐不了自己，所以说的是小安以外的人；听不出来的地方就写明
+  ['For every customer, if the customer is not Ann, then it must hold that the customer refers Ann or the customer does not place O1.', '任何顾客都不得（没有推荐小安且提交 O1）。'],
+  // 算式里几成写在中间，要括起来
+  ["O1's total must be at least (O2's total + 10% of the total of O1) - 2 SGD.", 'O1 的总额必须不低于 O2 的总额 + (O1 的总额的 10%) - 2 新元。'],
+  ['For every customer, if all of these hold:\n- the customer is Ann or the customer is Bob\n- there is no order\nthen the customer refers Ann.', '如果某顾客是小安或 Bob，且不存在任何订单，则该顾客推荐小安。'],
+  // “必须是小安，或是会员”只说这一个结论，不会漏进另一个
+  ['If a customer places O1, then the customer must be Ann or be a member and O2 is late.', '如果某顾客提交 O1，则该顾客必须是小安或是会员，且 O2 延误。'],
   // 说的是它们的数量
   ['The number of orders that Ann places must be at most 5.', '小安提交的订单不得超过 5 个。'],
   ['The number of orders that Ann places must be at most 5.', '小安提交的订单的数量不得超过五个。'],

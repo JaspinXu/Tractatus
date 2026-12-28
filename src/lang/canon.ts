@@ -264,7 +264,7 @@ function lowered(s: Extract<Sense, { t: 'rule' }>, overlap: (a: Id, b: Id) => bo
 }
 
 /** 一句话最直白的说法。 */
-export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list = false, style: Style = 'in', lettered = false, order: 'tail' | 'shared' | 'boxed' = 'tail'): RuleAst | AskAst {
+export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list = false, style: Style = 'in', lettered = false, order: 'tail' | 'shared' | 'boxed' = 'tail', apart = false): RuleAst | AskAst {
   if (sense.t !== 'rule' && sense.t !== 'ask') throw new Unsayable();
   const s = spell(sense.t === 'rule' && style === 'in' && !lettered ? lowered(sense, overlap) : sense, style);
   if (s.t === 'rule') {
@@ -279,12 +279,18 @@ export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list 
         return n.letter ? { t: 'ref', letter: n.letter } : { t: 'ref', noun: n.noun };
       },
     };
-    const done = parts(s.body).filter((x) => x.t === 'pred' && x.done);
+    // 你为每个订单退款之后、你为至少 2 个订单退款之后：做完的也可以是几个
+    const step = (x?: Form): boolean => (x?.t === 'pred' ? !!x.done : (x?.t === 'all' || x?.t === 'num') && step(parts(x.f).at(-1)));
+    const done = parts(s.body).filter(step);
     // 结论里的“每个顾客”包括条件里提到的那一个；提到句首就会变成“另外的每个顾客”，所以留在结论里说
     const late = style === 'such' ? s.vars.filter((x) => x.lifted && s.vars.some((y) => y !== x && overlap(x.kind, y.kind))) : [];
     const about = (f: Form) => late.some((x) => mentions(f, x.v));
     const early = s.vars.filter((x) => !late.includes(x));
-    const body = parts(s.body).filter((x) => !isAuto(x) && !done.includes(x) && !about(x));
+    // apart：小安推荐不了自己，所以说的是小安以外的人。平常听得出来；听不出来的，就写明“该顾客不是小安”
+    const besides = s.concls.map((c) => parts(c.when ?? { t: 'true' }).filter(isAuto));
+    if (apart && besides.some((x) => JSON.stringify(x) !== JSON.stringify(besides[0]))) throw new Unsayable();
+    const premises = [...parts(s.body), ...(apart ? besides[0] : [])].filter((x) => apart || !isAuto(x));
+    const body = premises.filter((x) => !done.includes(x) && !about(x));
     // 先说可以引入东西的条件；引不出来的，在句首用“对于每个……”引
     const seen = new Set<string>();
     const intro = (v: string): NP => {
@@ -317,12 +323,12 @@ export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list 
     return {
       t: 'rule',
       ...(all?.length && { all }),
-      ...(done.length && { after: done.map((f) => toCond(f, ref)) }),
+      ...(done.length && { after: done.map((f) => toCond(f, { ...ref, style: 'in' })) }),
       ...(xs.length && { if: xs.length > 1 || list ? { t: 'and', xs, ...(list && { list }) } : xs[0] }),
       then: { tail, shared, boxed }[order](together(s.concls, late.length > 0).map(({ mode, fs }) => ({
         mode,
         c: late.reduceRight<Cond>((c, x, i) => {
-          const when = i === late.length - 1 ? parts(s.body).filter((g) => !isAuto(g) && about(g)).map((g) => toCond(g, ref)) : [];
+          const when = i === late.length - 1 ? premises.filter(about).map((g) => toCond(g, ref)) : [];
           const n = names.get(x.v)!;
           return { t: 'such', all: true, noun: n.noun, letter: n.letter!, ...(when.length && { when: when.length > 1 ? { t: 'and', xs: when } : when[0] }), body: c };
         }, fs.length > 1 ? { t: 'and', list: true, xs: fs.map((f) => toCond(f, ref)) } : toCond(fs[0], ref)),
@@ -336,10 +342,12 @@ export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list 
   if (s.t === 'ask' && s.f && !s.vars.length) {
     const letters = [...LETTERS];
     const names: Names = { style, letters, of: () => { throw new Unsayable(); } };
-    if (!s.free) return { t: 'ask', form: s.form, wide: true, c: toCond(s.f, names) };
+    // 逐条列出，“或”管到哪里就看得清
+    const marked = (c: Cond): Cond => (list ? JSON.parse(JSON.stringify(c), (_, x) => (x?.t === 'and' || x?.t === 'or' ? { ...x, list: true } : x)) : c);
+    if (!s.free) return { t: 'ask', form: s.form, wide: true, c: marked(toCond(s.f, names)) };
     const letter = letters.shift()!;
     const { v, kind } = s.free;
-    return { t: 'ask', form: s.form, c: { t: 'such', ask: s.form as 'which', noun: { kind }, letter, body: toCond(s.f, { ...names, of: (w) => (w === v ? { t: 'ref', letter } : names.of(w)) }) } };
+    return { t: 'ask', form: s.form, c: { t: 'such', ask: s.form as 'which', noun: { kind }, letter, body: marked(toCond(s.f, { ...names, of: (w) => (w === v ? { t: 'ref', letter } : names.of(w)) })) } };
   }
   throw new Unsayable();
 }

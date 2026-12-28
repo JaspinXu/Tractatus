@@ -106,8 +106,11 @@ function unsaid(ast: Ast, lex: Lexicon): Weak | undefined {
   }
   return out;
 }
-/** 说得通、只是还没说清的：指着两样东西，或者一个词组归谁有两说。 */
-const DOUBT = new Set(['two-referents', 'unless-and', 'not-and', 'count-what', 'and-also', 'who-does', 'or-noun', 'one-of-both', 'has-whose', 'list-mixed']);
+/**
+ * 说得通、只是还没说清的：指着两样东西，或者一个词组归谁有两说；还有说得通、只是一句话装不下的（two-in-one）。
+ * 有一种读法是这样的，另外哪怕只剩一种，也要整句退回：悄悄丢掉它，就是替作者选了。
+ */
+const DOUBT = new Set(['two-referents', 'unless-and', 'not-and', 'count-what', 'and-also', 'who-does', 'or-noun', 'one-of-both', 'has-whose', 'list-mixed', 'two-in-one', 'and-or-mix']);
 const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind', 'not-itself', 'same-again', 'not-a-number', 'and-unlike', 'whose']);
 const hasHan = (toks: Tok[]) => toks.some((t) => t.k === 'han');
 export class Program {
@@ -255,7 +258,7 @@ export class Program {
   }
 
   /** 所有读得通的意思，意思相同的只留一个。 */
-  private senses(toks: Tok[], end: '.' | '?', order: Lang[]): { found: Found[]; fault?: Fault; ctx: Ctx } {
+  private senses(toks: Tok[], end: '.' | '?', order: Lang[], yours = false): { found: Found[]; fault?: Fault; ctx: Ctx } {
     const found = new Map<string, Found>();
     let fault: Fault | undefined;
     let main: Ctx | undefined;
@@ -268,6 +271,7 @@ export class Program {
     const afterAsk = this.items.at(-2)?.ast?.t === 'ask';
     for (const lang of order) {
       const ctx = new Ctx(toks, this.lex);
+      ctx.yours = yours;
       main ??= ctx;
       for (const tree of SURFACES[lang].parse(ctx, end, afterAsk)) {
         const weak = unsaid(tree, this.lex);
@@ -293,7 +297,9 @@ export class Program {
               if (!(e instanceof Fault)) throw e;
               // 提到句首以后就指得到了，那么要紧的是新的这一处
               if (i && fault?.code === 'out-of-reach' && e.code !== 'out-of-reach') fault = undefined;
-              blame(e);
+              // “甲或乙且丙，则该订单……”：换一种先后就指不到该订单了。那也是一种读法，不能因此当它没有
+              const mixed = reading.code === 'and-or' && e.code === 'out-of-reach' && ast.t === 'rule' && !shared(ast, e.args.noun as Noun | undefined, e.args.letter as string | undefined);
+              blame(mixed ? new Fault('and-or-mix') : e);
               ast = e.code === 'out-of-reach' && ast.t === 'rule' ? shared(ast, e.args.noun as Noun | undefined, e.args.letter as string | undefined) : null;
             }
           }
@@ -346,7 +352,7 @@ export class Program {
     if (ast.t === 'def' || ast.t === 'answer') return SURFACES[lang].say(ast, this.lex);
     const want = identify(sense, this.lex).key;
     const tried: string[] = [];
-    const plain = (list: boolean, style: Style, lettered = false, order?: 'shared' | 'boxed') => plainAst(sense, (a, b) => this.lex.overlap(a, b), list, style, lettered, order);
+    const plain = (list: boolean, style: Style, lettered = false, order?: 'shared' | 'boxed', apart = false) => plainAst(sense, (a, b) => this.lex.overlap(a, b), list, style, lettered, order, apart);
     const made = JSON.stringify(ast).includes('"made":true');
     const some = sense.t === 'ask' || (sense.t === 'rule' && sense.concls.some(({ f }) => f.t === 'num' && f.op === '>=' && f.n === '1'));
     // 先照原来的句式说；说出来有歧义，或者这种语言没有这种句式，就换成最直白的说法；还不行就逐条列出
@@ -358,11 +364,14 @@ export class Program {
       // 车库有汽车，“该汽车”说的也可能是车库的那辆：一律用字母叫
       ...(['in', 'such'] as const).flatMap((style) => [() => plain(false, style, true), () => plain(true, style, true)]),
       () => plain(false, 'such', false, 'boxed'),
+      ...(sense.t === 'rule' ? (['in', 'there', 'mix', 'such'] as const).flatMap((style) => [() => plain(false, style, false, undefined, true), () => plain(true, style, false, undefined, true)]) : []),
       ...(made ? [() => ast] : []),
     ];
     for (const make of ways) {
       try {
         const text = SURFACES[lang].say(make(), this.lex);
+        // 换一种说法，说出来常常还是同一句，不必再读
+        if (tried.includes(text)) continue;
         if (this.means(text) === want) return text;
         tried.push(text);
       } catch (e) {
@@ -372,30 +381,34 @@ export class Program {
     throw new Fault('internal', { lang, tried });
   }
 
-  /** 一句话的规范形；读不出唯一的意思就返回 null。 */
-  means(text: string): string | null {
+  /** 一句话的规范形；读不出唯一的意思就返回 null。yours：“你做的事”也当成一种情形来读。 */
+  means(text: string, yours = false): string | null {
     const b = blocks(text).filter((x) => x.t === 'sentence');
     if (b.length !== 1 || !b[0].end) return null;
-    const { found } = this.senses(b[0].toks, b[0].end, hasHan(b[0].toks) ? ['zh', 'en'] : ['en', 'zh']);
-    return found.length === 1 ? found[0].key : null;
+    const { found } = this.senses(b[0].toks, b[0].end, hasHan(b[0].toks) ? ['zh', 'en'] : ['en', 'zh'], yours);
+    return found.length === 1 && !found[0].weak ? found[0].key : null;
   }
 
   private reading(f: Read, lang: Lang) {
     const [en, zh] = [this.plainly(f, 'en'), this.plainly(f, 'zh')];
-    let open: string | undefined;
+    let open: Fault | undefined;
     try {
       if (f.sense.t === 'rule') toRules(f.sense);
     } catch (e) {
-      if (e instanceof Fault) open = explain(e, this.lex, this.ui ?? lang).text;
+      if (e instanceof Fault) open = e;
     }
-    return { id: f.id, text: lang === 'en' ? en : zh, en, zh, ...(open && { open }) };
+    if (en.told || zh.told) open = new Fault('only-said', { logic: [en, zh].some((x) => x.told === 'logic') });
+    return { id: f.id, text: (lang === 'en' ? en : zh).text, en: en.text, zh: zh.text, ...(open && { open: explain(open, this.lex, this.ui ?? lang).text }) };
   }
 
-  private plainly(f: Read, lang: Lang): string {
+  /** told：这种说法只说给人看，照抄回去是不收的。 */
+  private plainly(f: Read, lang: Lang): { text: string; told?: 'must' | 'logic' } {
     try {
-      return this.voice(f.ast, f.sense, lang);
-    } catch {
-      return this.asMust(f.sense, lang) ?? bones(f.sense, this.lex);
+      return { text: this.voice(f.ast, f.sense, lang) };
+    } catch (e) {
+      if (!(e instanceof Fault)) throw e;
+      const must = this.asMust(f.sense, lang);
+      return must ? { text: must, told: 'must' } : { text: bones(f.sense, this.lex), told: 'logic' };
     }
   }
 
@@ -403,9 +416,12 @@ export class Program {
   private asMust(sense: Sense, lang: Lang): string | undefined {
     if (sense.t !== 'rule' || !sense.concls.some((c) => c.mode === 'do')) return undefined;
     const said: Sense = { ...sense, concls: sense.concls.map((c) => ({ ...c, mode: 'must' })) };
-    for (const style of ['in', 'there', 'mix', 'such'] as const) {
+    const want = [said, sense].map((x) => identify(x, this.lex).key);
+    for (const lettered of [false, true]) for (const style of ['in', 'there', 'mix', 'such'] as const) for (const list of [false, true]) {
       try {
-        return SURFACES[lang].say(plainAst(said, (a, b) => this.lex.overlap(a, b), false, style), this.lex);
+        const text = SURFACES[lang].say(plainAst(said, (a, b) => this.lex.overlap(a, b), list, style, lettered), this.lex);
+        // 不能照抄，也得只有一种读法
+        if (want.includes(this.means(text, true) ?? '')) return text;
       } catch (e) {
         if (!(e instanceof Unsayable)) throw e;
       }

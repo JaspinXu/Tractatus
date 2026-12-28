@@ -54,6 +54,16 @@ export interface Report {
 export const lawsOf = (p: Program): Law[] => p.items.flatMap((x, item) => (x.rules ?? []).map((rule) => ({ item, rule })));
 export const thingsOf = (p: Program): Thing[] => [...p.lex.names.values()].map((n) => ({ v: n.id, kind: n.kind }));
 
+/** 把变量换成说的那一样东西；“且”“或”连着的几项不计先后。 */
+function closed(x: unknown, env: Env): string {
+  if (Array.isArray(x)) return `[${x.map((y) => closed(y, env)).join()}]`;
+  if (!x || typeof x !== 'object') return JSON.stringify(x) ?? '';
+  const y = x as { t?: string; v?: string; fs?: Form[] };
+  if (y.t === 'var' && env.has(y.v!)) return `<${env.get(y.v!)}>`;
+  if ((y.t === 'and' || y.t === 'or') && y.fs) return `${y.t}[${y.fs.map((z) => closed(z, env)).sort().join()}]`;
+  return `{${Object.entries(y).map(([k, z]) => `${k}:${closed(z, env)}`).join()}}`;
+}
+
 export interface JudgeOptions {
   /** 外面告诉的事实：工具查到的、判断过的、已经做完的。 */
   told?: Told[];
@@ -91,7 +101,13 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
     return { text, items: [...(yes === undefined ? [] : [yes]), item] };
   });
 
-  const broken = world.broken.map(({ law, env }): Finding => {
+  // “甲不信任乙，或乙不信任甲”：甲乙对调过来还是同一处
+  const met = new Set<string>();
+  const once = world.broken.filter(({ law, env }) => {
+    const key = `${law.item} ${closed(law.rule.head, env)}`;
+    return !met.has(key) && !!met.add(key);
+  });
+  const broken = once.map(({ law, env }): Finding => {
     const { head } = law.rule;
     const t = at(law.item);
     return { text: `${head.t === 'need' ? t.state(head.f, env) : ''}${t.stop}`, items: [law.item] };

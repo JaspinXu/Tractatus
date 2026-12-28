@@ -788,6 +788,16 @@ const TEXTS: Record<string, Text> = {
     en: (a) => `${q(a.word)} rests on its own denial (sentences ${a.nos}). A sentence cannot speak about itself.`,
     zh: (a) => `${q(a.word)}的成立要靠它自己不成立（第 ${a.nos} 句）。一句话不能谈论它自己。`,
   },
+  'and-or-mix': {
+    ref: '5.461',
+    en: () => 'Which goes first, “and” or “or”? Put brackets around what belongs together, or list the conditions one by one.',
+    zh: () => '“且”和“或”哪个先算？把先算的括起来，或者把条件逐条列出。',
+  },
+  'only-said': {
+    ref: '3.251',
+    en: (a) => (a.logic ? 'This reading has no wording here yet, so it is shown in signs. Say it in more than one sentence.' : 'This only explains the meaning and cannot be written as it stands: a command has to say which ones.'),
+    zh: (a) => (a.logic ? '这种读法一句话还说不出来，先用记号写着。要说这个意思，分成几句。' : '这只是说明意思，不能照抄：吩咐里要说清是哪几个。'),
+  },
   internal: {
     ref: '3.343',
     en: (a) => `I could not say this again in ${a.lang === 'zh' ? 'Chinese' : 'English'} without changing it. Please report it.`,
