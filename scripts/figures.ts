@@ -1,6 +1,7 @@
 /**
  * README 和 docs/evidence.md 的配图：npm run figures
  *   cover     头图，两种语言共用：左边英文，右边中文，中间柱子上是两边共有的指纹（真的，由编译器算出来）。
+ *   logo      标题旁边的标志。
  *   icon-*    五样本事，一样一个小图标。
  *   idea      听的一边各自去猜 / 说的一边说清楚一次。指纹是真的，由编译器算出来。
  *   readings  同一条规则，各家模型读成了哪一种。直接画实验结果 bench/results/read.json。
@@ -67,13 +68,15 @@ function cover(): string {
     const card = (x: number, w: number) => `<rect x="${x}" y="${y}" width="${w}" height="52" fill="#fff"/><rect x="${x}" y="${y + 52}" width="${w}" height="4" fill="${STEEL}"/>`;
     return `${card(48, L - 48)}${card(R, W - 48 - R)}${text(72, y + 33, en, { size: 21 })}${text(R + 28, y + 33, zh, { size: 20 })}${mark(id(en), (L + R) / 2 - 27, y - 1, 54, 'none')}`;
   }).join('\n');
-  const logo = `<g transform="translate(48 46) scale(3.25)"><path fill="${STEEL}" d="M0 0h16v16H0z"/><path fill="#fff" d="M3 3h4.5v4.5H3zM3 8.5h4.5V13H3zM8.5 8.5H13V13H8.5z"/></g>`;
   const handle = `<circle cx="578" cy="66" r="13" fill="${BRASS}"/><path d="M578 66H616a7 7 0 0 1 7 7v13" fill="none" stroke="${BRASS}" stroke-width="9" stroke-linecap="round"/>`;
   return svg(W, H, 'Tractatus: every sentence has exactly one meaning, in English and in Chinese', `<rect width="${W}" height="${H}" fill="${PLASTER}"/><rect x="${L}" width="${R - L}" height="${H}" fill="${STEEL}"/>
-${logo}${text(120, 92, 'Tractatus', { size: 56, weight: 500 })}${text(48, 142, 'Every sentence has exactly one meaning.', { size: 22, fill: SOFT })}
-${text(R + 28, 90, '每句话只有一个意思', { size: 40, weight: 500 })}${text(R + 28, 142, '中文和英文，说的是同一套意思', { size: 21, fill: SOFT })}
+${text(48, 78, 'Every sentence has', { size: 40, weight: 500 })}${text(48, 128, 'exactly one meaning', { size: 40, weight: 500 })}
+${text(R + 28, 78, '每句话', { size: 40, weight: 500 })}${text(R + 28, 128, '只有一个意思', { size: 40, weight: 500 })}
 ${handle}${rows}`);
 }
+
+/** 标题旁边的标志，和网页上的一样。 */
+const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64"><path fill="${STEEL}" d="M0 0h16v16H0z"/><path fill="#fff" d="M3 3h4.5v4.5H3zM3 8.5h4.5V13H3zM8.5 8.5H13V13H8.5z"/></svg>\n`;
 
 const ICONS: Record<string, string> = {
   // 一句话，两种读法
@@ -185,6 +188,7 @@ function readings(lang: Lang, r: Results): string {
 }
 
 mkdirSync('docs/media', { recursive: true });
+writeFileSync('docs/media/logo.svg', LOGO);
 writeFileSync('docs/media/cover.svg', cover());
 for (const [name, body] of Object.entries(ICONS)) writeFileSync(`docs/media/icon-${name}.svg`, icon(body));
 for (const lang of ['en', 'zh'] as const) {

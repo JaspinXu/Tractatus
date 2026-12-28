@@ -1,6 +1,8 @@
+<h1 align="center"><img src="docs/media/logo.svg" width="28" alt=""> Tractatus</h1>
+
 <p align="center"><b>中文</b> | <a href="README.en.md">English</a></p>
 
-<p align="center"><img src="docs/media/cover.svg" alt="Tractatus：每句话只有一个意思"></p>
+<p align="center"><img src="docs/media/cover.svg" alt="每句话只有一个意思：左边英文，右边中文，中间是两边共有的指纹"></p>
 
 <p align="center">
 <a href="https://jaspinxu.github.io/Tractatus/"><img src="https://img.shields.io/badge/%E7%BD%91%E9%A1%B5%E7%89%88-%E7%82%B9%E5%BC%80%E5%B0%B1%E8%83%BD%E7%8E%A9-ab3218?style=flat-square" alt="网页版：点开就能玩"></a>

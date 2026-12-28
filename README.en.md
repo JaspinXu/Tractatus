@@ -1,6 +1,8 @@
+<h1 align="center"><img src="docs/media/logo.svg" width="28" alt=""> Tractatus</h1>
+
 <p align="center"><a href="README.md">中文</a> | <b>English</b></p>
 
-<p align="center"><img src="docs/media/cover.svg" alt="Tractatus: every sentence has exactly one meaning"></p>
+<p align="center"><img src="docs/media/cover.svg" alt="Every sentence has exactly one meaning: English on the left, Chinese on the right, the fingerprint they share in between"></p>
 
 <p align="center">
 <a href="https://jaspinxu.github.io/Tractatus/"><img src="https://img.shields.io/badge/try%20it-in%20your%20browser-ab3218?style=flat-square" alt="Try it in your browser"></a>
