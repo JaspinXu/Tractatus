@@ -533,6 +533,11 @@ const TEXTS: Record<string, Text> = {
     en: () => '“……的一倍”: as much as it, or as much again on top of it? For as much, leave 一倍 out; for twice as much, write “2 倍”.',
     zh: () => '“……的一倍”：和它一样多，还是多出一倍来？一样多，就不用写“一倍”；多出一倍，写“2 倍”。',
   },
+  'per-one': {
+    ref: '3.24',
+    en: (a, s) => `Is this reckoned for each ${s.noun(a.who)} on their own, or for all of them together? For each, write “对于每个${s.noun(a.who)}，……”; for all together, “${a.isa ? '是……的' : '被至少 1 个……的'}${s.noun(a.noun)}的数量”.`,
+    zh: (a, s) => `是一位${s.noun(a.who)}一位${s.noun(a.who)}地各算各的，还是合在一起算？各算各的，写“对于每个${s.noun(a.who)}，……”；合在一起，写“${a.isa ? `是${s.noun(a.who)}的` : `被至少 1 个${s.noun(a.who)}……的`}${s.noun(a.noun)}”。`,
+  },
   'or-total': {
     ref: '3.24',
     en: (a, s) => `All their ${s.nouns(a.noun)} together, or each on their own? For each, write one sentence apiece; for all together, write “the number of ${s.nouns(a.noun)} …”.`,

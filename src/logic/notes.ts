@@ -4,6 +4,7 @@
  */
 import type { Program } from '../lang/compile.ts';
 import { plainAst } from '../lang/canon.ts';
+import { past } from '../lang/forms.ts';
 import { called, isBe, sameKind, within } from '../lang/naming.ts';
 import { SURFACES } from '../lang/surfaces.ts';
 import type { Form, Id, Lang, Rule, Sense } from '../lang/types.ts';
@@ -60,6 +61,19 @@ function kin(p: Program, at: (item: number) => Teller): { text: string; items: n
     out.push({ items: [big.at], text: at(big.at).t(
       `“${w}” has “${v}” in it, yet here they are two words: saying the one does not say the other. If it should, add a rule: ${rule}`,
       `“${w}”里有“${v}”，可是在这里是两个词，说了前一个，不等于说了后一个。要是算，就加一条规则：${rule}`) });
+  }
+  // A manager can approve a claim、A claim can be approved：批准了，不等于就是 approved 的
+  for (const act of lex.preds.values()) for (const state of lex.preds.values()) {
+    const [v, s] = [act.forms.en?.parts, state.forms.en?.parts];
+    if (act === state || act.action || !v || !s || act.places.length < 2 || state.places.length !== 1 || !('lit' in v[0]) || !('lit' in s[0]) || !v[1] || 'lit' in v[1]) continue;
+    const word = /^be ([\w-]+)$/.exec(s[0].lit)?.[1];
+    if (!word || !past(v[0].lit).includes(word) || !sameKind(lex, act.places[1], state.places[0]) || !given(act.id) || !asked(state.id) || linked(act.id, state.id)) continue;
+    const vars = act.places.map((x, i) => { const kind = (x as { kind: Id }).kind; return { v: `x${i}`, kind, noun: { kind } }; });
+    const link: Sense = { t: 'rule', vars, body: { t: 'pred', p: act.id, xs: vars.map((x) => ({ t: 'var', v: x.v })) }, concls: [{ mode: 'is', f: { t: 'pred', p: state.id, xs: [{ t: 'var', v: 'x1' }] } }] };
+    const rule = SURFACES.en.say(plainAst(link, (x, y) => lex.overlap(x, y)), lex);
+    out.push({ items: [state.at], text: at(state.at).t(
+      `“${v[0].lit}” and “${word}” are two words here: saying the one does not say the other. If it should, add a rule: ${rule}`,
+      `“${v[0].lit}”和“${word}”在这里是两个词，说了前一个，不等于说了后一个。要是算，就加一条规则：${rule}`) });
   }
   // 老顾客、顾客都是“一种事物”：说每个顾客的话，管不到老顾客
   for (const big of lex.kinds.values()) for (const small of lex.kinds.values()) {

@@ -571,6 +571,8 @@ class Elab {
       }
       case 'there': {
         // 结论里的“有一个……”说的是存在，不是对整句话全称
+        // There must be an order if the order is not late：“必须有该订单”等于没说
+        if (root(c.np).t === 'ref') throw new Fault('no-referent', { noun: (c.np as { noun?: Noun }).noun, letter: (c.np as { letter?: string }).letter, have: [] });
         const x = this.np(c.np.t === 'new' && cx.top ? { ...c.np, t: 'count', op: '>=', n: '1' } : c.np, cx);
         if (!x.q) return and(...x.pre);
         const { when } = x.q;
@@ -734,16 +736,18 @@ class Elab {
       return said.filter((y) => JSON.stringify(y.x) !== it && this.lex.isa(y.kind, x.kind) && about.every((f) => met.has(JSON.stringify(f).replaceAll(it, JSON.stringify(y.x))))).map((y) => y.x);
     };
     const differs = (x: { v: string }, y: Term): Form => ({ t: 'cmp', op: '!=', a: { t: 'var', v: x.v }, b: y, auto: true });
+    // 自己写明了“丙不是乙”，和自动加上的一样：多除外一个，不会把本来不在里头的除外了
+    const plainly = (b: Form, v: string): boolean => isAuto(b) || (b.t === 'cmp' && b.op === '!=' && [b.a, b.b].some((t) => t.t === 'var' && t.v === v));
     // 写在最前面的“对于每个顾客”也一样
     for (const x of new Set([...front, ...late])) {
-      const own = body.flatMap(pieces).filter((b) => !isAuto(b) && JSON.stringify(b).includes(`"v":"${x.v}"`));
+      const own = body.flatMap(pieces).filter((b) => !plainly(b, x.v) && JSON.stringify(b).includes(`"v":"${x.v}"`));
       // 如果某顾客提交 O1，则任何会员都不得提交 O1：提交了 O1 的那位要是会员，算不算他？
       const it = JSON.stringify({ t: 'var', v: x.v });
       if (late.includes(x)) for (const c of concls) {
         const bar = c.f.t === 'not' && c.f.f.t === 'pred' ? c.f.f : undefined;
         if (!bar || JSON.stringify(bar.xs[0]) !== it || met.has(JSON.stringify(bar))) continue;
         const did = said.find((y) => JSON.stringify(y.x) !== it && this.lex.overlap(y.kind, x.kind) && met.has(JSON.stringify(bar).replaceAll(it, JSON.stringify(y.x))));
-        const apart = did && own.some((b) => b.t === 'cmp' && b.op === '!=' && JSON.stringify([b.a, b.b]).includes(JSON.stringify(did.x)));
+        const apart = did && body.flatMap(pieces).some((b) => b.t === 'cmp' && JSON.stringify(b).includes(it) && b.op === '!=' && JSON.stringify([b.a, b.b]).includes(JSON.stringify(did.x)));
         if (did && !apart && !inside(x, [...own, bar]).length) throw new Fault('bars-some', { noun: x.noun ?? { kind: x.kind } });
       }
       // 只有这一个结论把他除外：每个顾客都必须提交 O1 且不得推荐小博，小安照样得提交 O1
@@ -756,7 +760,7 @@ class Elab {
       if (f.t === 'and') return { ...f, fs: f.fs.map(another) };
       const no = f.t === 'all' && f.f.t === 'not' ? f.f.f : f.t === 'num' && f.op === '<=' && f.n === '0' ? f.f : undefined;
       if (no?.t !== 'pred' || (f.t !== 'all' && f.t !== 'num')) return f;
-      const same = inside(f, [...pieces(f.when).filter((b) => b.t !== 'true' && !isAuto(b)), no]);
+      const same = inside(f, [...pieces(f.when).filter((b) => b.t !== 'true' && !plainly(b, f.v)), no]);
       return same.length ? { ...f, when: and(f.when, ...same.map((y) => differs(f, y))) } : f;
     };
     if (r.then.length > 1 || concls.length > 1) concls.forEach((c) => { c.f = another(c.f); });
@@ -796,6 +800,8 @@ class Elab {
     };
     const facts = body.flatMap(claimed);
     const met = new Set(facts.map((x) => JSON.stringify(x)));
+    // 条件里说的就是这件事本身（延误的不延误），谈不上除外谁
+    if (body.flatMap(pieces).some((x) => JSON.stringify(x) === JSON.stringify(bar))) return;
     for (const x of facts) {
       if (x.t !== 'pred' || x.p !== bar.p || !!x.done !== !!bar.done) continue;
       const as = new Map<string, Term>();

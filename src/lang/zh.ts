@@ -523,9 +523,9 @@ const someKind: P<Cond> = rule('zh.WHAT', () => {
   return alt(
     seq([opt(words('一个', '某个', '某')), only(N, (n) => !!n.rel)], (_, n) => say(n)),
     // “上级是某员工”：员工的上级本来就是员工，说了等于没说，由后面去指出
-    seq([words('一个', '某个', '某'), only(N, (n) => !n.rel && !n.noun.prop)], (_, n): Cond => ({ t: 'isa', a: gap, kind: n.noun.kind })),
+    seq([words('一个', '某个', '某'), only(N, (n) => !n.rel && !n.noun.prop)], (_, n): Cond => ({ t: 'isa', a: gap, kind: n.noun.kind, each1: true })),
     // “是会员”本身就是一个谓词，不用再算一遍
-    seq([words('一个', '某个', '某'), only(N, (n) => !n.rel && !!n.noun.prop)], (_, n) => say(n)),
+    seq([words('一个', '某个', '某'), only(N, (n) => !n.rel && !!n.noun.prop)], (_, n) => ({ ...say(n), each1: true }) as Cond),
   );
 });
 /** 不是怀孕的代表：说一个人的时候很清楚；当定语用（不是怀孕的代表的员工），“不是”管到哪里就有两说。 */
@@ -573,7 +573,7 @@ const rel: P<Cond> = rule('zh.REL', () => {
     adjective,
     bind(doer, (s) => seq([all(s), gapped], (all, c): Cond => {
       if (c.t !== 'pred') return c;
-      const by = (x: NP): Cond => ({ ...c, args: openGap([x, ...c.args.slice(1)]), ...(!all && (['each', 'any'].includes(root(x).t) || (root(x) as { some?: string }).some === 'bare') && { own: true }) });
+      const by = (x: NP): Cond => ({ ...c, args: openGap([x, ...c.args.slice(1)]), ...(!all && (['each', 'any'].includes(root(x).t) || (root(x) as { some?: string }).some === 'bare') && { own: true }), ...(root(x).t === 'count' && { each1: true }) });
       // 小安和小博都提交的订单
       return all && s.t === 'list' ? { t: 'and', xs: s.xs.map(by) } : by(all ? every(eachOf(s)) : c.neg ? alone(s) : s);
     })),
@@ -1244,7 +1244,8 @@ export class SayZh {
     const r = root(subj);
     const any = !this.exact && ((r.t === 'count' && r.op === '>=' && r.n === '1' && !('neg' in c && c.neg)) || (r.t === 'new' && r.some === 'bare' && !this.called.has(r.noun.kind)));
     const bare = (x: NP): string => (x.t === 'attr' ? `${bare(x.of)}的${this.attr(x.attr)}` : this.full(x as { noun: Noun; rel?: Cond }));
-    const who = any ? bare(subj) : this.np(subj);
+    // 说数目的时候，“至少 1 个顾客提交的订单的数量”听着是有一位顾客，他的订单有这么多；合在一起数的，说“被……提交的”
+    const who = any ? bare(subj) : `${this.exact && r.t === 'count' ? '被' : ''}${this.np(subj)}`;
     if (c.t === 'pred' && c.args.filter((a) => a.t === 'gap').length === 1) return glue(who, `${root(subj).t === 'each' || (subj.t === 'list' && subj.op === 'and') ? '都' : ''}${this.vp(c)}`);
     throw new Unsayable();
   }

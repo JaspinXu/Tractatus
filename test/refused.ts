@@ -57,7 +57,7 @@ export const READINGS: [text: string, readings: string[]][] = [
   ['每个订单都是小安和 Bob 提交的。', ['对于每个订单，小安提交该订单，且 Bob 提交该订单。', '对于每个订单，小安提交该订单，或 Bob 提交该订单。']],
   // 会员提交的订单的总额：每个订单的，还是这位会员合计的
   ['会员提交的订单的总额必须低于该会员提交的订单的数量 × 5 新元。', ['某会员提交的每个订单的总额都必须低于该会员提交的订单的数量 × 5 新元。', '如果某顾客是会员，则该顾客提交的订单的总额之和必须低于该顾客提交的订单的数量 × 5 新元。']],
-  ['顾客提交的订单的数量不得超过 5。', ['至少 1 个顾客提交的订单的数量必须不超过 5。', '对于每个顾客，该顾客提交的订单的数量必须不超过 5。']],
+  ['顾客提交的订单的数量不得超过 5。', ['被至少 1 个顾客提交的订单的数量必须不超过 5。', '对于每个顾客，该顾客提交的订单的数量必须不超过 5。']],
   ['Which orders do Ann and Bob place?', ['Which orders A are such that Ann places A and Bob places A?', 'Which orders A are such that Ann places A or Bob places A?']],
   ['Every order that Marina offers to Ann and Bob is late.', ['If Marina offers an order to Ann and Marina offers the order to Bob, then the order is late.', 'Every order that Marina offers to Ann or that Marina offers to Bob is late.']],
   ['Both Ann and Bob are not members.', ['Ann is not a member and Bob is not a member.', 'Ann is not a member or Bob is not a member.']],
@@ -300,6 +300,9 @@ export const READINGS: [text: string, readings: string[]][] = [
 
 /** 看着像歧义，其实只有一种读得通：照常收下。 */
 export const FINE: [text: string, same: string][] = [
+  ['如果被至少 1 个顾客提交的订单的数量超过 2，则小安是会员。', 'If the number of orders that at least 1 customer places is more than 2, then Ann is a member.'],
+  ['买家是会员的订单不得超过 5 个。', 'The number of orders whose buyer is a member must be at most 5.'],
+  ['每个买家是某会员的订单都延误。', 'Every order whose buyer is a member is late.'],
   // 把除外的、说的是哪些都写出来，就只有一个意思
   ['If customer A places O1, then no member who is not A may place O1.', '如果顾客甲提交 O1，则任何不是甲的会员都不得提交 O1。'],
   ['如果每个订单都是损坏的，且某顾客提交某订单，则为 O1 退款。', 'If every order is damaged and a customer places an order, then refund O1.'],
@@ -617,6 +620,16 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   // 没有提交过订单的顾客，也得有一个吗？
   ['At least 1 order that a customer places must be offered to the customer by Marina.', 'count-per'],
   ['Marina must offer at least 2 orders that a customer places to the customer.', 'count-per'],
+  // 各算各的，还是合在一起算？
+  ['如果至少 1 个顾客提交的订单的数量超过 2，则小安是会员。', 'per-one'],
+  ['至少 1 个顾客提交的订单的总额之和必须不超过 100 新元。', 'per-one'],
+  ['买家是某会员的订单不得超过 5 个。', 'per-one'],
+  ['买家是某黄金顾客的订单的总额之和不得超过 100 新元。', 'per-one'],
+  // “必须有该订单”等于没说
+  ['There must be an order if the order is not late.', 'no-referent'],
+  ['If an order is older than 30 days, then the order is late.', 'phrase'],
+  // 是一条规则，不是在给前面那一串起名字
+  ['如果某顾客推荐小安，则该顾客是黄金顾客。', 'kind-claim'],
   // 两个名字的动词后面又说 both；whose 问的是人
   ['If O1 and O2 are both late, then refund O1.', 'phrase'],
   ['Whose buyer is Ann?', 'cannot-read'],

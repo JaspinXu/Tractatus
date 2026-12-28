@@ -373,6 +373,8 @@ export class Teller {
   /** 接在别的话后面：头一个字母小写，名字和字母不动。 */
   mid(s: string): string {
     if (this.lang === 'zh' || /^[A-Z]('s)?\b(?! \w+ (?:is|are)\b)/.test(s) && !/^A /.test(s)) return s;
+    // A has no return date：这个 A 是叫它的字母，不是冠词
+    if (/^A (?:is|has|does|must)\b/.test(s)) return s;
     return [...this.p.lex.names.values()].some((n) => Object.values(n.forms).some((f) => s.startsWith(f))) ? s : s[0].toLowerCase() + s.slice(1);
   }
   /** 算不出来，是因为缺了哪一样。 */
@@ -433,6 +435,8 @@ export class Teller {
         const mine = vars.filter((x) => !start.env.has(x.v) && envs[0].has(x.v) && JSON.stringify(c).includes(`"v":"${x.v}"`));
         const same = envs.every((e) => mine.every((x) => e.get(x.v) === envs[0].get(x.v)));
         out.push(same ? this.lacking(law, c, envs[0], vars) : this.wanting(law, [...need.slice(0, need.indexOf(c)), c], start.env, vars));
+        // 旧的理赔才搁置，除非是加急的：C1 是加急的，光说“C1 得是旧的”，补上了也还是不成立
+        if (same) for (const d of need.slice(need.indexOf(c) + 1)) if (vars.every((x) => envs[0].has(x.v) || !JSON.stringify(d).includes(`"v":"${x.v}"`)) && !w.holds(d, envs[0])) out.push(this.lacking(law, d, envs[0], vars));
         break;
       }
     }

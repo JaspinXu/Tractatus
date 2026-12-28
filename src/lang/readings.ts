@@ -1127,69 +1127,91 @@ function heaped(ast: RuleAst | AskAst, lex: Words): void {
   });
 }
 
+/** 顺着语法树看每一个节点。 */
+const visit = (ast: RuleAst | AskAst, look: (x: any) => void): void => void JSON.stringify(ast, (_, x) => { if (x && typeof x === 'object') look(x); return x; });
+
 /**
- * 两种挂错了地方的定语。
- * every customer who places an order who is late：who 说的是人，紧挨着的却是订单。
- * 有顾客提交的订单都延误：有那么一位，他提交的都延误；还是有人提交过的都延误？
+ * 挂错了地方的定语。
+ *   every customer who places an order who is late：who 说的是人，紧挨着的却是订单。
+ *   每个不是怀孕的代表的员工：“不是”管到哪里？
+ *   有顾客提交的订单都延误：有那么一位，他提交的都延误；还是有人提交过的都延误？没有顾客提交的订单都延误，也一样。
  */
 function aboutWhom(ast: RuleAst | AskAst, lex: Words): void {
-  // How many orders' buyers does Ann refer：数的是订单，还是买家？
-  if (ast.t === 'ask' && ast.form === 'howmany' && ast.c) for (const x of ast.c.t === 'apply' ? [ast.c.subj] : fields(ast.c)) {
-    const r = root(x);
-    if (x.t === 'attr' && r.t === 'howmany' && lex.attrs.get(x.attr)!.type.k === 'obj') throw new Fault('count-what', { attr: x.attr, noun: r.noun, n: '2' });
-  }
-  JSON.stringify(ast, (_, x) => {
-    if (x?.double) throw new Fault('one-fold');
-    if (x?.t === 'agg' && x.shared) throw new Fault('or-total', { noun: x.noun });
-    // Ann and Bob are O1's buyer and O2's buyer：谁对谁？
-    if (x?.t === 'apply' && x.subj.t === 'list' && x.subj.op === 'and' && !x.subj.all && !x.subj.none && x.body.t === 'and' && x.body.xs.every((c: Cond) => c.t === 'cmp' && c.op === '=') && x.body.xs.some((c: Cond, i: number) => i > 0 && c.t === 'cmp' && c.tacit)) throw new Fault('respectively');
-    // is O1's buyer and Bob：一样东西不会同时是两样
-    if (x?.t === 'and' && x.xs.some((c: Cond, i: number) => { const y = x.xs[i - 1] as Cond | undefined; return y?.t === 'cmp' && y.op === '=' && c.t === 'cmp' && c.tacit && c.op === '=' && ['name', 'ref'].includes(c.b.t); })) throw new Fault('one-thing');
-    const { rel, noun } = (x && typeof x === 'object' ? x : {}) as { rel?: Cond; noun?: Noun };
-    if (!rel || !noun) return x;
+  visit(ast, ({ t, rel, noun }: { t: string; rel?: Cond; noun?: Noun }) => {
+    if (!rel || !noun) return;
     const xs = [rel, ...(rel.t === 'and' || rel.t === 'or' ? rel.xs : [])];
     // whose buyer is a member who refers Ann：说的是买家，买家是人
-    const about1 = (c: Cond): Id => {
+    const whom = (c: Cond): Id => {
       const s = (c.t === 'pred' ? c.args : fields(c)).find((y) => root(y).t === 'gap');
       const type = s?.t === 'attr' ? lex.attrs.get(s.attr)!.type : undefined;
       return type?.k === 'obj' ? type.kind : noun.kind;
     };
-    if (xs.some((c) => c.who && !lex.animate(about1(c)))) throw new Fault('who-thing', { noun });
+    if (xs.some((c) => c.who && !lex.animate(whom(c)))) throw new Fault('who-thing', { noun });
     if (xs.some((c) => c.murky)) throw new Fault('not-what', { noun });
-    const some = x.t === 'each' ? xs.find((c) => c.there && c.led) : undefined;
-    // 没有顾客提交的订单都延误：没人提交的那些都这样，还是没有哪位顾客，他的都这样？
+    const some = t === 'each' ? xs.find((c) => c.there && c.led) : undefined;
     if (some?.t === 'pred') throw new Fault(some.neg && root(some.args[0]).t !== 'count' ? 'none-own' : 'there-own', { noun, who: (root(some.args[0]) as Full).noun });
-    return x;
+  });
+}
+
+/** 是谁对谁：Ann and Bob are O1's buyer and O2's buyer，一人一个；O1's buyer and Bob，一样东西不会同时是两样。 */
+function whoIsWho(ast: RuleAst | AskAst): void {
+  /** is 说过一次，后面跟着的又一个“是”：… and O2's buyer。 */
+  const tacit = (c: Cond): c is Extract<Cond, { t: 'cmp' }> => c.t === 'cmp' && c.op === '=' && !!c.tacit;
+  const equal = (c?: Cond): boolean => c?.t === 'cmp' && c.op === '=';
+  visit(ast, (x) => {
+    if (x.t === 'apply' && x.subj.t === 'list' && x.subj.op === 'and' && !x.subj.all && !x.subj.none && x.body.t === 'and' && x.body.xs.every(equal) && x.body.xs.slice(1).some(tacit)) throw new Fault('respectively');
+    if (x.t === 'and' && x.xs.some((c: Cond, i: number) => i > 0 && equal(x.xs[i - 1]) && tacit(c) && ['name', 'ref'].includes(c.b.t))) throw new Fault('one-thing');
+  });
+}
+
+/**
+ * 数的是什么，怎么数。
+ *   How many orders' buyers does Ann refer：数的是订单，还是买家？
+ *   至少 1 个顾客提交的订单的数量超过 2、买家是某会员的订单不得超过 5 个：一位一位地算，还是合在一起算？
+ *   小安或小博提交的订单不得超过 5 个：也一样。
+ *   O1 的总额的一倍：一样多，还是多出一倍来？
+ */
+function tallied(ast: RuleAst | AskAst, lex: Words): void {
+  if (ast.t === 'ask' && ast.form === 'howmany' && ast.c) for (const x of ast.c.t === 'apply' ? [ast.c.subj] : fields(ast.c)) {
+    const r = root(x);
+    if (x.t === 'attr' && r.t === 'howmany' && lex.attrs.get(x.attr)!.type.k === 'obj') throw new Fault('count-what', { attr: x.attr, noun: r.noun, n: '2' });
+  }
+  visit(ast, (x) => {
+    if (x.double) throw new Fault('one-fold');
+    if (x.t !== 'agg') return;
+    if (x.shared) throw new Fault('or-total', { noun: x.noun });
+    const own = (x.rel ? [x.rel, ...('xs' in x.rel ? x.rel.xs : [])] as Cond[] : []).find((c) => c.each1);
+    if (!own) return;
+    const who = own.t === 'isa' ? { kind: own.kind, ...(own.rel?.t === 'pred' && own.rel.args.length === 1 && { prop: own.rel.pred }) } : (fields(own).map(root).find((y) => y.t === 'count') as Full).noun;
+    throw new Fault('per-one', { who, noun: x.noun, isa: own.t === 'isa' });
   });
 }
 
 /** 如果某顾客提交某订单且每个订单都是损坏的：是他提交的每一个，还是世上的每一个？ */
 function allWhose(ast: RuleAst | AskAst): void {
-  JSON.stringify(ast, (_, x) => {
-    if (x?.t !== 'and') return x;
+  visit(ast, (x) => {
+    if (x.t !== 'and') return;
     const seen = new Set<Id>();
     for (const c of x.xs as Cond[]) {
       const s = c.t === 'apply' ? root(c.subj) : c.t === 'there' ? undefined : fields(c).map(root)[0];
       if (s && ['each', 'none', 'notall'].includes(s.t) && !(s as Full).rel && seen.has((s as Full).noun.kind)) throw new Fault('all-whose', { noun: (s as Full).noun });
       if (c.t === 'pred' && c.args.length > 1) for (const y of c.args.map(root)) if (y.t === 'new' || y.t === 'count') seen.add(y.noun.kind);
     }
-    return x;
   });
 }
 
 /** Ann refers Bob with a shop of Marina：有这家商店的是小安，还是 Bob？Bob 没有商店，才看得清说的是谁。 */
 function withWhom(ast: RuleAst | AskAst, lex: Words): void {
   const last = (c: Cond): NP | undefined => ('xs' in c ? last(c.xs.at(-1)!) : fields(c).filter((x) => root(x).t !== 'gap').at(-1));
-  JSON.stringify(ast, (_, x) => {
-    const at = x?.t === 'and' && x.joint ? (x.xs as Cond[]).findIndex((c, i) => i > 0 && (c.with || x.with)) : -1;
-    if (at < 0) return x;
+  visit(ast, (x) => {
+    const at = x.t === 'and' && x.joint ? (x.xs as Cond[]).findIndex((c, i) => i > 0 && (c.with || x.with)) : -1;
+    if (at < 0) return;
     const [a, b] = [x.xs[at - 1], x.xs[at]] as [Cond, Cond];
     const own = b.t === 'and' ? b.xs[0] : b;
     const who = last(a);
-    if (own.t !== 'cmp' || own.a.t !== 'attr' || !who || !['name', 'ref', 'attr'].includes(who.t)) return x;
+    if (own.t !== 'cmp' || own.a.t !== 'attr' || !who || !['name', 'ref', 'attr'].includes(who.t)) return;
     const of = who.t === 'name' ? lex.names.get(who.id)!.kind : who.t === 'ref' ? who.noun?.kind : who.t === 'attr' ? (lex.attrs.get(who.attr)!.type as { kind?: Id }).kind : undefined;
     if (!of || lex.overlap(of, lex.attrs.get(own.a.attr)!.of)) throw new Fault('with-whom', { who, attr: own.a.attr });
-    return x;
   });
 }
 
@@ -1242,7 +1264,9 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
   heaped(ast, lex);
   aboutWhom(ast, lex);
   withWhom(ast, lex);
+  whoIsWho(ast);
   allWhose(ast);
+  tallied(ast, lex);
   whoseCount(ast);
   twice(ast, (a, b) => lex.overlap(a, b));
   const e = new Expand(ast, lex);

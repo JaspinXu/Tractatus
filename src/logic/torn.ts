@@ -36,6 +36,8 @@ interface Member {
   f: Form;
   body: Form[];
   said: boolean;
+  /** 会员提交的每个订单都必须延误：管的是会员提交的那些，“提交”也接得上。 */
+  wide?: true;
 }
 interface Group {
   ms: Member[];
@@ -159,11 +161,11 @@ class Finder {
   }
 
   /** 一句话的一个新副本。 */
-  member({ law, rule }: Entry, s: State): Member {
+  member({ law, rule, wide }: Entry, s: State): Member {
     const r = this.q.fresh(rule, s.kinds);
     const h = r.head;
     const yes: Form = h.t === 'need' ? h.f : h.t === 'pred' ? { t: 'pred', p: h.p, xs: h.xs, ...(h.done && { done: true }) } : h.val ? { t: 'cmp', op: '=', a: { t: 'attr', f: h.f, x: h.x }, b: h.val } : { t: 'has', f: h.f, x: h.x };
-    return { law, f: h.t !== 'need' && h.neg ? not(yes) : yes, body: flat(r.body), said: h.t !== 'need' };
+    return { law, f: h.t !== 'need' && h.neg ? not(yes) : yes, body: flat(r.body), said: h.t !== 'need', ...(wide && { wide }) };
   }
 
   private top(kind: Id): Id {
@@ -185,7 +187,7 @@ class Finder {
   }
 
   /** 一句话可以从哪些地方接。deep：连“是哪一种”也算，规则管的常常就是这个（独立的都不是执行的）。 */
-  places(m: Member, s: State, deep = m.said): Place[] {
+  places(m: Member, s: State, deep = m.said || !!m.wide): Place[] {
     const out: Place[] = [];
     const name = (x: Pred) => `${x.p}${x.done ? '✓' : ''}`;
     for (const f of ways(m.f).flat()) {
@@ -301,7 +303,7 @@ class Finder {
     const out: Group[] = [];
     const deep = !!e.wide || e.rule.head.t !== 'need';
     const probe = this.places(this.member(e, copy(g.s)), g.s);
-    g.ms.forEach((m, i) => this.places(m, g.s, m.said || deep).forEach((a) => probe.forEach((b0, j) => {
+    g.ms.forEach((m, i) => this.places(m, g.s, m.said || !!m.wide || deep).forEach((a) => probe.forEach((b0, j) => {
       if (a.key !== b0.key || (a.way && a.way === b0.way && !(e.wide && a.at >= 0)) || (a.given && b0.given) || (b0.body && a.at < 0)) return;
       // “必须由小叶或小丁批准”，那边随便谁都不许：不能只当说的是其中一位，得当成一个都没有
       const spots = a.at < 0 && b0.at < 0 ? a.xs.map((_, k) => k).filter((k) => [a, b0].some((x) => x.xs[k].t === 'var')) : [];

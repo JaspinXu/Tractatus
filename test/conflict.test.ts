@@ -591,3 +591,24 @@ test('有人就叫甲：情形里的几样东西用别的字，不撞名', () =>
   assert.deepEqual(p.problems.map((x) => x.text), []);
   assert.match(conflicts(p)[0].scene, /有提案丙，且有提案丁/);
 });
+
+test('换成同一位就撞不上的，情形里说出“不是同一位”；说的都是会员的三条规则，合起来也看得出来', () => {
+  const order = `A customer is a kind of thing. An order is a kind of thing. A customer can place an order. A customer can be a member. An order can be damaged. An order can be late.
+An order has a buyer, which is a customer. An order has a seller, which is a customer. Ann is a customer.
+`;
+  const scenes = (text: string) => { const p = compile(order + text); assert.deepEqual(p.problems.map((x) => x.text), []); return conflicts(p).map((c) => `${c.kind} ${c.scene}`); };
+  assert.deepEqual(scenes("If an order is damaged, then the order's buyer must be Ann. If an order is late, then the order's buyer must be the order's seller."), [
+    "torn An order is damaged, and the order is late, and the order's seller is not Ann.",
+  ]);
+  assert.deepEqual(scenes('Every member must place at least 1 order. Every order that a member places must be late. No member may place a late order.'), ['torn A customer is a member.']);
+  // 去掉哪一条都做得到
+  assert.deepEqual(scenes('Every member must place at least 1 order. No member may place a late order.'), []);
+  assert.deepEqual(scenes('Every order that a member places must be late. No member may place a late order.'), []);
+});
+
+test('别处点了名的那一样只是缺了数，不能拿它来解释这一处', () => {
+  const p = compile(`订单是一种事物。元是一种单位。订单有费用，以元计。订单有件数，是数字。订单有总额，以元计。订单可以是加急的。O1 是订单。
+如果某订单的件数超过 0，则该订单的费用是 10 元。每个订单的费用不得超过该订单的总额。如果 O1 的件数超过 3，则 O1 是加急的。`);
+  assert.deepEqual(p.problems.map((x) => x.text), []);
+  assert.match(conflicts(p)[0].text, /^该订单的费用是 10 元/);
+});

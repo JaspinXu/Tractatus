@@ -519,3 +519,17 @@ test('名字里自己带着 and、“和”的，和别的排在一起时括起�
 Which shops are open? How many shops are open?`);
   assert.deepEqual(judge(p).answers.map((a) => a.text), ['“Tom and Jerry” and Lee.', '2.']);
 });
+
+test('approve 和 approved 是两个词：有人批准了，问批没批准，就提醒一句', () => {
+  const base = `A manager is a kind of thing. A claim is a kind of thing. A manager can approve a claim. A claim can be approved. Mia is a manager. C1 is a claim. Mia approves C1.
+Is C1 approved?`;
+  const [note] = judge(compile(base)).notes;
+  assert.match(note.text, /are two words here.*If a manager approves a claim, then the claim is approved\.$/);
+  assert.deepEqual(judge(compile(`${base} If a manager approves a claim, then the claim is approved.`)).notes, []);
+});
+
+test('为什么不是：拦着的“除非”也说出来', () => {
+  const p = compile(`A claim is a kind of thing. A claim can be held. A claim can be urgent. A claim can be old. C1 is a claim.
+If a claim is old, then the claim is held, unless the claim is urgent. C1 is urgent. Why is C1 not held?`);
+  assert.match(judge(p).answers[0].text, /C1 is old\.\n.*C1 is not urgent\. But C1 is urgent\./);
+});

@@ -152,7 +152,7 @@ What was chosen, what was not, what it costs, and how it relates to earlier work
 ## What it cannot do yet
 
 - It reads easily, but writing it takes learning. It has been tried on models, not yet on people.
-- “One meaning per sentence” is the result of checking and of being attacked, not a proof. The longer the combination, the harder it is to cover. A sentence that is accepted and can still be read two ways is a bug; please report it.
+- “One meaning per sentence” is the result of checking and of being attacked, not a proof. After twenty-six rounds, every new way of attacking it still turns up one or two misreadings in a thousand sentences; each went into the tests with its whole family, but what is left is not zero. A sentence that is accepted and can still be read two ways is a bug; please report it.
 - It does not say tense and process, likelihood, belief or tone, and it cannot assert that “there is one” or that “one of the two is so”.
 - Logic cannot settle the most basic words, such as what counts as *damaged*. Facts and judgement have to. `tractatus words` lists them: whatever vagueness is left is on that list, not in the sentences.
 - Every clash it reports is real; silence does not prove there is none.

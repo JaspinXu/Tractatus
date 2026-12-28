@@ -619,9 +619,22 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
         }
       }
       const { b, w, hit } = best;
+      // 买家必须是 Ann，又必须是卖家：卖家要是正好就是 Ann，两样都做得到。换成同一位就撞不上的，情形里要说出“卖家不是 Ann”
+      const role = (v: string) => s.vals.some((x) => { const r = q.root(x.v, s); return r.t === 'var' && r.v === v; });
+      const roots = [...new Set([...s.kinds.keys()].map((v) => q.root({ t: 'var', v }, s)).flatMap((t) => (t.t === 'var' && s.kinds.get(t.v)?.startsWith('k:') ? [t.v] : [])))];
+      const seats = roots.filter(role);
+      const named = [...new Set([...JSON.stringify(laws.filter((l) => items.includes(l.item)).map((l) => l.rule)).matchAll(/"t":"obj","id":("[^"]+")/g)].map((m) => JSON.parse(m[1]) as Id))];
+      const others: Term[][] = seats.map((_, i) => [...named.map((id): Term => ({ t: 'obj', id })), ...[...roots.filter((x) => !seats.includes(x)), ...seats.slice(0, i)].map((x): Term => ({ t: 'var', v: x }))]);
+      const apart = seats.flatMap((v, i) => others[i].flatMap((o): [V, V][] => {
+        const kind = o.t === 'obj' ? p.lex.names.get(o.id)!.kind : o.t === 'var' ? s.kinds.get(o.v)! : '';
+        const one = clone(s);
+        if (!p.lex.overlap(kind, s.kinds.get(v)!) || (q.unify({ t: 'var', v }, o, one) && run(one))) return [];
+        const [x, y] = [{ t: 'var', v } as Term, o].map((t) => w.term(q.root(t, s), b.env));
+        return typeof x === 'string' && typeof y === 'string' && x !== y ? [[x, y]] : [];
+      }));
       // 推出来的每一步，条件里要是有“不……”，也要讲
       const steps = [...w.facts.tuples, ...w.facts.slots].filter((x) => x.why.law && items.includes(x.why.law.item)).flatMap((x) => withouts(x.why.law, x.why.env));
-      out.push({ kind: kind === 'broken' && b.told.some((t) => avoidable(t, w)) ? 'ruled' : kind, ...(hit.yes !== undefined && { sides: [hit.yes, no.item] as [number, number] }), items: items.filter((i) => i !== no.item).concat(no.item), made: { things: b.things, told: b.told }, ...(hit.yes === no.item && alone(p, no, tongue ?? p.ui ?? p.items[no.item].lang)), ...(hit.any && { advice: (tongue ?? p.ui ?? p.items[no.item].lang) === 'en' ? 'One of them has to give. Which one is for you to say.' : '总得放宽其中一句，放宽哪一句由你定。' }), ...describe(p, w, b, tongue ?? p.ui ?? p.items[no.item].lang, { ...hit, without: [...(hit.without ?? []), ...steps] }) });
+      out.push({ kind: kind === 'broken' && b.told.some((t) => avoidable(t, w)) ? 'ruled' : kind, ...(hit.yes !== undefined && { sides: [hit.yes, no.item] as [number, number] }), items: items.filter((i) => i !== no.item).concat(no.item), made: { things: b.things, told: b.told }, ...(hit.yes === no.item && alone(p, no, tongue ?? p.ui ?? p.items[no.item].lang)), ...(hit.any && { advice: (tongue ?? p.ui ?? p.items[no.item].lang) === 'en' ? 'One of them has to give. Which one is for you to say.' : '总得放宽其中一句，放宽哪一句由你定。' }), ...describe(p, w, b, tongue ?? p.ui ?? p.items[no.item].lang, { ...hit, without: [...(hit.without ?? []), ...steps], apart: apart.slice(0, 3) }) });
       return false;
     });
   };
@@ -655,7 +668,7 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
       if (head.f.t === 'not' && head.f.f.t === 'pred') {
         const g = head.f.f;
         against('broken', law, (h) => (h.t === 'need' && h.f.t === 'not' && h.f.f.t === 'pred' ? h.f.f : null), (w) => {
-          const b = w.broken.find((x) => x.law === law);
+          const b = own(w.broken.filter((x) => x.law === law));
           const xs = b && w.values(g.xs, b.env);
           const yes = b && xs ? w.tuple(g.p, xs, g.done)?.why : undefined;
           return b && xs ? { yes: yes?.law, xs, text: text(b), without: [...withouts(yes?.law, yes?.env ?? new Map()), ...withouts(law, b.env)] } : null;
@@ -669,7 +682,7 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
         // 规则只推出了“这条要求管得着”（逾期的贷款），做没做到还看数据，也不是打架
         return hasAbsence(bad) ? [{ t: 'or', fs: [] }] : [bad, { t: 'used' }, r.body];
       }, (w) => {
-        const b = w.broken.find((x) => x.law === law);
+        const b = own(w.broken.filter((x) => x.law === law));
         return b ? { text: text(b), without: withouts(law, b.env) } : null;
       });
       continue;
@@ -818,8 +831,11 @@ function both(t: Teller, c: World['clashes'][number]): string {
   return en ? `${a}, and ${b}.` : `${a}，可是又说${b}。`;
 }
 
+/** 违反的不止一处时，说造出来的那几样；文字里点了名的那一样也许只是缺了数。 */
+const own = <T extends { env: Env }>(xs: T[]): T | undefined => xs.find((x) => [...x.env.values()].some((v) => v.startsWith('?'))) ?? xs[0];
+
 /** 把情形说成话：第一次提到说“某订单”，以后说“该订单”；同一种有几个就起字母。 */
-function describe(p: Program, w: World, b: { things: Thing[]; told: Told[] }, lang: Lang, { text, without = [] }: Hit): { scene: string; text: string; facts: string[] } {
+function describe(p: Program, w: World, b: { things: Thing[]; told: Told[] }, lang: Lang, { text, without = [], apart = [] }: Hit & { apart?: [V, V][] }): { scene: string; text: string; facts: string[] } {
   const made = b.things.filter((t) => t.v.startsWith('?'));
   // 只当过某个订单的买家的那位，就叫“该订单的买家”，不另起名字
   const roles = new Map<V, Extract<Told, { f: Id }>>();
@@ -868,6 +884,7 @@ function describe(p: Program, w: World, b: { things: Thing[]; told: Told[] }, la
     const x = t.phrase(f, env);
     if (!facts.includes(x)) facts.push(x);
   }
+  for (const [x, y] of apart) facts.push(t.clause({ t: 'cmp', op: '!=', a: alias(x) ?? { t: 'name', id: x }, b: alias(y) ?? { t: 'name', id: y } }));
   facts.push(...told.filter(isDone).map(say));
   facts.unshift(...own.filter((x) => !seen.has(x.v)).map((x) => t.clause({ t: 'there', np: alias(x.v)! })));
   const last = told.filter(isDone).length;

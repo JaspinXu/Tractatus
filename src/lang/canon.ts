@@ -165,14 +165,14 @@ function lettered(f: { v: string; kind: Id }, q: { all?: true; op?: Op; n?: stri
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
-/** 给每个变量安排称呼：同一个名词只有一个就叫“该订单”，有几个就用字母。lettered：一律用字母。 */
-function call(vars: Var[], overlap: (a: Id, b: Id) => boolean, lettered: boolean): Map<string, { noun: Noun; letter?: string }> {
+/** 给每个变量安排称呼：同一个名词只有一个就叫“该订单”，有几个就用字母。lettered：说了不止一回的一律用字母（只说一回的，字母没有用处）。 */
+function call(vars: Var[], overlap: (a: Id, b: Id) => boolean, lettered: (v: string) => boolean): Map<string, { noun: Noun; letter?: string }> {
   const out = new Map<string, { noun: Noun; letter?: string }>();
   const taken = new Set(vars.flatMap((x) => (x.letter ? [x.letter] : [])));
   const free = [...LETTERS].filter((l) => !taken.has(l));
   for (const x of vars) {
     // 黄金顾客也是顾客，“该顾客”就可能指他
-    const twins = lettered || vars.some((y) => y !== x && overlap(y.kind, x.kind));
+    const twins = lettered(x.v) || vars.some((y) => y !== x && overlap(y.kind, x.kind));
     out.set(x.v, { noun: { kind: x.kind }, ...(twins && { letter: x.letter ?? free.shift()! }) });
   }
   return out;
@@ -282,17 +282,6 @@ export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list 
   if (sense.t !== 'rule' && sense.t !== 'ask') throw new Unsayable();
   const s = spell(sense.t === 'rule' && style === 'in' && !lettered ? lowered(sense, overlap) : sense, style);
   if (s.t === 'rule') {
-    const names = call(s.vars, overlap, lettered);
-    const used = [...names.values()].map((n) => n.letter);
-    const letters = [...LETTERS].filter((l) => !used.includes(l));
-    const ref: Names = {
-      style, letters,
-      of: (v) => {
-        const n = names.get(v);
-        if (!n) throw new Unsayable();
-        return n.letter ? { t: 'ref', letter: n.letter } : { t: 'ref', noun: n.noun };
-      },
-    };
     // 你为每个订单退款之后、你为至少 2 个订单退款之后：做完的也可以是几个
     const step = (x?: Form): boolean => (x?.t === 'pred' ? !!x.done : (x?.t === 'all' || x?.t === 'num') && step(parts(x.f).at(-1)));
     const done = parts(s.body).filter(step);
@@ -322,6 +311,19 @@ export function plainAst(sense: Sense, overlap: (a: Id, b: Id) => boolean, list 
       const first = body.find((f) => mentions(f, x.v));
       return first && first.t !== 'not' && seat(first, x.v) >= 0;
     });
+    // 说在句首的，后面说一回就用得上字母；随说随引的，得说两回
+    const said = JSON.stringify([s.body, s.concls], (_, x) => (x?.t === 'cmp' && x.auto ? undefined : x));
+    const names = call(s.vars, overlap, (v) => lettered && said.split(`"v":"${v}"`).length > (inline ? 2 : 1));
+    const used = [...names.values()].map((n) => n.letter);
+    const letters = [...LETTERS].filter((l) => !used.includes(l));
+    const ref: Names = {
+      style, letters,
+      of: (v) => {
+        const n = names.get(v);
+        if (!n) throw new Unsayable();
+        return n.letter ? { t: 'ref', letter: n.letter } : { t: 'ref', noun: n.noun };
+      },
+    };
     const all = inline ? undefined : early.map((x): NP => {
       const n = names.get(x.v)!;
       return n.letter ? { t: 'new', noun: n.noun, letter: n.letter } : { t: 'each', noun: n.noun };

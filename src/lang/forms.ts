@@ -22,7 +22,7 @@ function pluralWord(w: string): string {
 }
 
 /** 单位的缩写不加 s：90 mg、8 km、100 SGD。 */
-export const unitPlural = (w: string): string => (/^[A-Z0-9]+$/.test(w) || /[A-Z]/.test(w.slice(1)) || /^[^aeiou\s]{1,3}$/.test(w) || ['oz', 'min', 'sec', 'ha', 'bpm'].includes(w) ? w : plural(w));
+export const unitPlural = (w: string): string => (/^[A-Z0-9]+$/.test(w) || /[A-Z]/.test(w.slice(1)) || /^[^aeiou\s]{1,3}$/.test(w) || ['oz', 'min', 'sec', 'ha', 'bpm'].includes(w) || /[^s]s$/.test(w) ? w : plural(w));
 
 /** “member of staff”“ancestor of” 变的是介词前面的词，其余变最后一个词。 */
 export function plural(noun: string): string {
