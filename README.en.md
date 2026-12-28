@@ -3,12 +3,14 @@
 <p align="center"><img src="docs/media/cover.svg" alt="Tractatus: every sentence has exactly one meaning"></p>
 
 <p align="center">
+<a href="https://jaspinxu.github.io/Tractatus/"><img src="https://img.shields.io/badge/try%20it-in%20your%20browser-ab3218?style=flat-square" alt="Try it in your browser"></a>
 <a href="https://github.com/JaspinXu/Tractatus/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/JaspinXu/Tractatus/ci.yml?branch=main&amp;label=tests&amp;style=flat-square" alt="Tests"></a>
 <a href="docs/language.md"><img src="https://img.shields.io/badge/languages-English%20%2B%20%E4%B8%AD%E6%96%87-54645e?style=flat-square" alt="English and Chinese"></a>
 <a href="package.json"><img src="https://img.shields.io/badge/runtime%20dependencies-0-0b7f63?style=flat-square" alt="No runtime dependencies"></a>
 <a href="#try-it"><img src="https://img.shields.io/badge/Node-%E2%89%A5%2022.18-54645e?logo=nodedotjs&amp;logoColor=white&amp;style=flat-square" alt="Node 22.18 or later"></a>
 <a href="src"><img src="https://img.shields.io/badge/TypeScript-7-54645e?logo=typescript&amp;logoColor=white&amp;style=flat-square" alt="TypeScript 7"></a>
 <a href="#try-it"><img src="https://img.shields.io/badge/MCP-server-c89b3c?logo=modelcontextprotocol&amp;logoColor=white&amp;style=flat-square" alt="MCP server"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-54645e?style=flat-square" alt="MIT license"></a>
 </p>
 
 > Cuius rei ideam mirabilem sane detexi. Hanc marginis amplitudo facile capit.
@@ -19,6 +21,8 @@ In 1921, Wittgenstein wrote in the Tractatus Logico-Philosophicus: "What can be 
 
 For a hundred years, we have been patching the gap. Machines could not grasp what people meant, so we built intent recognition. People could not understand one another's languages, so we built translation. People and machines could not find common ground, so we built human–computer interaction. And people had to learn the machine's language, so we built programming. Large language models did not close the gap; they multiplied the patches. We feared they would misread us, so we invented prompt engineering. We feared they would search for the wrong thing, so we invented query rewriting. We feared they would carry a mistake all the way through, so we built agent harnesses with layer upon layer of clarification, validation and retries. These fields look unrelated, yet they all spring from the same fracture: what we say has never been quite the same as what we mean.
 
+Some have tried to close it. Among the languages we have, the one best suited to the task is Lojban, the logical language. It is built on predicate logic: every sentence has exactly one grammatical parse, and a verb works like a function, with a place for who acts, on whom, and how. It proved that a language people can speak can also be parsed by a machine as exactly as a program. But it stops at grammar, and the meanings of its words can still be vague. Its vocabulary, too, has to be learned from scratch, and to this day few people use it fluently. We want to carry on from where it stops.
+
 We want to close that fracture at its source, with a new language that has logic for its bones and familiar words for its skin. It reads like speech, but every sentence has exactly one meaning. Words are defined before they are used. Rules stay consistent with one another, and contradictions surface at once. A person writes it, and a machine can execute it without guessing. Render it in another language, and the meaning does not shift.
 
 When that day comes, prompts will no longer need polishing, queries will no longer need rewriting, and agents will no longer need to second-guess and repair. To say a thing clearly will be to get it done. Intent recognition, translation, human–computer interaction and programming, along with every patch the age of large models has made for ambiguity, will dissolve into a single language. That is why we propose Tractatus.
@@ -26,9 +30,9 @@ When that day comes, prompts will no longer need polishing, queries will no long
 
 ---
 
-![A real session in the page: settling what one sentence means, resolving three clashes, then adding a rule in Chinese](docs/media/demo.webp)
+[![A real session in the page: settling what one sentence means, resolving three clashes, then adding a rule in Chinese](docs/media/demo.webp)](https://jaspinxu.github.io/Tractatus/)
 
-This is the real page at work. First one sentence is given one meaning. Then three pairs of rules that contradict each other are settled by saying which one gives way. Then a rule is added in Chinese: the English appears as it is written, and its clash with sentence 2.4 is wired up in red at once.
+This is the real page at work. First one sentence is given one meaning. Then three pairs of rules that contradict each other are settled by saying which one gives way. Then a rule is added in Chinese: the English appears as it is written, and its clash with sentence 2.4 is wired up in red at once. [Open it and try](https://jaspinxu.github.io/Tractatus/).
 
 ## Three questions first
 
@@ -117,7 +121,9 @@ $ tractatus check examples/expense-audit.tract
 
 ## Try it
 
-Node 22.18 or later.
+For a look, open [the page](https://jaspinxu.github.io/Tractatus/); there is nothing to install. It is a single file, and what you write stays in your own browser.
+
+For the command line, or for agents, you need Node 22.18 or later:
 
 ```bash
 git clone https://github.com/JaspinXu/Tractatus.git
@@ -126,7 +132,7 @@ npm install      # also builds it
 npm link         # makes the tractatus command available
 ```
 
-The quickest look is to double-click `dist/tractatus.html`. The page is one file, works offline, and keeps what you write in your own browser. On the command line:
+Once it is installed, `dist/tractatus.html` is the same page: double-click it, and it works offline. On the command line:
 
 | Command | What it does |
 |---|---|
@@ -292,3 +298,7 @@ A sentence that is accepted and can still be read two ways is a bug: please [ope
 | [docs/design.md](docs/design.md) | Why it is built this way, what was not chosen and what it costs, and how it relates to ACE, Logical English and GF (in Chinese) |
 | [docs/evidence.md](docs/evidence.md) | The experiments with real models: method, sentences, every result (in Chinese) |
 | [docs/history.md](docs/history.md) | What each round did and which faults it found (in Chinese) |
+
+## License
+
+[MIT](LICENSE). The page uses the typeface Jost, under the [SIL OFL 1.1](site/jost-OFL.txt).

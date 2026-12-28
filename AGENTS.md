@@ -98,6 +98,7 @@ bench/    模型实验：材料、跑法、结果、报告     scripts/  构建�
 - 对外说法要守住：受控语言加逻辑不是我们发明的（ACE、Logical English、GF 都在前面），见 docs/design.md 第 6 节。
 - 实验数字只从 `bench/results/` 来，不手填。`bench/tasks.ts` 里 held 那组跑过之后，不为它改语言；要再改，就另出新题。
 - 跑实验的密钥只从环境变量读，绝不写进仓库、日志或提交。
-- 仓库 2026-12-28 起是**公开**的：提交之前想一想，密钥、私人信息、别的项目和单位的名字都不能进来。不发 npm，不部署网页，除非作者说要。
+- 仓库 2026-12-28 起是**公开**的：提交之前想一想，密钥、私人信息、别的项目和单位的名字都不能进来。MIT 许可证。不发 npm，除非作者说要。
+- 网页版在 https://jaspinxu.github.io/Tractatus/ ，改了 `src/`、`site/`、`examples/` 推上去就会自动更新（`.github/workflows/pages.yml`）。
 - 仓库保持干净：不留过程文件和一次性脚本。配图浅色背景，不做暗色版本。
 - 提交身份 `Zhaobin Xu <sea.xuo@gmail.com>`，加环境要求的 AI 署名行。

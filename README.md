@@ -3,12 +3,14 @@
 <p align="center"><img src="docs/media/cover.svg" alt="Tractatus：每句话只有一个意思"></p>
 
 <p align="center">
+<a href="https://jaspinxu.github.io/Tractatus/"><img src="https://img.shields.io/badge/%E7%BD%91%E9%A1%B5%E7%89%88-%E7%82%B9%E5%BC%80%E5%B0%B1%E8%83%BD%E7%8E%A9-ab3218?style=flat-square" alt="网页版：点开就能玩"></a>
 <a href="https://github.com/JaspinXu/Tractatus/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/JaspinXu/Tractatus/ci.yml?branch=main&amp;label=%E6%B5%8B%E8%AF%95&amp;style=flat-square" alt="测试"></a>
 <a href="docs/language.md"><img src="https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-%E4%B8%AD%E6%96%87%20%2B%20English-54645e?style=flat-square" alt="中文和英文"></a>
 <a href="package.json"><img src="https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6%E4%BE%9D%E8%B5%96-0-0b7f63?style=flat-square" alt="运行时依赖：0"></a>
 <a href="#装上试试"><img src="https://img.shields.io/badge/Node-%E2%89%A5%2022.18-54645e?logo=nodedotjs&amp;logoColor=white&amp;style=flat-square" alt="Node 22.18 以上"></a>
 <a href="src"><img src="https://img.shields.io/badge/TypeScript-7-54645e?logo=typescript&amp;logoColor=white&amp;style=flat-square" alt="TypeScript 7"></a>
 <a href="#装上试试"><img src="https://img.shields.io/badge/MCP-%E5%8F%AF%E6%8E%A5-c89b3c?logo=modelcontextprotocol&amp;logoColor=white&amp;style=flat-square" alt="可接 MCP"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-54645e?style=flat-square" alt="MIT 许可证"></a>
 </p>
 
 > Cuius rei ideam mirabilem sane detexi. Hanc marginis amplitudo facile capit.
@@ -25,9 +27,9 @@
 
 ---
 
-![网页版的一段真实操作：选定一句话的意思，了结三处矛盾，再用中文添一条规则](docs/media/demo.webp)
+[![网页版的一段真实操作：选定一句话的意思，了结三处矛盾，再用中文添一条规则](docs/media/demo.webp)](https://jaspinxu.github.io/Tractatus/)
 
-上面是网页版的真实操作：先给一句话选定意思；再把三处互相矛盾的规则逐处定下谁让谁；最后用中文添一条规则，英文同时写好，它和第 2.4 句的矛盾当场连上红线。
+上面是网页版的真实操作：先给一句话选定意思；再把三处互相矛盾的规则逐处定下谁让谁；最后用中文添一条规则，英文同时写好，它和第 2.4 句的矛盾当场连上红线。[点开自己试试](https://jaspinxu.github.io/Tractatus/)。
 
 ## 先猜三题
 
@@ -116,7 +118,9 @@ $ tractatus check examples/expense-audit.tract --lang zh
 
 ## 装上试试
 
-需要 Node 22.18 以上。
+只想看看，直接打开[网页版](https://jaspinxu.github.io/Tractatus/)，不用装。它只有一个文件，写的东西只存在你自己的浏览器里，不会传出去。
+
+要用命令行，或者给 agent 用，需要 Node 22.18 以上：
 
 ```bash
 git clone https://github.com/JaspinXu/Tractatus.git
@@ -125,7 +129,7 @@ npm install      # 顺带构建
 npm link         # 之后可以直接用 tractatus 命令
 ```
 
-最快的看法是双击 `dist/tractatus.html`：网页版只有一个文件，不联网，写的东西只存在你自己的浏览器里。命令行有这些：
+装好以后 `dist/tractatus.html` 就是网页版，双击就能开，断网也能用。命令行有这些：
 
 | 命令 | 做什么 |
 |---|---|
@@ -296,3 +300,7 @@ $ tractatus run examples/release.tract --tools examples/release-tools.mjs --lang
 | [docs/design.md](docs/design.md) | 为什么这样设计，没选什么，代价是什么；和 ACE、Logical English、GF 这些前人工作的关系 |
 | [docs/evidence.md](docs/evidence.md) | 用真实模型做的实验：做法、句子和逐条结果 |
 | [docs/history.md](docs/history.md) | 每一轮做了什么，找出过哪些错 |
+
+## 许可证
+
+[MIT](LICENSE)。网页用的字体 Jost 按 [SIL OFL 1.1](site/jost-OFL.txt) 授权。

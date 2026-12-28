@@ -2,7 +2,7 @@
   "name": "tractatus",
   "version": "0.1.0",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "description": "A language with logic for its bones and familiar words for its skin: every sentence has exactly one meaning, in English and in Chinese.",
   "author": "Zhaobin Xu (JaspinXu)",
   "type": "module",

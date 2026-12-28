@@ -182,9 +182,11 @@ button.reading .mark { display: grid; place-items: center; }
 .after input { font: inherit; width: 9em; padding: 4px 8px; border: 1.5px solid var(--steel); background: #fff; }
 
 .foot { padding-block: 34px 60px; }
-.foot .cell { display: flex; flex-wrap: wrap; gap: 8px; }
+.foot .cell { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.foot a { color: var(--steel-deep); padding: 7px 8px; text-underline-offset: 4px; text-decoration-thickness: 1.5px; }
+.foot a:hover { text-decoration-thickness: 3px; }
 
-:is(button, input):focus-visible { outline: 3px solid var(--brass-bright); outline-offset: 2px; }
+:is(button, input, a):focus-visible { outline: 3px solid var(--brass-bright); outline-offset: 2px; }
 
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; }
 
