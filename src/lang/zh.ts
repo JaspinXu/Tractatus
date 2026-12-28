@@ -679,7 +679,7 @@ const loose1: typeof conj = alt((c, i) => (c.toks[i]?.s === ',' ? conj(c, i).fil
 const S: P<Cond> = rule('zh.S', () => alt(chain(S1, tight1), only(chain(S1, loose1), (c) => 'xs' in c && c.xs.length > 2), only(chain(S1, conj), (c) => c.t === 'and' && c.xs.length > 2)));
 const block: P<Cond> = rule('zh.BLOCK', () => {
   const list = bullets(S, [',', ';']);
-  const head = (t: 'and' | 'or' | 'nor', ...ws: string[]) => seq([words(...ws), kw(':'), list], (_, __, xs): Cond => ({ t, xs }));
+  const head = (t: 'and' | 'or' | 'nor', ...ws: string[]) => seq([words(...ws), kw(':'), list], (_, __, xs): Cond => ({ t, xs, boxed: true }));
   return alt(
     head('and', ...['各项', '条件', '各条', '各项条件', ''].flatMap((w) => ['都', '均', '全部'].map((all) => `以下${w}${all}成立`))),
     head('or', ...['任一项', '任一条件', '任一条', '任意一项', '任何一项', '任意一条', '之一'].map((w) => `以下${w}成立`)),

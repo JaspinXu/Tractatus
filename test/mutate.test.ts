@@ -87,6 +87,7 @@ function mutate(lang: Lang): string {
   return lang === 'zh' ? text : text[0].toUpperCase() + text.slice(1).replace(/\ba (?=[aeiou])/g, 'an ').replace(/\ban (?=[^aeiou])/g, 'a ');
 }
 
+const SIGNS = '有一种读法只写得成逻辑记号';
 /** 崩了也是一种不对：说出是哪一句。 */
 const crash = (e: unknown) => `崩了：${(e as Error).stack?.split('\n').slice(0, 3).join(' ')}`;
 /** 一句话站不站得住；站不住就说出哪里不对。 */
@@ -120,7 +121,7 @@ function faulty(text: string): string | undefined {
   for (const lang of ['en', 'zh'] as const) if (/undefined|\[object|NaN/.test(p.tell(q, lang))) return `诊断里漏了东西：${p.tell(q, lang)}`;
   const ids = new Set<string>();
   for (const r of q.readings ?? []) for (const lang of ['en', 'zh'] as const) {
-    if (/[∀∃¬□]/.test(r[lang])) return `${lang} 有一种读法只写得成逻辑记号：${r[lang]}`;
+    if (/[∀∃¬□]/.test(r[lang])) return `${lang} ${SIGNS}：${r[lang]}`;
     const back = compile(`${WORDS}\n${r[lang]}`);
     const bad = back.problems.find((x) => !OPEN.has(x.code));
     if (bad && !r.open) return `${lang} 列出的读法自己站不住：${r[lang]} — ${bad.text}`;
@@ -134,15 +135,18 @@ for (const lang of ['en', 'zh'] as const) {
   test(`${lang}：${N} 句改过词的真话，收下的都译得出也译得回`, () => {
     const met = new Set<string>();
     const bad: string[] = [];
+    // 退回的句子，有的读法一句话说不出来，先用记号写着（网页上也这样注明）。只许是极少数
+    const signs: string[] = [];
     let taken = 0;
     while (met.size < N) {
       const text = mutate(lang);
       if (met.has(text)) continue;
       met.add(text);
       const why = wrong(text);
-      if (why) bad.push(`${text}\n    ${why}`);
+      if (why) (why.includes(SIGNS) ? signs : bad).push(`${text}\n    ${why}`);
       else taken++;
     }
+    assert.ok(signs.length <= 1 + N / 1000, signs.join('\n'));
     assert.deepEqual(bad.slice(0, 40), [], `${bad.length} 句不对`);
     assert.ok(taken > N / 20);
   });

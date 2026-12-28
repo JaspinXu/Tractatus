@@ -300,6 +300,9 @@ export const READINGS: [text: string, readings: string[]][] = [
 
 /** 看着像歧义，其实只有一种读得通：照常收下。 */
 export const FINE: [text: string, same: string][] = [
+  // 分了条，每一条自成一组：条里的“或”不和下一条混着算
+  ["If all of these hold:\n- customer A's sponsor places O1 or places O2\n- A places O1\nthen A is a member.", "If (customer A's sponsor places O1 or A's sponsor places O2) and A places O1, then A is a member."],
+  ['如果以下各项都成立：\n- 小安提交 O1 或推荐 Bob\n- O1 延误\n则 Bob 是会员。', 'If (Ann places O1 or Ann refers Bob) and O1 is late, then Bob is a member.'],
   ['如果被至少 1 个顾客提交的订单的数量超过 2，则小安是会员。', 'If the number of orders that at least 1 customer places is more than 2, then Ann is a member.'],
   ['买家是会员的订单不得超过 5 个。', 'The number of orders whose buyer is a member must be at most 5.'],
   ['每个买家是某会员的订单都延误。', 'Every order whose buyer is a member is late.'],

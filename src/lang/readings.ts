@@ -293,7 +293,7 @@ class Expand {
         const wide = tangled(c, (x) => x.t === 'cmp' && x.b.t === 'list' && !!x.b.wide);
         if (wide) return this.expand(wide, pos);
         // 一人说一遍展开来的，每一项自成一组，不和别的混着算
-        const flat = c.apart ? null : this.crossed(c);
+        const flat = c.apart || c.boxed ? null : this.crossed(c);
         if (flat) return again('and-or', ...flat);
         return each(product(c.xs.map((x) => this.cond(x, pos))), (xs) => ({ ...c, xs }));
       }

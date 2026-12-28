@@ -622,7 +622,8 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
       // 买家必须是 Ann，又必须是卖家：卖家要是正好就是 Ann，两样都做得到。换成同一位就撞不上的，情形里要说出“卖家不是 Ann”
       const role = (v: string) => s.vals.some((x) => { const r = q.root(x.v, s); return r.t === 'var' && r.v === v; });
       const roots = [...new Set([...s.kinds.keys()].map((v) => q.root({ t: 'var', v }, s)).flatMap((t) => (t.t === 'var' && s.kinds.get(t.v)?.startsWith('k:') ? [t.v] : [])))];
-      const seats = roots.filter(role);
+      // 规则推出来又被说不是的，换成同一位多半照样撞，只是怪到另一条头上，不用说
+      const seats = kind === 'torn' ? roots.filter(role) : [];
       const named = [...new Set([...JSON.stringify(laws.filter((l) => items.includes(l.item)).map((l) => l.rule)).matchAll(/"t":"obj","id":("[^"]+")/g)].map((m) => JSON.parse(m[1]) as Id))];
       const others: Term[][] = seats.map((_, i) => [...named.map((id): Term => ({ t: 'obj', id })), ...[...roots.filter((x) => !seats.includes(x)), ...seats.slice(0, i)].map((x): Term => ({ t: 'var', v: x }))]);
       const apart = seats.flatMap((v, i) => others[i].flatMap((o): [V, V][] => {

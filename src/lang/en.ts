@@ -598,7 +598,7 @@ const S1: P<Cond> = rule('en.S1', () => alt(clause, there, such, group, block));
 const S: P<Cond> = rule('en.S', () => chain(S1, conj));
 const block: P<Cond> = rule('en.BLOCK', () => {
   const list = bullets(S, [',', ';']);
-  const head = (w: string, t: 'and' | 'or' | 'nor') => seq([words(`${w} of these hold`, `${w} of these holds`), kw(':'), list], (_, __, xs): Cond => ({ t, xs }));
+  const head = (w: string, t: 'and' | 'or' | 'nor') => seq([words(`${w} of these hold`, `${w} of these holds`), kw(':'), list], (_, __, xs): Cond => ({ t, xs, boxed: true }));
   return alt(head('all', 'and'), head('any', 'or'), head('none', 'nor'));
 });
 
