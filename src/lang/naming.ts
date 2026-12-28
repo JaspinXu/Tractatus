@@ -68,17 +68,17 @@ function common(lex: Lexicon, lang: Lang, word: string, other = false): boolean 
   return [...lex.preds.values()].some((p) => of(lex.verb(p, lang).noun)) || [...lex.attrs.values()].some((a) => of(a.forms[lang]));
 }
 
+type Sort = 'kind' | 'attr' | 'be' | 'verb';
 /** 定义过的词，掐掉“是……的”、be a：可退款、member、取消。 */
-function* known(lex: Lexicon, lang: Lang, before = Infinity): Generator<string> {
-  for (const m of [lex.kinds, lex.attrs, lex.names, lex.consts]) for (const x of m.values()) {
-    if (x.at >= before) continue;
+function* known(lex: Lexicon, lang: Lang, before = Infinity): Generator<{ word: string; sort: Sort }> {
+  for (const [sort, m] of [['kind', lex.kinds], ['attr', lex.attrs]] as const) for (const x of m.values()) {
     const f = x.forms[lang];
-    if (f) yield typeof f === 'string' ? f : f.sg;
+    if (f && x.at < before) yield { word: f.sg, sort };
   }
   for (const p of lex.preds.values()) {
     if (p.at >= before) continue;
-    const [first] = lex.verb(p, lang).parts;
-    if ('lit' in first) yield bare(first.lit, lang);
+    const { parts } = lex.verb(p, lang);
+    if ('lit' in parts[0]) yield { word: bare(parts[0].lit, lang), sort: isBe(parts, lang) ? 'be' : 'verb' };
   }
 }
 const bare = (lit: string, lang: Lang): string => (lang === 'zh' ? lit.replace(/^是(.+?)的?$/, '$1') : lit.replace(/^be (?:an? )?(?=.)/, ''));
@@ -86,15 +86,24 @@ const bare = (lit: string, lang: Lang): string => (lang === 'zh' ? lit.replace(/
 /**
  * 可退款的、不可退款的；会员、非会员；paid、unpaid：后一个不过是前一个反过来说。
  * 当成两个词，就又是又不是也看不出来。不良贷款是个词，因为没有定义过“良贷款”。
+ * 英文只看样子和种类：lock 和 unlock、prove 和 improve 是两件事。属性里，流动资产和非流动资产是两个数。
  */
-function turned(form: string, lang: Lang, lex: Lexicon, before: number): { word: string; base: string } | undefined {
+const TURN: Record<Lang, Record<Sort, RegExp | undefined>> = {
+  zh: { kind: /^(?:不|未|非)(?=.)/, attr: /^(?:不|未|没有?)(?=.)/, be: /^(?:不|未|非|没有?|免)(?=.)/, verb: /^(?:不|未|没有?|免)(?=.)/ },
+  en: { kind: /^non-?(?=[a-z])/, attr: undefined, be: /^(?:non-?|un|in(?!stalled|side|ner|ward)|im|ir|il|not )(?=[a-z]{3})/, verb: undefined },
+};
+function turned(form: string, sort: Sort, lang: Lang, lex: Lexicon, before: number): { word: string; base: string } | undefined {
   const word = bare(form, lang);
-  const strip = lang === 'zh' ? [/^(?:不|未|非|没有?|免)(?=.)/] : [/^(?:non-?|un|in|im|ir|il|dis|not )(?=[a-z]{3})/];
-  const flip = (w: string) => [...strip.map((r) => w.replace(r, '')), ...(lang === 'zh' ? [w.replace(/^无(?=.)/, '有')] : [])].filter((x) => x !== w && x);
-  const mine = flip(word);
-  for (const w of known(lex, lang, before)) {
-    if (mine.includes(w)) return { word, base: w };
-    if (flip(w).includes(word)) return { word: w, base: word };
+  const flip = (w: string, s: Sort): string[] => {
+    const strip = TURN[lang][s];
+    return [...(strip ? [w.replace(strip, '')] : []), ...(lang === 'zh' && s === 'be' ? [w.replace(/^无(?=.)/, '有')] : [])].filter((x) => x !== w && x);
+  };
+  // 未提交的、提交：一个是样子，一个是动作，说的还是一件事；属性只和属性比
+  const like = (s: Sort) => (sort === 'attr') === (s === 'attr') && (lang === 'zh' || (sort !== 'verb' && s !== 'verb'));
+  for (const { word: w, sort: s } of known(lex, lang, before)) {
+    if (!like(s)) continue;
+    if (flip(word, sort).includes(w)) return { word, base: w };
+    if (flip(w, s).includes(word)) return { word: w, base: word };
   }
 }
 
@@ -156,8 +165,9 @@ export function oddVerb(lit: string, lang: Lang, lex: Lexicon, at: { first: bool
   if (more) return more[0];
   // 取消延误的〔订单〕、取消本店的〔订单〕、取消其〔订单〕：哪些订单，写到规则里去
   if (!at.next || !/.[的其]$/.test(lit)) return undefined;
-  const verb = [...known(lex, 'zh')].filter((w) => lit.startsWith(w) && w.length < lit.length).sort((a, b) => b.length - a.length)[0];
-  const prop = [...known(lex, 'zh')].map((w) => `${w}的`).find((x) => lit.endsWith(x) && x.length < lit.length);
+  const words = [...known(lex, 'zh')].map((x) => x.word);
+  const verb = words.filter((w) => lit.startsWith(w) && w.length < lit.length).sort((a, b) => b.length - a.length)[0];
+  const prop = words.map((w) => `${w}的`).find((x) => lit.endsWith(x) && x.length < lit.length);
   return prop ?? (verb ? lit.slice(verb.length) : lit);
 }
 
@@ -168,13 +178,22 @@ export const isBe = (ps: Parts, lang: Lang): boolean => 'lit' in ps[0] && (lang 
 /** 一个动词怎么称呼：免费提交、place … for free、会员。 */
 export const called = (ps: Parts, lang: Lang): string => bare(ps.map((x) => ('lit' in x ? x.lit : '…')).join(lang === 'zh' ? '' : ' ').replace(/…$/, '').trim(), lang);
 
+const PARTICLES = words('off out up over in on down back away through around into onto upon at after by for with to from about against');
+/** sign off 和 sign、出租和租：多出来的只是小词，或者原来只有一个字，就是另一个动词，不用问。 */
+function asks(small: Parts, big: Parts, lang: Lang): boolean {
+  const text = (ps: Parts) => ps.map((x) => ('lit' in x ? x.lit : '')).join(' ').trim();
+  if (lang === 'zh') return text(small).length > 1;
+  const rest = text(big).split(' ').filter((w) => !text(small).split(' ').includes(w));
+  return rest.some((w) => !PARTICLES.has(w));
+}
+
 /** 一条定义要起的新词都站得住吗。括起来的（「」、引号）是作者说定了的，不问。 */
 export function vet(d: Draft, lang: Lang, lex: Lexicon, t: Tok[], before = Infinity): void {
   if (t.some((x) => x.k === 'text')) return;
   const at = (word: string) => Math.max(0, t.findIndex((_, i) => join(t.slice(i)).startsWith(word)));
   const no = (word: string | undefined) => { if (word) throw new Fault('odd-word', { word }, at(word)); };
-  const twin = (form: string) => {
-    const x = turned(form, lang, lex, before);
+  const twin = (form: string, sort: Sort) => {
+    const x = turned(form, sort, lang, lex, before);
     if (x) throw new Fault('turned-word', x, at(bare(form, lang)));
   };
   switch (d.d) {
@@ -189,12 +208,12 @@ export function vet(d: Draft, lang: Lang, lex: Lexicon, t: Tok[], before = Infin
       return;
     }
     case 'kind':
-    case 'unit': twin(d.form.sg); return no(oddWord(d.form.sg, lang, 'kind'));
+    case 'unit': twin(d.form.sg, 'kind'); return no(oddWord(d.form.sg, lang, 'kind'));
     case 'enum':
-    case 'attr': twin(d.form.sg); return no(oddWord(d.form.sg, lang, 'attr'));
+    case 'attr': twin(d.form.sg, 'attr'); return no(oddWord(d.form.sg, lang, 'attr'));
     case 'pred': {
       const { parts } = d.form;
-      if ('lit' in parts[0]) twin(parts[0].lit);
+      if ('lit' in parts[0]) twin(parts[0].lit, isBe(parts, lang) ? 'be' : 'verb');
       parts.forEach((x, i) => { if ('lit' in x) no(oddVerb(x.lit, lang, lex, { first: !i, next: i + 1 < parts.length, many: parts.length > 1 })); });
       // 顾客可以推荐会员：会员是顾客的一种样子，当不了一个位置，也不该悄悄进到动词里
       if (lang === 'zh') for (const x of parts) if ('lit' in x && !x.lit.startsWith('是')) {
@@ -209,6 +228,7 @@ export function vet(d: Draft, lang: Lang, lex: Lexicon, t: Tok[], before = Infin
         const meet = (a: Parts, b: Type[], x: Parts, y: Type[]) => within(a, x, lang, (i, j) => sameKind(lex, b[i], y[j]));
         if (!other || !sameKind(lex, p.places[0], mine[0]) || isBe(other, lang)) continue;
         const [a, b] = [meet(other, p.places, parts, mine), meet(parts, mine, other, p.places)];
+        if (!asks(a ? other : parts, a ? parts : other, lang)) continue;
         if (a?.more === 0 || b?.more === 0) throw new Fault('word-inside', { word: called(a ? parts : other, lang), base: called(a ? other : parts, lang) }, at('lit' in parts[0] ? parts[0].lit : ''));
       }
       return;

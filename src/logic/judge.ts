@@ -103,9 +103,9 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
   const look = (w: World): Seen => ({
     answers: new Map(asks.map(({ item, s }) => [item, outcome(w, s)])),
     marks: new Map<string, Mark>([
-      ...w.broken.map((b): [string, Mark] => [markOf.broken(b), { t: 'broken', item: b.law.item }]),
-      ...w.clashes.map((c): [string, Mark] => [markOf.clash(c), { t: 'clash', item: c.no.law!.item }]),
-      ...doing(w).map(({ id, t }): [string, Mark] => [markOf.todo(id, t.xs), { t: 'todo', item: t.why.law!.item, act: { id, xs: t.xs } }]),
+      ...w.broken.map((b): [string, Mark] => [markOf.broken(b), { t: 'broken', item: b.law.item, about: [...b.env.values()] }]),
+      ...w.clashes.map((c): [string, Mark] => [markOf.clash(c), { t: 'clash', item: c.no.law!.item, about: 'f' in c.yes ? [c.yes.x] : c.yes.xs }]),
+      ...doing(w).map(({ id, t }): [string, Mark] => [markOf.todo(id, t.xs), { t: 'todo', item: t.why.law!.item, act: id, about: t.xs }]),
     ]),
   });
   const worked = new Set(laws.flatMap(({ rule: { head, vars, body } }) => (head.t === 'attr' && !head.neg && (vars.length || body.t !== 'true') ? [head.f] : [])));
@@ -118,7 +118,7 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
     if (!gap) return [];
     const t = at(mark.item);
     const lost = t.absent(gap.f, gap.x);
-    const what = mark.t === 'todo' ? t.t(`Whether to ${t.mid(t.order(mark.act!.id, mark.act!.xs).slice(0, -1))} cannot be told`, `要不要${t.order(mark.act!.id, mark.act!.xs).slice(0, -1)}，看不出来`)
+    const what = mark.t === 'todo' ? t.t(`Whether to ${t.mid(t.order(mark.act!, mark.about).slice(0, -1))} cannot be told`, `要不要${t.order(mark.act!, mark.about).slice(0, -1)}，看不出来`)
       : mark.t === 'clash' ? t.t('Whether this clashes cannot be told', '会不会撞上，看不出来') : t.t('Whether this is met cannot be told', '做没做到，看不出来');
     const text = t.t(`${what}: ${t.mid(lost)}.`, `${what}：${lost}。`);
     const key = `${mark.item} ${text}`;

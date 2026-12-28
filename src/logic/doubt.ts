@@ -21,7 +21,14 @@ export interface Seen {
   answers: Map<number, V[]>;
   marks: Map<string, Mark>;
 }
-export interface Mark { t: 'broken' | 'clash' | 'todo'; item: number; /** 要做的是什么。 */ act?: { id: Id; xs: V[] } }
+export interface Mark {
+  t: 'broken' | 'clash' | 'todo';
+  item: number;
+  /** 要做的是什么。 */
+  act?: Id;
+  /** 说的是哪几样东西。 */
+  about: V[];
+}
 
 export interface Doubts {
   /** 看不出来的问题：怎么补都有的（sure）、有的补法才有的（open），差在哪一个数上。 */
@@ -85,11 +92,16 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
   };
 
   type Of = (s: Seen) => unknown;
-  /** 有两种补法结果不同，就从一种换到另一种，一半一半地换：换到哪一个数，结果就变了。 */
-  const differ = (all: { pick: number[]; seen: Seen }[], of: Of): Gap | undefined => {
+  /**
+   * 有两种补法结果不同，就从一种换到另一种，一半一半地换：换到哪一个数，结果就变了。
+   * 缺的多了，每件事都这样找太慢：说的是 O17，O17 又正好缺一个数，就是它。
+   */
+  const differ = (all: { pick: number[]; seen: Seen }[], of: Of, mine: number[], about: V[] = []): Gap | undefined => {
     const a = all[0].pick;
     const b = all.find((x) => of(x.seen) !== of(all[0].seen))?.pick;
     if (!b) return undefined;
+    const own = mine.length > 20 ? mine.filter((i) => about.includes(slots[i].g.x)) : [];
+    if (own.length === 1) return slots[own[0]].g;
     let [lo, hi] = [0, slots.length];
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;
@@ -115,7 +127,7 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
     const { every, all } = plan(mine);
     if (!all.length) continue;
     const of = (s: Seen) => [...s.answers.get(item)!].sort().join('\n');
-    const gap = differ(all, of);
+    const gap = differ(all, of, mine);
     const lists = all.map((x) => x.seen.answers.get(item)!);
     if (!gap) {
       // 只试了一部分，就还不能说怎么补都是它
@@ -127,7 +139,7 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
   }
 
   // 要求和“不”，一句一句地看；要做的事，一个动作一个动作地看
-  const from = (m: Mark) => (m.act ? m.act.id : m.item);
+  const from = (m: Mark) => m.act ?? m.item;
   const sources = new Map<Id | number, Id[]>();
   for (const l of laws) if (l.rule.head.t === 'need' || l.rule.head.t === 'attr' || l.rule.head.neg) sources.set(l.item, [...(sources.get(l.item) ?? []), ...idsIn(l.rule)]);
   for (const a of p.lex.preds.values()) if (a.action) sources.set(a.id, [a.id]);
@@ -138,7 +150,7 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
     if (!all.length) continue;
     const marks = new Map([...all.flatMap((x) => [...x.seen.marks]), ...base.marks].filter(([, m]) => from(m) === source));
     for (const [key, mark] of marks) {
-      const gap = differ(all, (s) => s.marks.has(key)) ?? (base.marks.has(key) ? undefined : waits(all[0].pick, key));
+      const gap = differ(all, (s) => s.marks.has(key), mine, mark.about) ?? (base.marks.has(key) ? undefined : waits(all[0].pick, key));
       if (gap) out.marks.set(key, { mark, gap });
       else if (!all[0].seen.marks.has(key)) out.marks.set(key, { mark, gone: true });
     }

@@ -191,7 +191,8 @@ test('不像一个词的，括起来就是一个词；写回去也括着，再�
 test('正经的词不用括：own a file、be subject to a fee、还款日、或有负债、只读、和解、参与', () => {
   for (const [words, text] of [
     [STORE, 'A customer can own an order.'], [STORE, 'An order can be subject to a customer.'], [STORE, 'An order has a monthly fee, which is a number.'], [STORE, 'An order can be allowed.'],
-    [SHOP, '订单有还款日，是日期。'], [SHOP, '订单有或有负债，是数字。'], [SHOP, '订单可以是只读的。'], [SHOP, '顾客可以和顾客和解。'], [SHOP, '顾客可以参与订单。'], [SHOP, '订单可以是不合格的。'], [SHOP, '顾客可以是黄金会员。'], [SHOP, '张艺是顾客。'], [SHOP, '甲方、乙方是顾客。'], [SHOP, '东方商店是一种商店。'],
+    [SHOP, '订单有还款日，是日期。'], [SHOP, '订单有或有负债，是数字。'], [SHOP, '订单可以是只读的。'], [SHOP, '顾客可以和顾客和解。'], [SHOP, '顾客可以参与订单。'], [SHOP, '订单可以是不合格的。'], [SHOP, '顾客可以是黄金会员。'], [SHOP, '张艺是顾客。'], [SHOP, '甲方、乙方是顾客。'], [SHOP, '商店有流动资产，是数字。商店有非流动资产，是数字。'], [SHOP, '顾客可以租商店。顾客可以出租商店。'],
+    [STORE, 'A customer can lock an order. A customer can unlock an order.'], [STORE, 'A customer can prove an order. A customer can improve an order.'], [STORE, 'A customer can sign an order. A customer can sign off an order.'], [STORE, 'An order can be stalled. An order can be installed.'], [SHOP, '东方商店是一种商店。'],
   ]) assert.deepEqual(compile(words + text).problems.map((x) => x.text), [], text);
 });
 
