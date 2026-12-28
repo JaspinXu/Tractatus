@@ -393,6 +393,9 @@ If a customer is a member and the sum of the totals of the orders that the custo
 如果某顾客提交的订单的数量超过 5，则该顾客的折扣是 3%。
 ```
 
+一个也没有，合计是 0，最大和最小却没有。没有的数，“超过 50”“不超过 50”都不成立，“没有超过 50”成立；所以“除非该顾客提交的订单的最大总额超过 50 新元”，一个订单也没有的人用不上这个例外。拿它提的要求，对他谈不上，不算没做到。
+With none at all the sum is 0, but there is no largest and no smallest. Of a number that is not there, neither “more than 50” nor “at most 50” holds, while “not more than 50” does; so someone without orders is not let off by “unless the largest total of the orders that the customer places is more than 50 SGD”. A requirement about it does not concern them and is not broken.
+
 **3.6** 句子里放不下时，用数学里的通用说法。任何意思用它都说得出，所以两种语言能说的一样多。
 When a sentence cannot hold what you mean, there is the general form used in mathematics. It can say anything, so whatever one language can say, the other can too.
 
@@ -454,8 +457,8 @@ No customer may place damaged orders. = 任何顾客都不得提交损坏的订�
 Ann must not place O1 or O2, unless Ann is a member. = 小安不得提交 O1 或 O2，除非小安是会员。
 ```
 
-禁止的事，说的是随便哪一个，前面提到过的那个也算：`must not refer a member` 就是一个会员都不得推荐。所以这里的名词前面不写“任何”也行，“或”连着的是样样都不许；“和”还可能是“不许两样都有”，不收。只有一种例外：连它也算，这句话就自己打自己（提交了一个订单的，不得提交订单；如果小安提交 O1，则任何顾客都不得提交 O1），这时说的是别的。不要求的事不用写：`No customer must …`“没有顾客必须……”只是说没有这个要求，不收。
-A prohibition is about any of them, the one mentioned before included: `must not refer a member` means no member at all. So the noun may stand bare here, and `or` rules out each of them; `and` could also mean “not both” and is not accepted. There is one exception: if counting it in would make the sentence defeat itself (whoever places an order must not place an order; if Ann places O1, then no customer may place O1), it is about the others. What is not required needs no sentence: `No customer must …` only says that nothing requires it, and is not accepted.
+禁止的事，说的是随便哪一个，前面提到过的那个也算：`must not refer a member` 就是一个会员都不得推荐。所以这里的名词前面不写“任何”也行，“或”连着的是样样都不许；“和”还可能是“不许两样都有”，不收。只有一种例外：连它也算，这句话就自己打自己（提交了一个订单的，不得提交订单；如果小安提交 O1，则任何顾客都不得提交 O1），这时说的是别的。看不出是别的哪些的不收：“如果小安提交某订单，则任何顾客都不得提交任何订单”，不许的是别的顾客，还是别的订单？不要求的事不用写：`No customer must …`“没有顾客必须……”只是说没有这个要求，不收。
+A prohibition is about any of them, the one mentioned before included: `must not refer a member` means no member at all. So the noun may stand bare here, and `or` rules out each of them; `and` could also mean “not both” and is not accepted. There is one exception: if counting it in would make the sentence defeat itself (whoever places an order must not place an order; if Ann places O1, then no customer may place O1), it is about the others. Where it is not clear which others, it is not accepted: “if Ann places an order, then no customer may place an order” could leave out the other customers or the other orders. What is not required needs no sentence: `No customer must …` only says that nothing requires it, and is not accepted.
 
 **4.4** 吩咐：直接用动词开头。`After you …` / `在你……之后` 规定先后。
 Commands start with the verb. `After you …` puts them in order.
