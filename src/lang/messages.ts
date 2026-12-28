@@ -29,6 +29,11 @@ class Show {
     if (this.lang === 'zh') return this.zh.noun(n);
     return this.en.np({ t: 'new', noun: n });
   }
+  /** 举例子用的一种东西：作者定义的头一种。 */
+  some(): string {
+    const kind = [...this.lex.kinds.values()].find((k) => k.at >= 0 && !k.value && !k.values)?.id;
+    return kind ? this.noun({ kind }) : this.lang === 'en' ? 'customer' : '顾客';
+  }
   name(id: Id): string { return this.lang === 'en' ? this.en.np({ t: 'name', id }) : this.zh.np({ t: 'name', id }); }
   attrs(id: Id): string { return this.lex.noun(this.lex.attrs.get(id)!, 'en').pl ?? this.attr(id); }
   attr(id: Id): string { return this.lang === 'en' ? this.en.attr(id) : this.zh.attr(id); }
@@ -275,6 +280,21 @@ const TEXTS: Record<string, Text> = {
     en: (a) => `“${a.word}” can be said already, from words you have defined. There is nothing to define; for a different kind of thing, pick another word.`,
     zh: (a) => `“${a.word}”用已经定义过的词就说得出来，不用再定义。要是另外一种东西，换一个词。`,
   },
+  'odd-word': {
+    ref: '3.203',
+    en: (a) => `“${a.word}” does not belong inside a new word. A definition gives the word by itself; which ones, how many and how often go into a rule. If it really is part of the word, put the word in quotes.`,
+    zh: (a) => `新词里不该有“${a.word}”。定义只给出这个词本身；是哪些、有几个、什么时候，写到规则里去。真是词的一部分，就用「」把词括起来。`,
+  },
+  'turned-word': {
+    ref: '3.203',
+    en: (a) => `“${a.word}” is “${a.base}” turned round. As two words they would have nothing to do with each other: a thing could be both, and nobody would notice. Define “${a.base}” alone and deny it where you need to (“is not …”, “does not …”). If “${a.word}” really is a word of its own, put it in quotes.`,
+    zh: (a) => `“${a.word}”就是把“${a.base}”反过来说。当成两个词，它们就互不相干：一样东西两样都是，也没有人看得出来。只定义“${a.base}”，要说不是就直接说“不是……”“没有……”。真是另一个词，就用「」把词括起来。`,
+  },
+  'word-inside': {
+    ref: '3.203',
+    en: (a) => `“${a.word}” has “${a.base}” inside it. As two words they would have nothing to do with each other: a rule about “${a.base}” would say nothing about “${a.word}”. Which ones, when and how go into a rule. If “${a.word}” really is a word of its own, put it in quotes, and say in a rule how the two are related.`,
+    zh: (a) => `“${a.word}”里面有定义过的“${a.base}”。当成两个词，它们就互不相干：不许“${a.base}”，管不到“${a.word}”。哪些、什么时候、怎么做，写到规则里去。真要另立一个词，就用「」把它括起来，再写一条规则说清两个词的关系。`,
+  },
   'slot-article': {
     ref: '2.0141',
     en: (a, s) => `A definition says each place with “a”: write “${s.a(a.noun)}”, not “${a.word}”. Which ones, and how many, is for the rules to say.`,
@@ -323,8 +343,8 @@ const TEXTS: Record<string, Text> = {
   // 形式
   'wrong-kind': {
     ref: '2.0141',
-    en: (a, s) => `${q(s.verb(a.pred))} takes ${s.type(a.want)} in place ${a.place + 1}, not ${s.type(a.got)}.`,
-    zh: (a, s) => `${q(s.verb(a.pred))}的第 ${a.place + 1} 个位置要放${s.type(a.want)}，不能放${s.type(a.got)}。`,
+    en: (a, s) => (a.attr ? `${q(s.verb(a.pred))} is said of the ${s.noun({ kind: a.of })}, not of its ${s.attr(a.attr)}. The second half has a new subject, so name it: “… and the ${s.noun({ kind: a.of })} …”.` : `${q(s.verb(a.pred))} takes ${s.type(a.want)} in place ${a.place + 1}, not ${s.type(a.got)}.`),
+    zh: (a, s) => (a.attr ? `${q(s.verb(a.pred))}说的是${s.noun({ kind: a.of })}，不是${s.noun({ kind: a.of })}的${s.attr(a.attr)}。后半句换了主语，要说出来：“……，且该${s.noun({ kind: a.of })}……”。` : `${q(s.verb(a.pred))}的第 ${a.place + 1} 个位置要放${s.type(a.want)}，不能放${s.type(a.got)}。`),
   },
   'no-attribute': {
     ref: '2.0141',
@@ -501,6 +521,11 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `${cap(s.type(a.a))} is never ${s.type(a.b)}; comparing them says nothing.${s.numbers(a.a, a.b).length ? ` Do you mean its ${each(s.numbers(a.a, a.b), 'or')}?` : howMany(a) ? ` Do you mean how many there are? “the number of ${s.nouns({ kind: a.a.kind })} that … is more than 5”.` : ''}`,
     zh: (a, s) => `${s.type(a.a)}不会是${s.type(a.b)}，拿来比较什么也没说。${s.numbers(a.a, a.b).length ? `说的是它的${s.numbers(a.a, a.b).join('，还是')}吗？写出来：“${s.numbers(a.a, a.b)[0]}超过……的${s.type(a.a)}”。` : howMany(a) ? `说的是有几个吗？写“……的${s.noun({ kind: a.a.kind })}的数量超过 5”；要说其中的几个，个数写在最前面：“至少 2 个……的${s.noun({ kind: a.a.kind })}”。` : ''}`,
   },
+  'say-attr': {
+    ref: '2.0141',
+    en: (a, s) => `That is a value of the ${s.attr(a.attr)}, not something ${s.a({ kind: a.of })} is. Write “the ${s.noun({ kind: a.of })}'s ${s.attr(a.attr)} is …” or “whose ${s.attr(a.attr)} is …”.`,
+    zh: (a, s) => `这是${s.noun({ kind: a.of })}的${s.attr(a.attr)}的一种取值，不是${s.noun({ kind: a.of })}的一种样子。写“该${s.noun({ kind: a.of })}的${s.attr(a.attr)}是……”“${s.attr(a.attr)}是……的${s.noun({ kind: a.of })}”。`,
+  },
   'no-order': {
     ref: '2.0141',
     en: (a, s) => `There is no more or less for ${s.type(a.type)}; it is or it is not.`,
@@ -530,8 +555,13 @@ const TEXTS: Record<string, Text> = {
   // 指代
   'no-referent': {
     ref: '3.3',
-    en: (a, s) => (a.letter ? `Nothing in this sentence is called ${a.letter}. Introduce it first: “customer ${a.letter}”.` : `${q(`the ${s.noun(a.noun)}`)} points at nothing: this sentence has not introduced ${s.a(a.noun)}.${have(a, s)}`),
-    zh: (a, s) => (a.letter ? `这句话里没有叫“${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter}”的东西，要先引出来：“顾客甲”。` : `“该${s.noun(a.noun)}”没有着落：这句话里还没有引出“某${s.noun(a.noun)}”。${have(a, s)}`),
+    en: (a, s) => (a.letter ? `Nothing in this sentence is called ${a.letter}. Introduce it first: “${s.some()} ${a.letter}”. If it is somebody's name, put it in quotes: “"${a.letter}" is a …”.` : `${q(`the ${s.noun(a.noun)}`)} points at nothing: this sentence has not introduced ${s.a(a.noun)}.${have(a, s)}`),
+    zh: (a, s) => (a.letter ? `这句话里没有叫“${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter}”的东西，要先引出来：“${s.some()}${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? ` ${a.letter}`}”。要是个名字，先说它是谁：“「${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter}」是……”。` : `“该${s.noun(a.noun)}”没有着落：这句话里还没有引出“某${s.noun(a.noun)}”。${have(a, s)}`),
+  },
+  'letter-taken': {
+    ref: '3.323',
+    en: (a) => `${a.word} is already somebody's name, and here it is used as a letter for anyone at all. Which is it? Use another letter, or give the name without a noun in front of it.`,
+    zh: (a) => `“${a.word}”已经是一个名字，这里又拿它当字母，指随便哪一个：说的是哪一种？换一个字母；说的就是那一个，前面不要带名词。`,
   },
   'two-referents': {
     ref: '3.3',
@@ -577,6 +607,16 @@ const TEXTS: Record<string, Text> = {
     ref: '3.203',
     en: (a, s) => `“${s.noun(a.noun)} ${a.letter}” comes up only once. A letter stands for any ${s.noun(a.noun)} at all, so that the same sentence can point back to it. For one particular ${s.noun(a.noun)}, give it a name first (“"${cap(s.noun(a.noun))} ${a.letter}" is ${s.a(a.noun)}.”); for any of them, write “${s.a(a.noun)}” or “every ${s.noun(a.noun)}”.`,
     zh: (a, s) => `“${s.noun(a.noun)}${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter}”只说了一次。“甲”这样的字代表随便哪一个，是留着在同一句话里指回来用的。说的是某一个，先给它起名字（“「${s.noun(a.noun)}${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter}」是${s.noun(a.noun)}。”）；说随便哪一个，写“某${s.noun(a.noun)}”或“每个${s.noun(a.noun)}”。`,
+  },
+  'both-or-each': {
+    ref: '3.25',
+    en: (a, s) => `Two words joined by “and” in front of “${s.nouns(a.noun)}”: ${s.nouns(a.noun)} that are both, or the one kind as well as the other? For both, write “${s.nouns(a.noun)} that are … and …”; for either, “… or … ${s.nouns(a.noun)}”.`,
+    zh: (a, s) => `“${s.nouns(a.noun)}”前面两个词用 and 连着：是两样都是的，还是这种和那种都算？两样都是，写“${s.nouns(a.noun)} that are … and …”；哪种都算，写“… or … ${s.nouns(a.noun)}”。`,
+  },
+  'each-or-total': {
+    ref: '3.25',
+    en: (a, s) => `“${s.nouns(a.noun)} with a … of …”: does each of them have that much, or all of them together? For each, write “${s.nouns(a.noun)} whose … is …”; for all together, “the sum of the … of the ${s.nouns(a.noun)} that …”.`,
+    zh: (a, s) => `“${s.nouns(a.noun)} with a … of …”：每一个都这么多，还是合起来这么多？说每一个，写“${s.nouns(a.noun)} whose … is …”；说合起来，写“the sum of the … of the ${s.nouns(a.noun)} that …”。`,
   },
   'which-outside': {
     ref: '6.5',

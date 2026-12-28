@@ -302,10 +302,23 @@ class Finder {
         if (got && deep) for (const x of this.places(ms.at(-1)!, s)) this.follow(x, ms.slice(0, -1).flatMap((o) => this.places(o, s, true)), s);
         // 说定了的规则推出来的事，直接和要求相反，是另一种毛病（broken），不在这里报
         const more = got && !ms.some((x) => x.said && x.f.t === 'pred') && this.crowd({ ms, s });
+        const near = more && this.snug(more);
         if (more) out.push(more);
+        if (near) out.push(near);
       }
     })));
     return out;
+  }
+  /** 会费要高过每本书的价，每本书的价又要高过会费：两句说的可以是同一本书。别的数也对得上的，合成一样再看一次。 */
+  private snug({ ms, s }: Group): Group | null {
+    const t = copy(s);
+    const old = ms.slice(0, -1).flatMap((m) => this.places(m, t));
+    for (const x of this.places(ms.at(-1)!, t)) for (const y of old) {
+      if (x.key !== y.key || x.at >= 0 || y.at >= 0 || !x.way || x.way !== -y.way) continue;
+      const u = copy(t);
+      if (x.xs.every((z, k) => this.meet(y.xs[k], z, u))) Object.assign(t, u);
+    }
+    return t.same.size > s.same.size ? { ms: [...ms], s: t } : null;
   }
   /** 数到的同一件事，别的位置上说的也是同样的东西；对得上哪一处就接哪一处。 */
   private follow(x: Place, all: Place[], s: State): void {

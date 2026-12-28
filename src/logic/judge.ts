@@ -2,6 +2,7 @@
 import { compile, type Program, type Problem } from '../lang/compile.ts';
 import { Fault } from '../lang/fault.ts';
 import type { Form, Id, Lang, Sense } from '../lang/types.ts';
+import { closed, doubt, guesses, markOf, type Gap, type Mark, type Seen } from './doubt.ts';
 import { count, notes } from './notes.ts';
 import { Teller } from './why.ts';
 import { World, type Env, type Law, type Need, type Thing, type Told, type V } from './world.ts';
@@ -9,10 +10,12 @@ import { World, type Env, type Law, type Need, type Thing, type Told, type V } f
 export interface Answer {
   /** 第几个句子（items 的下标）。 */
   item: number;
-  /** 是非问的答案。 */
+  /** 是非问的答案。缺了数、看不出来的时候没有。 */
   yes?: boolean;
-  /** 哪些、多少、是多少。 */
+  /** 哪些、多少、是多少。问哪些的，缺了数时这里只有怎么补都算的那几个。 */
   values?: V[];
+  /** 缺了数，看不出来：问哪些的，是看不出来算不算的那几个；别的问题是空的。 */
+  open?: V[];
   text: string;
 }
 export interface Finding {
@@ -39,6 +42,8 @@ export interface Report {
   missing: (Finding & { f: Id; x: V })[];
   /** 还有要去查、去判断的事时，这些答案只是到目前为止的。 */
   answers: Answer[];
+  /** 有的数没有给出，要求做没做到、是不是撞上了、该不该动手，就看不出来：补法不同，结果不同。 */
+  unsure: Finding[];
   /** 写在问题后面的答案，和算出来的不一样。 */
   failed: Finding[];
   /** 不算毛病，只是写的人多半没想到的。 */
@@ -49,23 +54,13 @@ export interface Report {
   needs: { need: Need; text: string }[];
   /** 读不懂的句子，和自己否定自己的规则。 */
   problems: Problem[];
-  /** 都读得懂，没有又是又不是，要求也都做到了：这样才动手。 */
+  /** 都读得懂，没有又是又不是，要求也都做到了（不是看不出来）：这样才动手。 */
   sound: boolean;
   ok: boolean;
 }
 
 export const lawsOf = (p: Program): Law[] => p.items.flatMap((x, item) => (x.rules ?? []).map((rule) => ({ item, rule })));
 export const thingsOf = (p: Program): Thing[] => [...p.lex.names.values()].map((n) => ({ v: n.id, kind: n.kind }));
-
-/** 把变量换成说的那一样东西；“且”“或”连着的几项不计先后。 */
-function closed(x: unknown, env: Env): string {
-  if (Array.isArray(x)) return `[${x.map((y) => closed(y, env)).join()}]`;
-  if (!x || typeof x !== 'object') return JSON.stringify(x) ?? '';
-  const y = x as { t?: string; v?: string; fs?: Form[] };
-  if (y.t === 'var' && env.has(y.v!)) return `<${env.get(y.v!)}>`;
-  if ((y.t === 'and' || y.t === 'or') && y.fs) return `${y.t}[${y.fs.map((z) => closed(z, env)).sort().join()}]`;
-  return `{${Object.entries(y).map(([k, z]) => `${k}:${closed(z, env)}`).join()}}`;
-}
 
 export interface JudgeOptions {
   /** 外面告诉的事实：工具查到的、判断过的、已经做完的。 */
@@ -77,7 +72,8 @@ export interface JudgeOptions {
 }
 
 export function judge(p: Program, opts: JudgeOptions = {}): Report {
-  const world = new World(p.lex, lawsOf(p), thingsOf(p), opts.told, opts.no);
+  const [laws, things] = [lawsOf(p), thingsOf(p)];
+  const world = new World(p.lex, laws, things, opts.told, opts.no);
   const lang = (item: number): Lang => opts.lang ?? p.ui ?? p.items[item]?.lang ?? 'en';
   const tell = { en: new Teller(p, world, 'en'), zh: new Teller(p, world, 'zh') };
   const at = (item: number) => tell[lang(item)];
@@ -90,7 +86,46 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
     problems.push(p.problems.pop()!);
   }
 
-  const clashes = world.clashes.map((c): Finding => {
+  const missing: Report['missing'] = [];
+  const used = new Set(p.items.flatMap((x) => (x.sense && x.sense.t !== 'def' ? attrsIn(x.sense) : [])));
+  for (const a of p.lex.attrs.values()) {
+    if (!a.total || !used.has(a.id) || a.looked !== undefined) continue;
+    for (const x of world.of(a.of)) {
+      if (world.slot(a.id, x)) continue;
+      const item = p.items.findIndex((i) => i.ast?.t === 'def' && i.ast.d === 'name' && i.ast.ids.includes(x));
+      const t = at(Math.max(0, item));
+      missing.push({ f: a.id, x, text: `${t.absent(a.id, x)}${t.stop}`, items: item < 0 ? [] : [item] });
+    }
+  }
+
+  // 没给的数补上不同的，结果会不会不同。规则推得出来的那些（费用按总额算）不去补：补了总额，它自己就有了
+  const asks = p.items.flatMap((x, item) => (x.sense?.t === 'ask' && x.sense.form !== 'why' ? [{ item, s: x.sense }] : []));
+  const look = (w: World): Seen => ({
+    answers: new Map(asks.map(({ item, s }) => [item, outcome(w, s)])),
+    marks: new Map<string, Mark>([
+      ...w.broken.map((b): [string, Mark] => [markOf.broken(b), { t: 'broken', item: b.law.item }]),
+      ...w.clashes.map((c): [string, Mark] => [markOf.clash(c), { t: 'clash', item: c.no.law!.item }]),
+      ...doing(w).map(({ id, t }): [string, Mark] => [markOf.todo(id, t.xs), { t: 'todo', item: t.why.law!.item, act: { id, xs: t.xs } }]),
+    ]),
+  });
+  const worked = new Set(laws.flatMap(({ rule: { head, vars, body } }) => (head.t === 'attr' && !head.neg && (vars.length || body.t !== 'true') ? [head.f] : [])));
+  const gaps = missing.filter((m) => !worked.has(m.f)).map(({ f, x }): Gap => ({ f, x }));
+  const guess = guesses(p, laws, things, asks.flatMap(({ s }) => (s.f ? [s.f] : [])), world.facts.slots);
+  const unknown = gaps.length ? doubt(p, laws, gaps, guess, (told) => look(new World(p.lex, laws, things, [...(opts.told ?? []), ...told], opts.no)), look(world), world.facts.tuples.length + world.facts.slots.length) : undefined;
+  const sureOf = (key: string) => !unknown?.marks.has(key);
+  const met2 = new Set<string>();
+  const unsure = [...(unknown?.marks.values() ?? [])].flatMap(({ mark, gap }): (Finding & { t: Mark['t'] })[] => {
+    if (!gap) return [];
+    const t = at(mark.item);
+    const lost = t.absent(gap.f, gap.x);
+    const what = mark.t === 'todo' ? t.t(`Whether to ${t.mid(t.order(mark.act!.id, mark.act!.xs).slice(0, -1))} cannot be told`, `要不要${t.order(mark.act!.id, mark.act!.xs).slice(0, -1)}，看不出来`)
+      : mark.t === 'clash' ? t.t('Whether this clashes cannot be told', '会不会撞上，看不出来') : t.t('Whether this is met cannot be told', '做没做到，看不出来');
+    const text = t.t(`${what}: ${t.mid(lost)}.`, `${what}：${lost}。`);
+    const key = `${mark.item} ${text}`;
+    return met2.has(key) || !met2.add(key) ? [] : [{ t: mark.t, text, items: [mark.item] }];
+  });
+
+  const clashes = world.clashes.filter((c) => sureOf(markOf.clash(c))).map((c): Finding => {
     const item = c.no.law!.item;
     const t = at(item);
     const yes = c.yes.why.law?.item;
@@ -106,7 +141,7 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
 
   // “甲不信任乙，或乙不信任甲”：甲乙对调过来还是同一处
   const met = new Set<string>();
-  const once = world.broken.filter(({ law, env }) => {
+  const once = world.broken.filter((b) => sureOf(markOf.broken(b))).filter(({ law, env }) => {
     const key = `${law.item} ${closed(law.rule.head, env)}`;
     return !met.has(key) && !!met.add(key);
   });
@@ -116,27 +151,15 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
     return { text: `${head.t === 'need' ? t.state(head.f, env) : ''}${t.stop}`, items: [law.item] };
   });
 
-  const missing: Report['missing'] = [];
-  const used = new Set(p.items.flatMap((x) => (x.sense && x.sense.t !== 'def' ? attrsIn(x.sense) : [])));
-  for (const a of p.lex.attrs.values()) {
-    if (!a.total || !used.has(a.id) || a.looked !== undefined) continue;
-    for (const x of world.of(a.of)) {
-      if (world.slot(a.id, x)) continue;
-      const item = p.items.findIndex((i) => i.ast?.t === 'def' && i.ast.d === 'name' && i.ast.ids.includes(x));
-      const t = at(Math.max(0, item));
-      missing.push({ f: a.id, x, text: `${t.absent(a.id, x)}${t.stop}`, items: item < 0 ? [] : [item] });
-    }
-  }
-
   const answers: Answer[] = [];
   const failed: Finding[] = [];
   p.items.forEach((x, item) => {
-    if (x.sense?.t === 'ask') answers.push({ item, ...reply(world, at(item), x.sense) });
+    if (x.sense?.t === 'ask') answers.push({ item, ...reply(world, at(item), x.sense, unknown?.answers.get(item), unknown?.settled.get(item)) });
     if (x.sense?.t === 'answer') {
       const got = answers.at(-1);
       if (!got || got.item !== item - 1) return;
       const want = x.sense.a;
-      const same = want.t === 'yes' ? got.yes === true
+      const same = got.open ? false : want.t === 'yes' ? got.yes === true
         : want.t === 'no' ? got.yes === false
         : want.t === 'none' ? got.values?.length === 0
         : want.t === 'names' ? !!got.values && [...got.values].sort().join() === [...want.ids].sort().join()
@@ -151,17 +174,16 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
   });
 
   const names = new Map([...p.lex.names.keys()].map((id, i) => [id, i]));
-  const todo = [...p.lex.preds.values()].filter((a) => a.action).flatMap((a) => world.rel(a.id).all.map((t) => ({ a, t })))
-    // 做过的不再做；又说要做又说不要做的，等理清了再说
-    .filter(({ a, t }) => !world.tuple(a.id, t.xs, true) && !world.denial(a.id, t.xs))
-    .map(({ a, t }): Todo => ({ act: a.id, args: t.xs, text: at(t.why.law!.item).order(a.id, t.xs), item: t.why.law!.item }))
+  const todo = doing(world).filter(({ id, t }) => sureOf(markOf.todo(id, t.xs)))
+    .map(({ id, t }): Todo => ({ act: id, args: t.xs, text: at(t.why.law!.item).order(id, t.xs), item: t.why.law!.item }))
     .sort((a, b) => a.item - b.item || a.args.map((x, i) => (names.get(x) ?? 0) - (names.get(b.args[i]) ?? 0)).find((d) => d) || 0);
 
   const ui = at(Math.max(0, p.items.findIndex((x) => x.sense)));
   const needs = [...world.needs.values()].map((need) => ({ need, text: ui.question(need) }));
   if (needs.length) todo.length = 0;
-  const sound = !problems.length && !clashes.length && !broken.length;
-  return { program: p, world, clashes, broken, missing, answers, failed, notes: notes(world.laws, at), todo, needs, problems, sound, ok: sound && !failed.length };
+  // 该不该做某一件看不出来，不耽误别的；要求做没做到都看不出来，就先不动手
+  const sound = !problems.length && !clashes.length && !broken.length && !unsure.some((x) => x.t !== 'todo');
+  return { program: p, world, clashes, broken, missing, unsure: unsure.map(({ text, items }) => ({ text, items })), answers, failed, notes: notes(p, world.laws, at), todo, needs, problems, sound, ok: sound && !failed.length };
 }
 
 function nodeWord(p: Program, node: string, lang: Lang): string {
@@ -175,17 +197,52 @@ function attrsIn(s: Sense): Id[] {
   return [...JSON.stringify(s).matchAll(/"f":"(a:[^"]+)"/g)].map((m) => m[1]);
 }
 
-function reply(w: World, t: Teller, s: Extract<Sense, { t: 'ask' }>): Omit<Answer, 'item'> {
+type Ask = Extract<Sense, { t: 'ask' }>;
+/** 要做、没做过、也没有说不要做的。又说要做又说不要做的，等理清了再说。 */
+const doing = (w: World) => [...w.lex.preds.values()].filter((a) => a.action).flatMap((a) => w.rel(a.id).all.filter((t) => t.why.law && !w.tuple(a.id, t.xs, true) && !w.denial(a.id, t.xs)).map((t) => ({ id: a.id, t })));
+
+/** 问题的答案，光是值：是多少、有哪些；是非问，“是”就是有一个。 */
+function outcome(w: World, s: Ask): V[] {
+  const asking = w.asking;
+  w.asking = false;
+  try {
+    if (s.x) return [w.term(s.x, new Map()) ?? []].flat();
+    if (s.free) {
+      const xs = w.each(s.free.v, s.free.kind, [s.f!, ...locals(s)], new Map());
+      return s.form === 'howmany' ? [`#${xs.length}`] : xs;
+    }
+    let yes = false;
+    w.bindings({ vars: s.vars, body: s.f!, head: { t: 'need', f: s.f! }, mode: 'must' }, () => (yes = true));
+    return yes ? ['yes'] : [];
+  } finally {
+    w.asking = asking;
+  }
+}
+
+/** open：缺了哪一个数，看不出来；怎么补都有的是哪几个。settled：怎么补都是这个答案。 */
+function reply(w: World, t: Teller, s: Ask, open?: { gap: Gap; sure: V[]; open: V[] }, settled?: V[]): Omit<Answer, 'item'> {
   const none = t.lang === 'en' ? 'None.' : '没有。';
+  if (open) {
+    const lost = t.absent(open.gap.f, open.gap.x);
+    const dark = t.t(`Cannot be told: ${t.mid(lost)}.`, `看不出来：${lost}。`);
+    if (!s.free || s.form === 'howmany') return { open: [], text: dark };
+    const few = open.open.length <= 5;
+    const rest = few ? t.list(open.open) : t.t(`${open.open.length} more`, `还有 ${open.open.length} 个`);
+    return { values: open.sure, open: open.open, text: `${open.sure.length ? `${t.list(open.sure)}${t.stop}${t.t(' ', '')}` : ''}${t.t(`${rest}: cannot be told, as ${t.mid(lost)}.`, `${rest}看不出来：${lost}。`)}` };
+  }
+  if (settled && !s.x && !s.free) return { yes: settled.length > 0, text: settled.length ? t.t('Yes.', '是。') : t.t('No.', '不是。') };
   if (s.x) {
-    const v = w.term(s.x, new Map());
+    const v = settled ? settled[0] : w.term(s.x, new Map());
     const lost = v === undefined ? t.lacks(s.x, new Map()) : undefined;
     return { values: v === undefined ? [] : [v], text: v === undefined ? (lost ? `${lost}${t.stop}` : none) : `${t.value(v, s.x)}${t.stop}` };
   }
   const f = s.f!;
   if (s.free) {
-    const xs = w.each(s.free.v, s.free.kind, [f, ...locals(s)], new Map());
-    if (s.form === 'howmany') return { values: [`#${xs.length}`], text: `${xs.length}${t.stop}` };
+    if (s.form === 'howmany') {
+      const [n] = settled ?? [`#${w.each(s.free.v, s.free.kind, [f, ...locals(s)], new Map()).length}`];
+      return { values: [n], text: `${n.slice(1)}${t.stop}` };
+    }
+    const xs = settled ?? w.each(s.free.v, s.free.kind, [f, ...locals(s)], new Map());
     return { values: xs, text: xs.length ? `${t.list(xs)}${t.stop}` : none };
   }
   let env: Env | undefined;

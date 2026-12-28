@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compile, conflicts } from '../src/index.ts';
+import { compile, conflicts, stops } from '../src/index.ts';
 
 const SHOP = `
 A customer is a kind of thing. = 顾客是一种事物。
@@ -512,4 +512,25 @@ ${sums}`).map((x) => x.slice(0, 3)), [['torn', 2, 'L1 的金额是 250 元。']]
 ${both}`), []);
   assert.deepEqual(joint(`${DESK}L1 的金额是 250 元。
 ${both}`).map((x) => x.slice(0, 3)), [['clash', 2, 'L1 的金额是 250 元。']]);
+});
+
+test('规则和要求合起来不许有某种情形，多半正是作者的意思：只问一句，不算毛病，也不耽误动手', () => {
+  const words = `顾客是一种事物。订单是一种事物。顾客可以提交订单。顾客可以是未成年人。订单可以延误。订单可以是可退款的。顾客有年龄，以天计。元是一种单位。订单有费用，以元计。
+`;
+  const p = compile(`${words}每个年龄低于 6000 天的顾客都是未成年人。
+如果某顾客提交某订单，则该顾客不得是未成年人。`);
+  const [c, ...more] = conflicts(p);
+  assert.deepEqual([c.kind, stops(c), more.length], ['ruled', false, 0]);
+  assert.match(c.scene, /年龄/);
+  // 躲不开的（是延误的、是损坏的），还是规则打架
+  const hard = conflicts(compile(`${words}每个延误的订单都是可退款的。任何延误的订单都不得是可退款的。`));
+  assert.deepEqual(hard.map((x) => [x.kind, stops(x)]), [['broken', true]]);
+  const fee = conflicts(compile(`${words}每个延误的订单的费用是 6 元。每个订单的费用都必须低于 5 元。`));
+  assert.deepEqual(fee.map((x) => [x.kind, stops(x)]), [['broken', true]]);
+});
+
+test('两句说的可以是同一对东西：每位会员的会费都要高过每本书的价，每本书的价又都要高过每位会员的会费', () => {
+  assert.deepEqual(clash(`A member is a kind of thing. A book is a kind of thing. SGD is a unit. A member has a fee in SGD. A book has a price in SGD.
+Every member's fee must be more than every book's price.
+Every book's price must be more than every member's fee.`).map((c) => [c.kind, c.scene]), [['torn', 'There is a member, and there is a book.']]);
 });

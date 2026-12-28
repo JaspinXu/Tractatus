@@ -138,7 +138,7 @@ export class Look {
           try {
             return !!elaborate(r.ast, this.L);
           } catch (e) {
-            if (e instanceof Fault) return !['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind'].includes(e.code);
+            if (e instanceof Fault) return !['wrong-kind', 'no-attribute', 'not-comparable', 'say-attr', 'never-kind'].includes(e.code);
             throw e;
           }
         });

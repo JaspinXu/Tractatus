@@ -92,7 +92,7 @@ export class Teller {
   private phraseNP(np: NP): string {
     // 借一个句子把名词短语说出来
     const s = SURFACES[this.lang].say({ t: 'ask', form: 'value', np }, this.p.lex);
-    return this.lang === 'en' ? s.slice('What is '.length, -1) : s.replace(/ ?是(多少|什么|谁|哪个|哪一[^？]*|哪[^？]*)？$/, '');
+    return this.lang === 'en' ? s.replace(/^(?:What|Who) (?:is|are) /, '').slice(0, -1) : s.replace(/ ?是(多少|什么|谁|哪个|哪一[^？]*|哪[^？]*)？$/, '');
   }
   list(vs: V[], from?: Term): string {
     const xs = vs.map((v) => this.value(v, from));

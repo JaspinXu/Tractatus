@@ -1012,6 +1012,22 @@ function onceOnly(ast: RuleAst | AskAst, lex: Words): void {
   for (const x of met) if (times.get(x.letter!) === 1 && !met.some((y) => y.letter !== x.letter && lex.overlap(x.noun.kind, y.noun.kind))) throw new Fault('letter-once', { noun: x.noun, letter: x.letter });
 }
 
+/**
+ * place orders with a total of more than 100 SGD：每个都超过，还是合起来超过？
+ * damaged and late orders：两样都是的，还是损坏的和延误的都算？单数就只有一种意思。
+ */
+function heaped(ast: RuleAst | AskAst): void {
+  JSON.stringify(ast, (_, x) => {
+    const rel = x && typeof x === 'object' ? (x as { rel?: Cond }).rel : undefined;
+    if (!rel) return x;
+    const piles = [rel, ...(rel.t === 'and' ? rel.xs : [])].flatMap((c) => (c.pile ? [c.pile] : []));
+    const { noun } = x as { noun: Noun };
+    if (piles.includes('and')) throw new Fault('both-or-each', { noun });
+    if (piles.includes('with') && (x.t === 'any' || (x.t === 'count' && x.n !== '1'))) throw new Fault('each-or-total', { noun });
+    return x;
+  });
+}
+
 /** 一句话的所有读法。只有一种时就是它自己。 */
 export function readings(raw: Ast, lex: Words): Reading[] {
   if (raw.t !== 'rule' && raw.t !== 'ask') return [{ ast: raw }];
@@ -1030,6 +1046,7 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
   if (raw.t === 'rule') raw.then.forEach(({ bare }, i) => { if (bare && overheard(raw.then[i - 1], bare, lex)) throw new Fault('who-does'); });
   const ast = recall(raw);
   onceOnly(ast, lex);
+  heaped(ast);
   twice(ast, (a, b) => lex.overlap(a, b));
   const e = new Expand(ast, lex);
   // O1 和 O2 的总额是多少？一次只能问一个数

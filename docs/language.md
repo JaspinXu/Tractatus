@@ -471,8 +471,11 @@ An attribute cannot settle itself (3.333): “If an order's fee is more than 10 
 **5.2** 事实里又是又不是，一个属性有两个值，要求没有做到，都会指出是哪几句话。文字有矛盾时，什么动作也不做：从矛盾里可以推出任何事。
 A thing that is and is not so, an attribute with two values, a requirement not met: each is reported with the sentences behind it. While the text contradicts itself nothing is carried out, because anything follows from a contradiction.
 
-**5.21** 缺了数就比不出来：员工的月薪少给一个，“月薪之和超过 30000 元吗”和“不超过 30000 元吗”都答“不是”，并说出缺的是谁的。
-What is missing cannot be compared. With one salary not given, “is the sum more than 30000?” and “is the sum at most 30000?” are both answered “No”, with whose salary is missing.
+**5.21** 缺了数，靠它才定得下来的事就说看不出来，并说出缺的是哪一个：员工的月薪少给一个，“月薪之和超过 30000 元吗”就答“看不出来”。“除非申请的金额不超过 1000 元，不得批准”，金额没给，批准的人违没违反，也看不出来，不会就当他没违反，也不会冤枉他。要求做没做到看不出来，就先不动手；只是某一件该不该做看不出来，别的照做。
+When a number is missing, whatever turns on it cannot be told, and the missing one is named. With one salary not given, “is the sum more than 30000?” is answered “Cannot be told”. If nobody may approve a request unless its amount is at most 1000 and the amount is not given, then whether the approval broke the rule cannot be told: nobody is cleared, and nobody is accused. While a requirement cannot be told, nothing is carried out; if only one action cannot be told, the others go ahead.
+
+**5.211** 说看不出来是有凭据的：把缺的数补上不同的，真的算过，结果真的不同。怎么补都一样，就照那个答。
+“Cannot be told” is not a shrug: the missing number was filled in both ways and the outcome really differed. If it comes out the same however it is filled in, that is the answer.
 
 **5.3** 靠自己不成立才成立的规则不是话（3.332）。条件互相打架、永远用不上的规则，会被指出来（4.461）。
 A rule that rests on its own denial says nothing (3.332). A rule whose conditions can never all hold is pointed out (4.461).

@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compile, render } from '../src/index.ts';
+import { compile, judge, render } from '../src/index.ts';
 
 const HOSPITAL = `A nurse is a kind of thing. = 护士是一种事物。
 A patient is a kind of thing. = 病人是一种事物。
@@ -168,3 +168,41 @@ for (const [words, text, code, hint] of WHY) {
     assert.ok(problem.text.includes(hint), problem.text);
   });
 }
+
+const SHOP = '顾客是一种事物。订单是一种事物。商店是一种事物。顾客可以提交订单。顾客可以推荐顾客。订单可以是可退款的。顾客可以是会员。\n';
+const STORE = 'A customer is a kind of thing. An order is a kind of thing. A customer can place an order. A customer can refer a customer. An order can be refundable. A customer can be a member.\n';
+test('不像一个词的，括起来就是一个词；写回去也括着，再读还是它', () => {
+  for (const text of ['顾客可以「免费提交」订单。', '订单可以是「不可退款」的。', '「加急订单也」是一种订单。', '「东方商店」是商店。', '「员工」是顾客。', '订单有「总额通常」，是日期。', '顾客可以「推荐自己」。']) {
+    const p = compile(SHOP + text);
+    assert.deepEqual(p.problems.map((x) => x.text), [], text);
+    assert.equal(p.say(p.items.at(-1)!, 'zh'), text);
+  }
+  for (const text of ['A customer can "place for free" an order.', 'An order can be "non-refundable".', 'A customer can be a "non-member".', 'An order has an "only fee", which is a date.', 'A customer can "quickly refer" a customer.']) {
+    const p = compile(STORE + text);
+    assert.deepEqual(p.problems.map((x) => x.text), [], text);
+    assert.equal(p.say(p.items.at(-1)!, 'en'), text);
+  }
+  // 换一种语言说，也还读得回来
+  const p = compile(`${SHOP}顾客可以「免费提交」订单。小安是顾客。O1 是订单。小安免费提交 O1。小安提交 O1 吗？`);
+  for (const lang of ['en', 'zh'] as const) assert.deepEqual(compile(render(p, lang)).problems.map((x) => x.text), [], render(p, lang));
+  assert.deepEqual(judge(p).answers.map((a) => a.text), ['不是。']);
+});
+
+test('正经的词不用括：own a file、be subject to a fee、还款日、或有负债、只读、和解、参与', () => {
+  for (const [words, text] of [
+    [STORE, 'A customer can own an order.'], [STORE, 'An order can be subject to a customer.'], [STORE, 'An order has a monthly fee, which is a number.'], [STORE, 'An order can be allowed.'],
+    [SHOP, '订单有还款日，是日期。'], [SHOP, '订单有或有负债，是数字。'], [SHOP, '订单可以是只读的。'], [SHOP, '顾客可以和顾客和解。'], [SHOP, '顾客可以参与订单。'], [SHOP, '订单可以是不合格的。'], [SHOP, '顾客可以是黄金会员。'], [SHOP, '张艺是顾客。'], [SHOP, '甲方、乙方是顾客。'], [SHOP, '东方商店是一种商店。'],
+  ]) assert.deepEqual(compile(words + text).problems.map((x) => x.text), [], text);
+});
+
+test('“甲”是一位顾客的名字，就不能再当字母，指随便哪一位', () => {
+  const code = (text: string) => compile(text).problems.map((x) => x.code);
+  assert.deepEqual(code(`${SHOP}甲、乙是顾客。如果顾客甲推荐某顾客，则甲是会员。`), ['letter-taken']);
+  assert.deepEqual(code(`${STORE}"B" is a customer. If customer B refers customer C, then B is a member.`), ['letter-taken']);
+  assert.deepEqual(code(`${SHOP}甲、乙是顾客。甲推荐乙。如果顾客丙推荐顾客丁，则丙是会员。`), []);
+  // 英文里写的是 customer A，译成中文不能译成“顾客甲”
+  const p = compile(`${STORE}甲 and 乙 are customers. If customer A refers customer B, then A is a member.`);
+  const zh = compile(render(p, 'zh'));
+  assert.deepEqual(zh.problems.map((x) => x.text), []);
+  assert.deepEqual(zh.items.map((x) => x.id), p.items.map((x) => x.id));
+});

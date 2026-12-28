@@ -7,5 +7,5 @@ export { complete } from './lang/suggest.ts';
 export { ask, judge, type Answer, type Finding, type Report, type Todo } from './logic/judge.ts';
 export { render, unsaid } from './lang/render.ts';
 export { run, type Done, type Run, type RunOptions, type ToolContext, type Tools } from './logic/run.ts';
-export { conflicts, type Conflict } from './logic/conflict.ts';
+export { conflicts, stops, type Conflict } from './logic/conflict.ts';
 export { settle, type Way } from './logic/settle.ts';

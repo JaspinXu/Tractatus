@@ -67,7 +67,7 @@ const PAST = table({
   send: 'sent', pay: 'paid', make: 'made', give: 'given gave', buy: 'bought', sell: 'sold', take: 'taken took', write: 'written wrote', show: 'shown showed', keep: 'kept', hold: 'held', lend: 'lent',
   build: 'built', bring: 'brought', get: 'got gotten', find: 'found', lose: 'lost', leave: 'left', meet: 'met', win: 'won', choose: 'chosen chose', know: 'known knew', see: 'seen saw', do: 'done did',
   begin: 'begun began', break: 'broken broke', draw: 'drawn drew', drive: 'driven drove', forget: 'forgotten forgot', hide: 'hidden hid', withdraw: 'withdrawn withdrew', teach: 'taught', tell: 'told',
-  think: 'thought', catch: 'caught', feed: 'fed', lead: 'led', read: 'read', put: 'put', set: 'set', cut: 'cut', hit: 'hit', let: 'let', undertake: 'undertaken undertook', oversee: 'overseen oversaw',
+  think: 'thought', catch: 'caught', feed: 'fed', lead: 'led', read: 'read', put: 'put', set: 'set', cut: 'cut', hit: 'hit', let: 'let', run: 'run ran', come: 'come came', become: 'become became', grow: 'grown grew', throw: 'thrown threw', wear: 'worn wore', speak: 'spoken spoke', steal: 'stolen stole', ride: 'ridden rode', fly: 'flown flew', eat: 'eaten ate', drink: 'drunk drank', sing: 'sung sang', swim: 'swum swam', sign: 'signed', bid: 'bid', bind: 'bound', deal: 'dealt', fight: 'fought', seek: 'sought', spend: 'spent', split: 'split', stick: 'stuck', strike: 'struck', sweep: 'swept', shut: 'shut', shoot: 'shot', quit: 'quit', cast: 'cast', cost: 'cost', undertake: 'undertaken undertook', oversee: 'overseen oversaw',
 });
 /** placed、sent、submitted：动词的过去式和过去分词，拿不准要不要双写时两种都认。 */
 export function past(v: string): string[] {

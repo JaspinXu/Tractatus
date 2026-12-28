@@ -33,8 +33,12 @@ const withouts = (law: Law | undefined, env: Env): { f: Form; env: Env }[] =>
   (law ? (law.rule.body.t === 'and' ? law.rule.body.fs : [law.rule.body]) : []).filter((f) => f.t === 'not' && (f.f.t === 'pred' || f.f.t === 'has')).map((f) => ({ f, env }));
 
 export interface Conflict {
-  /** clash：又是又不是。broken：规则推出的事打破了要求。torn：两条要求没法同时做到。never：这条规则永远用不上。 */
-  kind: 'clash' | 'broken' | 'torn' | 'never';
+  /**
+   * clash：又是又不是。broken：规则推出的事打破了要求。torn：几条要求没法同时做到。never：这条规则永远用不上。
+   * ruled：规则和要求合起来，不许有这么一种情形。“不满 18 岁的是未成年人”和“下单的人不得是未成年人”就是这样，
+   * 多半正是作者的意思，只问一句，不算毛病（见 stops）。
+   */
+  kind: 'clash' | 'broken' | 'ruled' | 'torn' | 'never';
   /** 牵涉到的句子，最后一句是说“不”的那句。 */
   items: number[];
   /** 什么情形下。 */
@@ -67,6 +71,11 @@ export interface State {
 
 /** 目标可以指定由哪条规则推出（via），或者要求别的规则都推不出（bar）；used：到这里为止，总得用过一条规则。 */
 export type Goal = Form | (Extract<Form, { t: 'pred' }> & { via: Law }) | { t: 'bar'; g: Extract<Form, { t: 'pred' }>; but: Law } | { t: 'used' };
+
+/** 没理清就不能动手的那些。 */
+export const stops = (c: Conflict): boolean => c.kind !== 'never' && c.kind !== 'ruled';
+/** 数是多少、谁对谁做了什么：换个数、不去做，要求就做到了。是损坏的、是大额的，躲不开。 */
+const avoidable = (t: Told, w: World): boolean => ('p' in t ? t.xs.length > 1 && !w.lex.preds.get(t.p)!.action : t.val[0] === '#' || t.val[0] === '@');
 
 const MAX_STEPS = 1500;
 const MAX_RULES = 6;
@@ -600,7 +609,7 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
       const { b, w, hit } = best;
       // 推出来的每一步，条件里要是有“不……”，也要讲
       const steps = [...w.facts.tuples, ...w.facts.slots].filter((x) => x.why.law && items.includes(x.why.law.item)).flatMap((x) => withouts(x.why.law, x.why.env));
-      out.push({ kind, ...(hit.yes !== undefined && { sides: [hit.yes, no.item] as [number, number] }), items: items.filter((i) => i !== no.item).concat(no.item), made: { things: b.things, told: b.told }, ...(hit.yes === no.item && alone(p, no, tongue ?? p.ui ?? p.items[no.item].lang)), ...(hit.any && { advice: (tongue ?? p.ui ?? p.items[no.item].lang) === 'en' ? 'One of them has to give. Which one is for you to say.' : '总得放宽其中一句，放宽哪一句由你定。' }), ...describe(p, w, b, tongue ?? p.ui ?? p.items[no.item].lang, { ...hit, without: [...(hit.without ?? []), ...steps] }) });
+      out.push({ kind: kind === 'broken' && b.told.some((t) => avoidable(t, w)) ? 'ruled' : kind, ...(hit.yes !== undefined && { sides: [hit.yes, no.item] as [number, number] }), items: items.filter((i) => i !== no.item).concat(no.item), made: { things: b.things, told: b.told }, ...(hit.yes === no.item && alone(p, no, tongue ?? p.ui ?? p.items[no.item].lang)), ...(hit.any && { advice: (tongue ?? p.ui ?? p.items[no.item].lang) === 'en' ? 'One of them has to give. Which one is for you to say.' : '总得放宽其中一句，放宽哪一句由你定。' }), ...describe(p, w, b, tongue ?? p.ui ?? p.items[no.item].lang, { ...hit, without: [...(hit.without ?? []), ...steps] }) });
       return false;
     });
   };

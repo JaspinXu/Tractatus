@@ -193,3 +193,34 @@ for (const lang of ['en', 'zh'] as const) {
     assert.ok(taken > N / 200, `只收下 ${taken} 句`);
   });
 }
+
+/**
+ * 起名字、定义新词的句子什么字都装得下，是最容易把别的话悄悄吞掉的地方：“会员都是黄金顾客”曾经是给“会员都”起名字。
+ * 随便哪句话，随便哪个地方，塞进一个副词或者限定词：要么退回，要么照旧读，绝不许变成一条定义，也不许让塞进来的字留在新词里。
+ */
+const EXTRA: Record<Lang, string[]> = {
+  en: ['also', 'only', 'usually', 'always', 'currently', 'most', 'all', 'every', 'any', 'not', 'no', 'must', 'once', 'twice', 'at most 3', 'already', 'should', 'may', 'never', 'just', 'each', 'both', 'some', 'many', 'its'],
+  // 不在里面的：other、still（still life）、一般（一般账户）、其他（其他收入），都可能是正经词里的字
+  zh: ['也', '都', '只', '仅', '通常', '目前', '所有', '每个', '任何', '多数', '不', '没有', '必须', '两次', '随时', '至多 3 个', '已经', '应该', '可能', '均', '只有', '凡是', '或', '且', '一律', '仍然'],
+};
+const DEFINED = WORDS.split('\n').filter((x) => x.includes(' = ')).map((x) => x.split(' = '));
+const GOOD: Record<Lang, string[]> = { en: [...PAIRS.map((x) => x[0]), ...DEFINED.map((x) => x[0])], zh: [...PAIRS.map((x) => x[1]), ...DEFINED.map((x) => x[1])] };
+for (const lang of ['en', 'zh'] as const) {
+  test(`${lang}：随便塞进一个字，也不会变成定义`, () => {
+    const lines = GOOD[lang].filter((x) => !x.includes('\n'));
+    const bad: string[] = [];
+    for (let n = 0; n < N; n++) {
+      const [line, word] = [pick(lines), pick(EXTRA[lang])];
+      // 只在词和词之间塞；塞进一个词中间，本来就成了另一个词
+      const cuts = [...line.matchAll(lang === 'en' ? / /g : /是一种|黄金顾客|是以下之一|可以|有|是(?!可退款|损坏)|，|给|为|把|向|提交|推荐|提供|寄到|(?<!可)退款|发给|订单|顾客|商店|地址|会员|事物|单位|总额|账龄|买家|状态|优惠码|担保人|小安/g)].map((m) => m.index);
+      const i = pick([0, ...cuts]);
+      const text = lang === 'en' ? (i ? `${line.slice(0, i)} ${word}${line.slice(i)}` : `${word[0].toUpperCase()}${word.slice(1)} ${line[0].toLowerCase()}${line.slice(1)}`) : line.slice(0, i) + word + line.slice(i);
+      const p = compile(`${WORDS}\n${text}`);
+      const x = p.items.at(-1)!;
+      if (p.problems.length || x.ast?.t !== 'def') continue;
+      bad.push(`${text}  →  ${p.say(x, lang)}`);
+    }
+    assert.deepEqual([...new Set(bad)].slice(0, 40), [], `${bad.length} 句成了定义`);
+  });
+}
+

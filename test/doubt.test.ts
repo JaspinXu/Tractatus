@@ -1,0 +1,141 @@
+/**
+ * 有的数没有给出时，说得准的真的说得准，说“看不出来”的真的看不出来。
+ * 随机造文字，故意漏掉几个数，再把漏掉的那几个用一张小表里的每一种都补上，挨个算一遍，拿来对照。
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { compile, judge } from '../src/index.ts';
+import { pick as choose, random } from './random.ts';
+
+const WORDS = `A customer is a kind of thing. An order is a kind of thing. SGD is a unit.
+A customer can be a member. A customer can be trusted. A customer can place an order. A customer can refer a customer.
+An order can be late. An order can be large. An order can be refundable.
+An order has a total in SGD. An order has a buyer, which is a customer. An order has a fee in SGD.
+You can refund an order. You can thank a customer.
+Ann, Bob and Cat are customers. O1, O2 and O3 are orders.`;
+const C = ['Ann', 'Bob', 'Cat'];
+const O = ['O1', 'O2', 'O3'];
+const TOTALS = ['0', '5', '9', '10', '11', '29', '30', '31', '49', '50', '51', '80', '1000000000'].map((n) => `#${n}`);
+
+function text(rnd: () => number): { facts: string[]; rules: string[]; asks: string[] } {
+  const pick = <T>(xs: T[]) => choose(rnd, xs);
+  const n = () => pick([10, 30, 50]);
+  const cmp = () => pick(['more than', 'at most', 'less than', 'at least']);
+  const facts = [
+    ...C.filter(() => rnd() < 0.4).map((c) => `${c} is a member.`),
+    ...O.flatMap((o) => (rnd() < 0.8 ? [`${pick(C)} places ${o}.`] : [])),
+    ...(rnd() < 0.5 ? ['Ann refers Bob.'] : []),
+    ...O.filter(() => rnd() < 0.4).map((o) => `${o} is late.`),
+    ...O.filter(() => rnd() < 0.55).map((o) => `${o}'s total is ${pick([5, 10, 30, 80])} SGD.`),
+    ...O.filter(() => rnd() < 0.8).map((o) => `${o}'s buyer is ${pick(C)}.`),
+  ];
+  const rules = [
+    `Every order whose total is ${cmp()} ${n()} SGD is large.`,
+    `Every order is large, unless the order's total is ${cmp()} ${n()} SGD.`,
+    'If an order is late and the order is not large, then the order is refundable.',
+    "If an order's buyer is a member, then the order is refundable.",
+    'If a customer places an order that is large, then the customer is trusted.',
+    `If the sum of the totals of the orders that a customer places is ${cmp()} ${n()} SGD, then the customer is trusted.`,
+    "If an order's total is the largest total of the orders, then the order is late.",
+    "If an order is large, then the order's fee is 1 SGD.",
+    `If an order is not large, then the order's fee is 10% of the order's total.`,
+    `No order's total may be ${pick(['more than', 'less than'])} ${n()} SGD.`,
+    'No member may place an order that is large.',
+    'Every trusted customer must be a member.',
+    "Every order's buyer must be trusted.",
+    'Refund every order that is refundable.',
+    'Refund every order that is late, unless the order is large.',
+    'Thank every customer who is not trusted.',
+    `Refund every order whose fee is ${cmp()} 3 SGD.`,
+  ].filter(() => rnd() < 0.35);
+  const asks = [
+    ...O.map((o) => `Is ${o} large?`), ...O.map((o) => `Is ${o} not refundable?`.replace('not ', '')), ...C.map((c) => `Is ${c} trusted?`),
+    'Which orders are large?', 'Which customers are trusted?', 'How many orders are refundable?', "Is O1's total more than O2's total?",
+    `Is the sum of the totals of the orders more than ${n()} SGD?`, "What is the largest total of the orders?", "Which orders' total is the largest total of the orders?",
+  ].filter(() => rnd() < 0.5);
+  return { facts, rules, asks };
+}
+
+const runs = Number(process.env.WORLDS ?? 60);
+test(`${runs} 篇漏了数的文字：说得准的怎么补都一样，说看不出来的补法不同真的不同`, () => {
+  let [dark, sure, tried] = [0, 0, 0];
+  for (let seed = 1; tried < runs; seed++) {
+    const { facts, rules, asks } = text(random(seed + 77 + Number(process.env.SEED ?? 0) * 100000));
+    const src = `${WORDS}\n${[...new Set([...facts, ...rules, ...asks])].join('\n')}`;
+    const p = compile(src);
+    if (p.problems.length) assert.fail(`${p.problems[0].text}\n${p.items[p.problems[0].item].text}`);
+    const r = judge(p);
+    const gaps = r.missing.filter((m) => !m.f.endsWith('.fee'));
+    if (!gaps.length || gaps.reduce((n, g) => n * (g.f.endsWith('.total') ? TOTALS.length : C.length), 1) > 200) continue;
+    tried++;
+    const ways = gaps.reduce<{ f: string; x: string; val: string }[][]>((all, g) => all.flatMap((w) => (g.f.endsWith('.total') ? TOTALS : C.map((c) => `n:${c}`)).map((val) => [...w, { f: g.f, x: g.x, val }])), [[]]);
+    const all = ways.map((told) => judge(p, { told }));
+    const say = (what: string) => `${what}\n${src.split('\n').slice(7).join('\n')}\n缺：${gaps.map((g) => g.text).join(' ')}`;
+
+    r.answers.forEach((a, k) => {
+      const q = p.items[a.item].text;
+      const others = all.map((x) => x.answers[k]);
+      const key = (x: typeof a) => (x.values ? [...x.values].sort().join() : String(x.yes));
+      const differ = new Set(others.map(key)).size > 1;
+      if (a.open) {
+        dark++;
+        assert.ok(differ, say(`${q} 说看不出来，其实怎么补都一样：${others[0].text}`));
+        for (const v of a.values ?? []) assert.ok(others.every((x) => x.values!.includes(v)), say(`${q} 说 ${v} 一定算，有的补法却不算`));
+        if (a.values) for (const v of new Set(others.flatMap((x) => x.values!))) assert.ok(a.values.includes(v) || a.open.includes(v), say(`${q} 有的补法里有 ${v}，答案里却没有提`));
+      } else {
+        sure++;
+        assert.ok(!differ && (key(others[0]) === key(a)), say(`${q} 答得太准了：${a.text} 可是有的补法是 ${others.find((x) => key(x) !== key(a))?.text}`));
+      }
+    });
+    const at = (x: typeof r) => new Set(x.broken.map((b) => b.items[0]));
+    const rest = new Set(r.unsure.flatMap((u) => u.items));
+    for (const i of at(r)) assert.ok(all.every((x) => at(x).has(i)), say(`说没做到，有的补法却做到了：${p.items[i].text}`));
+    for (const i of new Set(all.flatMap((x) => [...at(x)]))) assert.ok(at(r).has(i) || rest.has(i), say(`有的补法会违反，却没有提：${p.items[i].text}`));
+    const todo = (x: typeof r) => x.todo.map((t) => `${t.act} ${t.args}`);
+    for (const t of r.todo) assert.ok(all.every((x) => todo(x).includes(`${t.act} ${t.args}`)), say(`${t.text} 说要做，有的补法却不用做`));
+    for (const t of all.flatMap((x) => x.todo)) assert.ok(todo(r).includes(`${t.act} ${t.args}`) || r.unsure.some((u) => u.text.toLowerCase().includes(t.text.slice(0, -1).toLowerCase())), say(`${t.text} 有的补法要做，却没有提`));
+  }
+  assert.ok(dark > runs / 2 && sure > runs / 2, `看不出来的 ${dark} 个，说得准的 ${sure} 个`);
+});
+
+const DESK = `员工是一种事物。申请是一种事物。元是一种单位。你可以冻结员工。
+员工可以批准申请。员工可以是实习生。申请有金额，以元计。员工有月薪，以元计。
+张三、李四是员工。S1 是申请。张三的月薪是 5000 元。张三批准 S1。
+`;
+const said = (rules: string) => {
+  const p = compile(DESK + rules);
+  assert.deepEqual(p.problems.map((x) => x.text), []);
+  const r = judge(p);
+  return { answers: r.answers.map((a) => a.text), unsure: r.unsure.map((u) => u.text), broken: r.broken.map((b) => b.text), todo: r.todo.map((t) => t.text), sound: r.sound };
+};
+
+test('缺了一个数：靠它推出来的事、要做的事、守没守住的规矩，都说看不出来，并说出缺的是哪一个', () => {
+  const r = said(`任何员工都不得批准任何申请，除非该申请的金额不超过 1000 元。
+除非某员工的月薪超过 4000 元，否则该员工是实习生。
+冻结每个实习生。
+李四是实习生吗？张三是实习生吗？有多少个员工是实习生？哪些员工的月薪超过 3000 元？`);
+  assert.deepEqual(r.answers, ['看不出来：没有给出李四的月薪。', '不是。', '看不出来：没有给出李四的月薪。', '张三。李四看不出来：没有给出李四的月薪。']);
+  assert.deepEqual(r.unsure, ['做没做到，看不出来：没有给出 S1 的金额。', '要不要冻结李四，看不出来：没有给出李四的月薪。']);
+  assert.deepEqual([r.broken, r.todo, r.sound], [[], [], false]);
+});
+
+test('该不该做某一件看不出来，不耽误别的；给出来了，就都看得出来', () => {
+  const rules = '冻结每个月薪低于 6000 元的员工。李四的月薪超过 4000 元吗？';
+  const r = said(rules);
+  assert.deepEqual([r.todo, r.unsure, r.sound], [['冻结张三。'], ['要不要冻结李四，看不出来：没有给出李四的月薪。'], true]);
+  const full = said(`李四的月薪是 4000 元。${rules}`);
+  assert.deepEqual([full.todo, full.unsure, full.answers], [['冻结张三。', '冻结李四。'], [], ['不是。']]);
+});
+
+test('怎么补都一样的，就照那个答；补出来和文字自己说的打架，不作数', () => {
+  assert.deepEqual(said('李四的月薪超过 4000 元或不超过 4000 元吗？').answers, ['是。']);
+  // 逾期几天写明了，规则又说逾期是两个日期相减：日期没给，不影响逾期 14 天
+  const r = said(`申请有提交日，是日期。申请有截止日，是日期。申请有逾期，以天计。申请可以是迟到的。
+如果某申请的提交日晚于该申请的截止日，则该申请的逾期是该申请的提交日 - 该申请的截止日。
+S1 的逾期是 14 天。每个逾期超过 7 天的申请都是迟到的。S1 是迟到的吗？S1 的逾期超过 20 天吗？`);
+  assert.deepEqual(r.answers, ['是。', '不是。']);
+});
+
+test('“为什么”照旧说清差在哪里', () => {
+  assert.match(said('每个月薪超过 4000 元的员工都是实习生。为什么李四不是实习生？').answers[0], /没有给出李四的月薪/);
+});

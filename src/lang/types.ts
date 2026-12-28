@@ -114,6 +114,8 @@ export type Cond = (
    * 或者并列的几个（a member or a student who refers Ann）。
    */
   hangs?: 'before' | 'after';
+  /** 跟着复数名词的：with a total of …（每个这么多，还是合起来？）、damaged and late orders（两样都是，还是各有各的？）。 */
+  pile?: 'with' | 'and';
   /** “每个顾客提交的……”没有写“都”：可能是顾客各自提交的，也可能是每个顾客都提交过的。 */
   own?: true;
   /** 禁止的话：不得提交 O1 或 O2，说的一定是两样都不许。 */
@@ -122,6 +124,8 @@ export type Cond = (
   led?: true;
   /** 这一处分歧已经定下来，照字面读，不再展开。 */
   joint?: true;
+  /** 损坏或延误的：两个词紧挨着自成一组。前面再用“且”接着别的，就不算自成一组了。 */
+  near?: true;
   /** 展开读法时搭出来的句式，意思准确，但不是人会说的样子；呈现时先换别的说法。 */
   made?: true;
   /** 由并列的名字展开来的（小安和小博是会员）：放在结论里，就是各自一个结论。 */

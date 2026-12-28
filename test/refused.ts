@@ -4,6 +4,9 @@
 export const READINGS: [text: string, readings: string[]][] = [
   // 条件写在句尾，它没有指回来的“an order”还是有一个就行，不是每一个
   ['Every member must place an order if O1 is late.', ['If O1 is late, then every member must place at least 1 order.', 'If O1 is late, then there must be an order that every customer who is a member places.']],
+  // 定语里“且”“或”混着用：先算哪个？
+  ['每个总额超过 100 新元且损坏或延误的订单都是可退款的。', ['对于每个订单，如果以下任一项成立：\n- 该订单的总额超过 100 新元，且该订单是损坏的\n- 该订单延误\n则该订单是可退款的。', '对于每个订单，如果以下各项都成立：\n- 该订单的总额超过 100 新元\n- 该订单是损坏的，或该订单延误\n则该订单是可退款的。']],
+  ['如果某订单是损坏且延误或可退款的，则小安是会员。', ['对于每个订单，如果以下任一项成立：\n- 该订单是损坏的，且该订单延误\n- 该订单是可退款的\n则小安是会员。', '对于每个订单，如果以下各项都成立：\n- 该订单是损坏的\n- 该订单延误，或该订单是可退款的\n则小安是会员。']],
   // 几成、算式里的“所有订单的总额”，一样有两说
   ['O1 的总额必须不超过所有订单的总额的 20%。', ['O1 的总额必须不超过每个订单的总额的 20%。', 'O1 的总额必须不超过订单的总额之和的 20%。']],
   ["O1's total must be at most 20% of the total of all orders.", ["O1's total must be at most 20% of every order's total.", "O1's total must be at most 20% of the sum of the totals of the orders."]],
@@ -294,6 +297,15 @@ export const READINGS: [text: string, readings: string[]][] = [
 
 /** 看着像歧义，其实只有一种读得通：照常收下。 */
 export const FINE: [text: string, same: string][] = [
+  // 单数就没有“每个，还是合起来”“两样都是，还是各有各的”这回事
+  ['No customer may place an order with a total of more than 100 SGD.', 'No customer may place an order whose total is more than 100 SGD.'],
+  ['All orders with a total of more than 100 SGD are late.', 'Every order whose total is more than 100 SGD is late.'],
+  ['Every late and damaged order is refundable.', 'If an order is late and the order is damaged, then the order is refundable.'],
+  ['如果某订单是损坏且延误的，则小安是会员。', '如果某订单是损坏的且延误，则小安是会员。'],
+  ['O1 是损坏或延误的吗？', 'O1 是损坏的或延误吗？'],
+  ['每个损坏或延误的小安提交的订单都是可退款的。', '对于每个订单，如果以下各项都成立：\n- 小安提交该订单\n- 该订单是损坏的，或该订单延误\n则该订单是可退款的。'],
+  ['小安提交的订单不得超过 2 个订单。', '小安提交的订单不得超过 2 个。'],
+  ['任何顾客提交的订单都不得超过 2 个订单。', '每个顾客提交的订单都不得超过 2 个。'],
   // 条件写在句尾：指回来的才是每一个，没指回来的有一个就行
   ['Refund an order if the order is late.', 'For every order, if the order is late, then refund the order.'],
   ['Every customer must place an order if the customer is a member.', 'Every member must place at least 1 order.'],
@@ -484,7 +496,13 @@ export const FINE: [text: string, same: string][] = [
 export const REFUSED: [text: string, code: string, word?: string][] = [
   // 定义只说一个词连接哪些东西；限制、次数、哪一种，不能悄悄进到新词里
   ...['An order can be refunded only once.', 'A customer can always cancel an order.', 'A customer can cancel an order twice.', 'An order can be cancelled by its buyer.', 'A customer can also cancel an order.',
-    '顾客可以取消每个订单。', '顾客可以取消延误的订单。', '顾客可以取消订单两次。', '顾客可以随时取消订单。', '顾客可以不取消订单。', '顾客可以取消或退回订单。', '顾客可以取消订单并退回订单。', '你可以只为延误的订单退款。', 'VIP 也是一种顾客。'].map((x): [string, string] => [x, 'value-in-definition']),
+    '顾客可以取消每个订单。', '顾客可以取消延误的订单。', '顾客可以取消订单两次。', '顾客可以随时取消订单。', '顾客可以取消或退回订单。', '顾客可以取消订单并退回订单。', '你可以只为延误的订单退款。', 'VIP 也是一种顾客。', '订单有总额通常，以新元计。', '快递通常是一种订单。', 'An order can usually be insured.', 'An order has an always fee in SGD.', 'A parcel most is a kind of order.',
+    'A customer can cancel one order per day.', 'A customer can borrow one order.', 'A customer can rent an order for three weeks.', 'A customer can cancel an order subject to approval.', 'A customer can cancel an order without paying.', 'A customer can cancel nothing.', 'A customer can be allowed to cancel an order.', 'A customer can have one order.',
+    '顾客可以取消自己的订单。', '顾客可以取消他的订单。', '顾客可以取消其订单。', '顾客可以取消本店的订单。', '顾客可以取消当天的订单。', '顾客可以取消其他订单。', '顾客可以推荐自己。', '顾客可以每天取消订单。', '顾客可以被允许取消订单。', '订单可以是过期的和损坏的。', '订单可以是过期和损坏的。'].map((x): [string, string] => [x, 'odd-word']),
+  // 把定义过的词反过来，当成另一个词：又是又不是，也看不出来
+  ...['订单可以是不可退款的。', '订单可以是未延误的。', '非黄金顾客是一种顾客。', '顾客可以不提交订单。', '顾客可以是非会员。', 'An order can be non-refundable.', 'An order can be undamaged.'].map((x): [string, string] => [x, 'turned-word']),
+  // 里面套着定义过的词：不许提交，管不管得到免费提交？
+  ...['顾客可以免费提交订单。', '顾客可以提交当天订单。', '顾客可以付款后提交订单。', '顾客可以重新提交订单。', 'A customer can place an order for free.', 'A customer can quickly place an order.'].map((x): [string, string] => [x, 'word-inside']),
   ['A customer can cancel the order.', 'slot-article'],
   ['A customer can cancel orders.', 'slot-article'],
   ['顾客可以取消会员。', 'prop-as-kind'],
@@ -502,7 +520,15 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   ['每个会员都必须推荐 Bob 且提交 O1，除非 O1 延误。', 'unless-two'],
   // 不像名字的，先问一句：不然一句规则就成了起名字
   ...['会员均是黄金顾客。', '凡会员都是顾客。', 'VIP 都是黄金顾客。', '老顾客是黄金顾客。', '小丽也是顾客。', '小丽、小强都是顾客。', '大家是顾客。', '他们是顾客。', '多数会员是黄金顾客。', '只有会员是黄金顾客。', '其他人是顾客。', '小丽目前是顾客。', '小丽不再是顾客。', '有效期一般是 30 天。',
+    '员工是顾客。', '未成年人是顾客。', '赠品是订单。', '海外订单是订单。', 'VIP 客户是顾客。', '东方商店是商店。',
     'Members are gold customers.', 'Most customers are gold customers.', 'Old customers are gold customers.', 'Only members are gold customers.', 'Everyone is a customer.', 'They are customers.', 'Usually Cy is a customer.', 'Bank of China is a shop.'].map((x): [string, string] => [x, 'not-a-name']),
+  // 复数名词前后：每个，还是合起来？两样都是，还是各有各的？
+  ['No customer may place orders with a total of more than 100 SGD.', 'each-or-total'],
+  ['If a customer places at least 2 orders with a total of more than 100 SGD, then the customer is a member.', 'each-or-total'],
+  ['No customer may place damaged and late orders.', 'both-or-each'],
+  ['All late and damaged orders are refundable.', 'both-or-each'],
+  // 状态的取值，不是订单的一种样子
+  ...['O1 is paid.', 'Which orders are paid?', 'Every paid order is late.', 'O1 是已付款。', '哪些订单是已付款？', '每个已付款的订单都延误。'].map((x): [string, string] => [x, 'say-attr']),
   // 只说了一次的字母，想说的多半是叫这个名字的那一个
   ...['小安必须提交订单甲。', '任何顾客都不得推荐顾客甲。', '任何订单的总额都不得超过订单甲的总额。', '如果小安提交订单甲，则 O1 延误。', '小安提交订单甲吗？', '为订单甲退款。', 'Ann must place order A.', 'If Ann places order A, then O1 is late.', 'Which customers place order A?'].map((x): [string, string] => [x, 'letter-once']),
   // 易歧义的词
@@ -831,6 +857,16 @@ export const SAY: [text: string, code: string, hint: string][] = [
   ['如果 O1 的账龄早于 2026年12月1日，则 O1 延误。', 'phrase', '2026-12-01'],
   ["If O1's age is before December 1, 2026, then O1 is late.", 'phrase', '2026-12-01'],
   ['会员均是黄金顾客。', 'not-a-name', '「会员均」'],
+  ['A customer who places O1 can refer Ann.', 'trap', '“No … may …”'],
+  ['延误的订单可以退款。', 'trap', '不得'],
+  ['Who can place O1?', 'trap', '“No … may …”'],
+  ['Which order has the largest total?', 'phrase', 'the largest total of the orders'],
+  ['如果某订单的总额超过 100 新元且延误，则该订单是可退款的。', 'wrong-kind', '且该订单'],
+  ['每个提交损坏订单的顾客都是会员。', 'bare-noun', '某个损坏订单'],
+  ['甲是订单。', 'no-referent', '“「甲」是……”'],
+  ['B is a customer.', 'no-referent', 'put it in quotes'],
+  ['Which orders are paid?', 'say-attr', 'whose status is'],
+  ['No customer may place orders with a total of more than 100 SGD.', 'each-or-total', 'the sum of the'],
   ['Every order must have a weight of at most 100 SGD.', 'undefined', '“An order has a weight in SGD”'],
   ['If O1 is late then refund O1 and if O2 is late then refund O2.', 'phrase', 'a second sentence'],
   ['Refund O1 if O1 is late, and refund O2.', 'and-do', 'put the condition first'],

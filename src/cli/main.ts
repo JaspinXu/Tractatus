@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { createInterface, type Interface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { ask, compile, conflicts, judge, render, run, settle, type Conflict, type Program, type Report, type Tools } from '../index.ts';
+import { ask, compile, conflicts, judge, render, run, settle, stops, type Conflict, type Program, type Report, type Tools } from '../index.ts';
 import { sentence, unsaid } from '../lang/render.ts';
 import { lineCol } from '../lang/text.ts';
 import type { Id, Lang } from '../lang/types.ts';
@@ -77,6 +77,7 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
 
   const heading = (c: Conflict) => {
     const who = and(nos(c.items));
+    if (c.kind === 'ruled') return say(lang, `${who} together rule this out`, `第 ${who} 句合起来，就是不许有这种情形`);
     if (c.sides && c.sides[0] === c.sides[1]) return say(lang, `${nos([c.sides[0]])[0]} clashes with itself`, `第 ${nos([c.sides[0]])[0]} 句会和自己撞上`);
     return c.kind === 'torn' ? say(lang, `${who} cannot ${c.items.length > 2 ? 'all' : 'both'} be met`, `第 ${who} 句没法同时做到`) : say(lang, `${who} clash`, `第 ${who} 句会撞上`);
   };
@@ -91,19 +92,26 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
       out.push(`${yellow('⚡')} ${say(lang, `${nos(c.items)[0]} never applies`, `第 ${nos(c.items)[0]} 句永远用不上`)}\n${quote(c.items)}\n     ${yellow(c.text)}`);
       continue;
     }
+    const asks = c.kind === 'ruled';
+    const ways = settle(p, c);
+    const lead = asks ? say(lang, 'If that is what you mean, leave it. If not, say which one wins:', '本意如此，就不用改。不是的话，说清谁让谁：') : say(lang, 'To settle it, say which one wins:', '谁让谁，由你定：');
     out.push([
-      `${red('⚡')} ${heading(c)}`,
+      `${asks ? yellow('?') : red('⚡')} ${heading(c)}`,
       quote(c.items),
       `     ${dim(say(lang, 'When ', '情形 '))} ${c.scene}`,
-      `     ${dim(say(lang, 'Then ', '结果 '))} ${red(c.text)}`,
+      `     ${dim(say(lang, 'Then ', '结果 '))} ${asks ? c.text : red(c.text)}`,
       ...(c.advice ? [`     ${c.advice}`] : []),
-      ...settle(p, c).map((w, i) => `${i ? '' : `     ${dim(say(lang, 'To settle it, say which one wins:', '谁让谁，由你定：'))}\n`}       ${bold(say(lang, `${p.items[w.wins].no} wins`, `以 ${p.items[w.wins].no} 为准`))}   ${p.items[w.item].no.padEnd(5)} ${indent(w.text[p.items[w.item].lang], '             ')}`),
+      ...(asks && !ways.length ? [`     ${dim(say(lang, 'If that is what you mean, leave it.', '本意如此，就不用改。'))}`] : []),
+      ...ways.map((w, i) => `${i ? '' : `     ${dim(lead)}\n`}       ${bold(say(lang, `${p.items[w.wins].no} wins`, `以 ${p.items[w.wins].no} 为准`))}   ${p.items[w.item].no.padEnd(5)} ${indent(w.text[p.items[w.item].lang], '             ')}`),
     ].join('\n'));
   }
   for (const c of r.clashes) out.push(`${red('⚡')} ${red(c.text)}\n${quote(c.items)}`);
   for (const b of r.broken) out.push(`${red('✗')} ${say(lang, 'Not as required: ', '要求没有做到：')}${red(b.text)}\n${quote(b.items)}`);
   for (const f of r.failed) out.push(`${red('✗')} ${red(f.text)}\n${quote(f.items)}`);
-  for (const m of r.missing) out.push(`${yellow('?')} ${yellow(m.text)}`);
+  for (const u of r.unsure) out.push(`${yellow('?')} ${yellow(u.text)}\n${quote(u.items)}`);
+  // 上面说过缺的是它，就不再单说
+  const told = [...r.unsure, ...r.answers].map((x) => x.text);
+  for (const m of r.missing) if (!told.some((s) => s.includes(m.text.slice(0, -1)) || s.toLowerCase().includes(m.text.slice(0, -1).toLowerCase()))) out.push(`${yellow('?')} ${yellow(m.text)}`);
   for (const n of r.notes) out.push(`${dim('·')} ${bold(p.items[n.items[0]].no)}  ${dim(n.text)}`);
 
   if (r.answers.length) {
@@ -116,12 +124,12 @@ function report(src: Source, p: Program, r: Report, cs: Conflict[], lang: Lang):
   }
   if (r.needs.length) out.push(`${say(lang, 'To find out first', '要先弄清楚')}\n${r.needs.map((n) => `  · ${n.text}`).join('\n')}`);
   // 还有没理清的，就一件也不做；列出来只是告诉人理清之后会怎样
-  const go = r.sound && !cs.some((c) => c.kind !== 'never');
+  const go = r.sound && !cs.some(stops);
   if (r.todo.length) out.push(`${go ? say(lang, 'To do', '要做的') : say(lang, 'Nothing is done until this is settled. After that:', '理清之前，一件也不做。理清之后要做的：')}\n${r.todo.map((t) => `  → ${t.text}  ${dim(`(${p.items[t.item].no})`)}`).join('\n')}`);
 
   const said = p.items.filter((x) => x.id).length;
   const rules = new Set(lawsOf(p).filter((l) => l.rule.vars.length).map((l) => l.item)).size;
-  const bad = r.problems.length + cs.length + r.clashes.length + r.broken.length + r.failed.length;
+  const bad = r.problems.length + cs.filter((c) => c.kind !== 'ruled').length + r.clashes.length + r.broken.length + r.unsure.length + r.failed.length;
   out.push(bad
     ? red(say(lang, `${bad} to settle`, `有 ${bad} 处要解决`))
     : green(say(lang, `${said} sentences, ${rules} rules: each has one meaning, and no two clash`, `${said} 句话，${rules} 条规则：每句只有一个意思，彼此没有矛盾`)));
@@ -305,7 +313,7 @@ async function main(argv: string[]): Promise<number> {
   const r = judge(p);
   const cs = conflicts(p);
   if (cmd === 'run') {
-    const clash = cs.filter((c) => c.kind !== 'never');
+    const clash = cs.filter(stops);
     const ok = r.ok && !clash.length;
     if (v.json) console.log(JSON.stringify(ok ? toJson(src, p, r, []).todo : toJson(src, p, r, clash), null, 2));
     else console.log(ok ? r.todo.map((t) => `→ ${t.text}  (${p.items[t.item].no})`).join('\n') : report(src, p, r, clash, lang));

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compile, judge } from '../src/index.ts';
 import type { Form, Rule, Term } from '../src/lang/types.ts';
+import { random } from './random.ts';
 
 const WORDS = `A customer is a kind of thing. A gold customer is a kind of customer. An order is a kind of thing. SGD is a unit.
 A customer can be a member. A customer can be trusted. A customer can refer a customer. A customer can place an order.
@@ -15,15 +16,6 @@ An order has a total in SGD. An order can have a coupon, which is a number. An o
 Ann, Bob and Cat are customers. Gus is a gold customer. O1, O2, O3 and O4 are orders.`;
 const C = ['Ann', 'Bob', 'Cat', 'Gus'];
 const O = ['O1', 'O2', 'O3', 'O4'];
-
-function random(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function text(rnd: () => number): string[] {
   const pick = <T>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];

@@ -317,7 +317,7 @@ function paint(): void {
     row.el.classList.toggle('note', row.kind === 'note');
     row.el.classList.toggle('broken', !!(problem || paradox) && !writing);
     row.el.classList.toggle('stale', !!problem);
-    row.el.classList.toggle('clash', mine.length > 0 && !problem);
+    row.el.classList.toggle('clash', mine.some((k) => clashes.en[k].kind !== 'ruled') && !problem);
     if (row.kind === 'head' && !blank) section++;
     $('.no', row.el).textContent = row.kind === 'head' ? (blank ? '' : heads[section - 1]?.no ?? '') : x?.no ?? '';
     const g = $<HTMLButtonElement>('.glyph-button', row.el);
@@ -343,6 +343,7 @@ function paint(): void {
     reports.en.failed.forEach((f, k) => f.items[1] === i && lines.push(pair('line trouble', { en: esc(f.text), zh: esc(reports.zh.failed[k].text) })));
     reports.en.clashes.forEach((c, k) => Math.max(...c.items) === i && lines.push(pair('line trouble', { en: esc(c.text), zh: esc(reports.zh.clashes[k].text) })));
     reports.en.broken.forEach((b, k) => b.items[0] === i && lines.push(pair('line trouble', { en: `Not as required: ${esc(b.text)}`, zh: `要求没有做到：${esc(reports.zh.broken[k].text)}` })));
+    reports.en.unsure.forEach((u, k) => u.items[0] === i && lines.push(pair('line trouble', { en: esc(u.text), zh: esc(reports.zh.unsure[k].text) })));
     clashes.en.forEach((c, k) => Math.max(...c.items) === i && lines.push(scene(k)));
     reports.en.notes.forEach((n, k) => n.items[0] === i && lines.push(pair('line bones', { en: esc(n.text), zh: esc(reports.zh.notes[k].text) })));
     const under = $('.under', row.el);
@@ -368,9 +369,15 @@ function scene(k: number): string {
   const keysOf = (l: Lang) => (ways.length ? `<div class="keys">${ways.map((w, i) => `<button type="button" class="key" data-settle="${k}" data-way="${i}">${l === 'en' ? `Let ${program.items[w.wins].no} win` : `以 ${program.items[w.wins].no} 为准`}</button>`).join('')}</div>` : '');
   const self = !!c.en.sides && c.en.sides[0] === c.en.sides[1];
   const title: Both = self ? { en: 'Clashes with itself', zh: '会和自己撞上' }
+    : c.en.kind === 'ruled' ? { en: `Together with ${listed(nos, 'en')}, this rules out:`, zh: `和 ${listed(nos, 'zh')} 合起来，就是不许有这种情形` }
     : c.en.kind === 'torn' ? { en: `Cannot be met together with ${listed(nos, 'en')}`, zh: `和 ${listed(nos, 'zh')} 没法同时做到` }
     : { en: `Clashes with ${listed(nos, 'en')}`, zh: `和 ${listed(nos, 'zh')} 会撞上` };
   const advice = (l: Lang) => (c[l].advice ? `<p>${esc(c[l].advice!)}</p>` : '');
+  // 规则和要求合起来不许有的情形，多半正是作者的意思：只问一句
+  if (c.en.kind === 'ruled') return pair('line bones', {
+    en: `<p>${title.en} ${esc(lower(c.en.scene))} If that is what you mean, leave it.</p>${keysOf('en')}`,
+    zh: `<p>${title.zh}：${esc(c.zh.scene)}本意如此，就不用改。</p>${keysOf('zh')}`,
+  });
   return pair('line scene', {
     en: `<p><b>${title.en}</b> when ${esc(lower(c.en.scene))}</p><p class="out">${esc(c.en.text)}</p>${advice('en')}${keysOf('en')}`,
     zh: `<p><b>${title.zh}</b>，比如${esc(c.zh.scene)}</p><p class="out">${esc(c.zh.text)}</p>${advice('zh')}${keysOf('zh')}`,
@@ -381,12 +388,13 @@ function status(): void {
   const r = reports.en;
   const said = program.items.filter((x) => x.id).length;
   const writing = active?.row.el.contains(document.activeElement) ? itemOf.get(active.row) : undefined;
-  const bad = { read: program.problems.filter((x) => !(x.code === 'unfinished' && x.item === writing)).length + r.problems.filter((x) => x.code === 'paradox').length, clash: clashes.en.length + r.clashes.length, rest: r.broken.length + r.failed.length };
+  const bad = { read: program.problems.filter((x) => !(x.code === 'unfinished' && x.item === writing)).length + r.problems.filter((x) => x.code === 'paradox').length, clash: clashes.en.filter((c) => c.kind !== 'ruled').length + r.clashes.length, rest: r.broken.length + r.failed.length, dark: r.unsure.length };
   const en: string[] = [];
   const zh: string[] = [];
   if (bad.read) en.push(`${bad.read} not clear yet`), zh.push(`${bad.read} 句还没说清楚`);
   if (bad.clash) en.push(`${bad.clash} ${bad.clash > 1 ? 'clashes' : 'clash'} to settle`), zh.push(`${bad.clash} 处会撞上`);
   if (bad.rest) en.push(`${bad.rest} not as expected`), zh.push(`${bad.rest} 处不合要求`);
+  if (bad.dark) en.push(`${bad.dark} cannot be told yet`), zh.push(`${bad.dark} 处还看不出来`);
   const text: Both = en.length ? { en: `${en.join(', ')}.`, zh: `${zh.join('，')}。` } : said ? { en: 'Every sentence has one meaning, and no two clash.', zh: '每句话只有一个意思，彼此没有矛盾。' } : { en: 'Start with a kind of thing: “A customer is a kind of thing.”', zh: '先说有什么事物：“顾客是一种事物。”' };
   const box = $('.status');
   box.classList.toggle('bad', en.length > 0);

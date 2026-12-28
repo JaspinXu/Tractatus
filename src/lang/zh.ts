@@ -8,7 +8,8 @@ import { numberZh as number } from './numerals.ts';
 import { Rat } from './rational.ts';
 import { adrift, overheard, subjectOf } from './refer.ts';
 import { join, pieces, type Tok } from './text.ts';
-import { oddName, oddVerb } from './naming.ts';
+import { boxed, oddName, oddVerb, plain, reletter } from './naming.ts';
+import { TRAPS } from './traps.ts';
 import type { AnswerAst, AskAst, Ast, Cond, DefAst, Id, Lit, Noun, NP, Op, RuleAst, Type } from './types.ts';
 
 const STEMS = '甲乙丙丁戊己庚辛壬癸';
@@ -398,6 +399,9 @@ const tally: P<Cond> = alt<Cond>(
 );
 /** 小安提交的订单超过 5 个：说的是它们的数量。都：各人各算各的。 */
 const howMany = (n: NounPhrase, all: unknown, c: Cond): Cond => attach({ t: 'agg', op: 'number', ...n }, c, !!all);
+/** 小安提交的订单不得超过 2 个订单：后面再说一遍是什么，还是一回事。 */
+const tallied = <T>(p: P<Cond>, f: (n: NounPhrase, all: unknown, c: Cond) => T): P<T> =>
+  map(only(seq([Ns, opt(ALL), p, opt(noun)], (n, a, c, again) => ({ n, a, c, again })), (x) => !x.again || (x.again.kind === x.n.noun.kind && x.again.prop === x.n.noun.prop)), (x) => f(x.n, x.a, x.c));
 const copula: P<Cond> = alt<Cond>(
   // “不超过任何订单的总额”：否定里的“任何”，就是每一个
   // 超过 O1 的总额或 O2 的总额
@@ -447,6 +451,9 @@ const neither = (c: Cond): Cond => ({ ...(c as Cond & { t: 'and' }), xs: (c as {
 const shared: P<Cond> = alt(
   seq([kw('是'), several1], (_, c) => c),
   seq([kw('不是'), several1], (_, c) => neither(c)),
+  // 是损坏且延误的：“是……的”套着两样
+  seq([kw('是'), (c: Ctx, i: number) => snug(c, i), kw('的')], (_, c) => c),
+  seq([kw('不是'), only((c: Ctx, i: number) => snug(c, i), (c) => c.t !== 'mixed'), kw('的')], (_, c) => neither(c)),
   // 是损坏的、延误的：两样都要，还是有一样就行？
   seq([kw('是'), only(many(quality, tok('、', (t) => (t.raw === '、' ? '' : undefined))), (xs) => xs.length > 1)], (_, xs): Cond => ({ t: 'and', xs, either: 'list-both' })),
 );
@@ -531,6 +538,8 @@ const adjective = oneWord((lit) => /^是(.+的)$/.exec(lit)?.[1], false);
 const word = oneWord((lit) => lit.replace(/^是(.+?)的?$/, '$1'));
 /** 损坏、延误。会员是名词：“小安推荐的会员或学生的”里，“会员”先跟前面的连上了。 */
 const tight = oneWord((lit, v) => (isBe(v) ? /^是(.+)的$/.exec(lit)?.[1] : lit));
+/** 损坏且延误、损坏或延误：几个词紧挨着。 */
+const snug: P<Cond> = rule('zh.SNUG', () => only(chain(tight, conj), (c) => c.t === 'and' || c.t === 'or' || c.t === 'mixed'));
 const compound: P<Cond> = (() => {
   // 非会员顾客：“非”只管紧跟着的那个词
   return alt(word, seq([kw('非'), word], (_, x) => negate(x)!));
@@ -552,7 +561,7 @@ const rel: P<Cond> = rule('zh.REL', () => {
     })),
     seq([chainOf, vp1], (of, c) => fill(c, of(gap))),
     // 损坏或延误的：紧挨着的两个词自成一组
-    seq([only(chain(tight, conj), (c) => c.t === 'and' || c.t === 'or'), kw('的')], (c) => ({ ...c, joint: true }) as Cond),
+    seq([snug, kw('的')], (c) => (c.t === 'mixed' ? c : { ...c, joint: true, near: true }) as Cond),
     // 买家是会员或学生的
     seq([chainOf, alt(shared, pairs)], (of, c) => ({ ...c, ...('xs' in c && { xs: c.xs.map((x) => fill(x, of(gap))) }) }) as Cond),
     // 买家是会员且是学生或黄金顾客的：先算哪个？
@@ -563,7 +572,9 @@ const rel: P<Cond> = rule('zh.REL', () => {
   // “损坏的”自己带着“的”，不再加一个
   const de = kw('的');
   const item: P<Cond> = (c, i) => one(c, i).flatMap((h) => (c.toks[h.i - 1].s === '的' ? [h] : [h, ...de(c, h.i).map((d) => ({ v: h.v, i: d.i }))]));
-  return (c, i) => map(only(chain(item, conj), (x) => !stray(x)), (x) => tangled(x) ?? spread(x))(c, i).filter((h) => c.toks[h.i - 1].s === '的' || (c.miss(h.i, '的'), false));
+  // 总额超过 100 新元且损坏或延误的：“损坏或延误”前面有“且”接着，就看不出先算哪个
+  const loose = (x: Cond): Cond => (!x.near && (x.t === 'and' || x.t === 'or') ? { ...x, xs: x.xs.map((y) => { if (!y.near) return y; const { joint: _, near: __, ...rest } = y; return rest as Cond; }) } : x);
+  return (c, i) => map(only(chain(item, conj), (x) => !stray(x)), (x) => tangled(loose(x)) ?? spread(x))(c, i).filter((h) => c.toks[h.i - 1].s === '的' || (c.miss(h.i, '的'), false));
 });
 
 /**
@@ -597,7 +608,7 @@ const clauseOf = (ok: (s: NP) => boolean): P<Cond> => alt(
   seq([noneOf('不存在任何', '不存在'), vp], (s, b) => attach(s, b, false)),
   bind(only(np2, ok), (s) => seq([all(s), vp], (all, b) => attach(s, b, all))),
   seq([every1, vp], (s, b) => attach(s, b, true)),
-  seq([Ns, opt(ALL), tally], howMany),
+  tallied(tally, howMany),
   // 如果有至少 2 个订单延误，则……
   seq([having, opt(ALL), vp], (s, all, b) => led(attach(s, b, !!all))),
   seq([existing, opt(ALL), vp], (s, all, b) => attach(s, b, !!all)),
@@ -686,8 +697,8 @@ const must: P<Concl> = map(alt<Concl>(
   )),
   seq([every1, MUST, vp], (s, _, c): Concl => ({ mode: 'must', c: attach(s, c, true) })),
   // 小安提交的订单不得超过 5 个
-  seq([Ns, opt(ALL), MUST, tally], (n, a, _, c): Concl => ({ mode: 'must', c: howMany(n, a, c) })),
-  seq([Ns, opt(ALL), MUST_NOT, only(tally, (c) => !!negate(c))], (n, a, _, c): Concl => ({ mode: 'must', not: true, c: howMany(n, a, negate(c)!) })),
+  tallied(seq([MUST, tally], (_, c) => c), (n, a, c): Concl => ({ mode: 'must', c: howMany(n, a, c) })),
+  tallied(seq([MUST_NOT, only(tally, (c) => !!negate(c))], (_, c) => c), (n, a, c): Concl => ({ mode: 'must', not: true, c: howMany(n, a, negate(c)!) })),
   seq([every1, MUST_NOT, only(vp1, (c) => negate(c) !== null)], (s, _, c): Concl => ({ mode: 'must', not: true, c: attach(s, negate(c)!, true) })),
   seq([every1, MUST_NOT, unnamed], (s, _, c): Concl => ({ mode: 'must', not: true, c: attach(s, negate(c)!, true) })),
   // 不得有任何延误的订单 / 不得有超过 2 个顾客
@@ -893,8 +904,6 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   const kindOf = find('是一种');
   if (kindOf > 0) {
     const form = { sg: fresh(0, kindOf) };
-    // VIP 也是一种顾客、会员都是一种顾客
-    if (/[都也均]$/.test(form.sg) && form.sg.length > 2) throw new Fault('value-in-definition', { word: form.sg.slice(-1) }, kindOf - 1);
     if (is(kindOf + 3, '单位') && kindOf + 5 === t.length) return { d: 'unit', form };
     // 延误的订单是一种订单：本来就说得出，再定义一遍，同一个说法就有两种意思了
     if (!linked && !t.slice(0, kindOf).some((x) => x.k === 'text') && N(new Ctx(t.slice(0, kindOf), lex), 0).some((h) => h.i === kindOf && h.v.rel)) throw new Fault('sayable', { word: form.sg }, 0);
@@ -936,6 +945,8 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   if (canAt > 0) {
     // “如果某顾客可以……”不是定义，留给后面去说“可以”的问题
     if (['如果', '若', '每', '任何', '该', '某', '对于', '在你', '不是', '没有', '所有', '只有'].some((w) => is(0, w))) return null;
+    // 值班的员工可以进入某房间：说的是许可，不是在定义一个叫“值班的员工”的词
+    if (!t.slice(0, canAt).some((x) => x.k === 'text') && N(new Ctx(t.slice(0, canAt), lex), 0).some((h) => h.i === canAt && !!h.v.rel)) throw new Fault('trap', { word: '可以', trap: TRAPS.zh.find((x) => x.words.includes('可以'))! }, canAt);
     const mark = kindAt(0)?.i === canAt - 1 ? stem(t[canAt - 1]) : undefined;
     const kind = kindTo(0, canAt - (mark ? 1 : 0));
     if (is(canAt + 2, '有')) return attrDraft(canAt + 3, kind, false);
@@ -962,11 +973,7 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
     }
     const v = named.length ? undefined : literal(ctx, i + 1).find((h) => h.i === t.length);
     if (!named.length && !v) continue;
-    // 会员都是黄金顾客、有效期一般是 30 天：不是在起名字
-    const words = v ? [fresh(0, i)] : named.map((x) => x.name);
-    const odd = t.slice(0, i).some((x) => x.k === 'text') ? undefined : oddName(words, 'zh', lex);
-    if (odd) throw new Fault('not-a-name', { word: odd, rest: join(t.slice(i + 1)) }, 0);
-    return v ? { d: 'const', form: words[0], v: v.v } : { d: 'name', names: words, kind: kindTo(i + 1, t.length) };
+    return v ? { d: 'const', form: fresh(0, i), v: v.v } : { d: 'name', names: named.map((x) => x.name), kind: kindTo(i + 1, t.length) };
   }
   return null;
 
@@ -999,12 +1006,6 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
       // 顾客可以必须……：把要求写进动词里了
       const must = lit.findIndex((x, k) => ['必', '不'].includes(x.s) && ['须', '得'].includes(lit[k + 1]?.s) && x.k !== 'text');
       if (must >= 0) throw new Fault('bad-word', { word: join(lit.slice(must, must + 2)) }, t.indexOf(lit[must]));
-      // 用「」括起来的，写什么都是动词的一部分
-      const odd = lit.some((x) => x.k === 'text') ? undefined : oddVerb(join(lit), 'zh', lex, { first: !parts.length, next: i < t.length, many: parts.length > 0 || i < t.length });
-      if (odd) throw new Fault('value-in-definition', { word: odd }, t.indexOf(lit[0]));
-      // 顾客可以推荐会员：会员是顾客的一种样子，当不了一个位置，也不该悄悄进到动词里
-      const prop = lit.some((x) => x.k === 'text') || lit[0]?.s === '是' ? undefined : lit.flatMap((_, k) => lex.nouns('zh', 'sg', lit, k).filter((h) => h.v.prop && h.i - k > 1).map((h) => join(lit.slice(k, h.i))))[0];
-      if (prop) throw new Fault('prop-as-kind', { word: prop }, t.indexOf(lit[0]));
       if (lit.length) parts.push({ lit: join(lit) });
       lit = [];
     };
@@ -1401,24 +1402,27 @@ export class SayZh {
   def(d: DefAst): string {
     const L = this.lex;
     const kindWord = (id: Id) => this.noun({ kind: id });
+    /** 不像一个词的，括起来才读得回去。 */
+    const own = (w: string, x: { at: number }, as: 'kind' | 'unit' | 'attr') => (plain({ d: as, form: { sg: w } } as Draft, 'zh', L, x.at) ? w : `「${w}」`);
     switch (d.d) {
-      case 'kind': return `${kindWord(d.id)}是一种${kindWord(L.kinds.get(d.id)!.parent ?? THING)}`;
+      case 'kind': return `${own(kindWord(d.id), L.kinds.get(d.id)!, 'kind')}是一种${kindWord(L.kinds.get(d.id)!.parent ?? THING)}`;
       case 'enum': return `${kindWord(d.id)}是以下之一：${L.kinds.get(d.id)!.values!.map((id) => this.np({ t: 'name', id })).join('、')}`;
       case 'unit': {
         const u = L.units.get(d.id)!;
         const w = L.noun(u, 'zh').sg;
-        return u.dim === u.id ? `${w}是一种单位` : `1 ${w}是 ${this.lit({ t: 'num', n: u.factor, unit: u.dim })}`;
+        return u.dim === u.id ? `${own(w, u, 'unit')}是一种单位` : `1 ${w}是 ${this.lit({ t: 'num', n: u.factor, unit: u.dim })}`;
       }
       case 'const': {
         const c = L.consts.get(d.id)!;
-        return `${L.word(c, 'zh')}是${/^[\d“]/.test(this.lit(c.v)) ? ' ' : ''}${this.lit(c.v)}`.replace(/ “/, '“');
+        const w = L.word(c, 'zh');
+        return `${oddName([w], 'zh', L) ? `「${w}」` : w}是${/^[\d“]/.test(this.lit(c.v)) ? ' ' : ''}${this.lit(c.v)}`.replace(/ “/, '“');
       }
       // 名字里自己带着“和”的，括起来
-      case 'name': return `${d.ids.map((id) => this.np({ t: 'name', id })).map((n) => (/[和与及、]/.test(n) ? `「${n}」` : n)).join('、')}是${kindWord(L.names.get(d.ids[0])!.kind)}`;
+      case 'name': return `${d.ids.map((id) => this.np({ t: 'name', id })).map((n) => (/[和与及、]/.test(n) || oddName([n], 'zh', L) ? `「${n}」` : n)).join('、')}是${kindWord(L.names.get(d.ids[0])!.kind)}`;
       case 'attr': {
         const a = L.attrs.get(d.id)!;
         const f = this.attr(d.id);
-        const head = `${kindWord(a.of)}${a.total ? '有' : '可以有'}${f}`;
+        const head = `${kindWord(a.of)}${a.total ? '有' : '可以有'}${own(f, a, 'attr')}`;
         if (a.pct) return `${head}，以百分比计`;
         if (a.unit) return `${head}，以${L.noun(L.units.get(a.unit)!, 'zh').sg}计`;
         const type = kindWord(a.type.k === 'obj' ? a.type.kind : `k:${a.type.k === 'num' ? 'number' : a.type.k}`);
@@ -1428,8 +1432,11 @@ export class SayZh {
         const p = L.preds.get(d.id)!;
         const parts = L.verb(p, 'zh').parts;
         const same = p.places.some((t, i) => i > 0 && p.places.some((u, j) => j !== i && JSON.stringify(t) === JSON.stringify(u)));
-        const text = parts.map((x) => {
-          if ('lit' in x) return [...L.kinds.values()].some((k) => x.lit.includes(L.noun(k, 'zh').sg)) ? `「${x.lit}」` : x.lit;
+        const odd = (lit: string, i: number) => [...L.kinds.values()].some((k) => lit.includes(L.noun(k, 'zh').sg)) || oddVerb(lit, 'zh', L, { first: !i, next: i + 1 < parts.length, many: parts.length > 1 });
+        const said = parts.map((x, i) => ('lit' in x && odd(x.lit, i) ? `「${x.lit}」` : undefined));
+        const whole = said.some(Boolean) || plain({ d: 'pred', form: L.verb(p, 'zh'), places: p.places.map((type) => ({ type })), action: p.action }, 'zh', L, p.at);
+        const text = parts.map((x, i) => {
+          if ('lit' in x) return said[i] ?? (!i && !whole ? boxed(x.lit, 'zh') : x.lit);
           const w = this.place(p, x.slot);
           // “是 parent of 某 person”：不写“某”，看着像“parent of person”是一个词
           const lead = w.length === 1 || (parts.length === 2 && 'lit' in parts[0] && /^是./.test(parts[0].lit) && !p.letters?.[x.slot]);
@@ -1489,8 +1496,8 @@ export const zh = {
   lang: 'zh' as const,
   parse,
   define,
-  say: (ast: Ast, lex: Lexicon) => new SayZh(lex).say(ast),
+  say: (ast: Ast, lex: Lexicon) => new SayZh(lex).say(reletter(ast, 'zh', lex)),
   /** 提示下一个词时，值得提示的文法用词，按常用的先后；同义的只提示一个。 */
   common: ['如果', '每', '任何', '哪些', '多少个', '为什么', '对于每个', '在', '不要', '某', '该', '的', '都', '且', '或', ', 则', ', 且', ', 或', '除非', '没有', '不', '是', '不是', '有', '不超过', '超过', '不低于', '低于', '早于', '晚于', '不早于', '不晚于', '至少', '至多', '恰好', '必须', '不得', '必须有', '的数量', '之和', '的最大', '的最小', '吗', '之后', '以下各项都成立', '以下任一项成立', '以下各项都不成立', '使得', '%', '+', '-', '×', '/'],
-  phrase: (c: Cond, lex: Lexicon) => pangu(new SayZh(lex).clause(c)),
+  phrase: (c: Cond, lex: Lexicon) => pangu(new SayZh(lex).clause(reletter(c, 'zh', lex))),
 };

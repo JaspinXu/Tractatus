@@ -188,7 +188,7 @@ interface Out {
 interface Cx {
   /** 新引入的东西记到哪里；null 表示这里不许引入。 */
   bind: Var[] | null;
-  gap?: { x: Term; type: Type; base?: Out['base'] };
+  gap?: { x: Term; type: Type; base?: Out['base']; attr?: Id };
   /** 这里的“每个”会变成整句话的全称，它的定语里可以引入东西。 */
   top?: boolean;
   /** 不会是这几样（见 refer）。 */
@@ -449,7 +449,12 @@ class Elab {
           if (x.t !== 'ref' && it.t === 'var') beside.add(it.v);
         }
         args.forEach((a, i) => {
-          if (!this.lex.fits(a.type, p.places[i])) throw new Fault('wrong-kind', { pred: c.pred, place: i, want: p.places[i], got: a.type });
+          if (this.lex.fits(a.type, p.places[i])) return;
+          // 某订单的总额超过 100 新元且延误：延误的是订单，不是总额
+          const x = c.args[i];
+          const attr = x.t === 'attr' ? x.attr : x.t === 'gap' ? cx.gap?.attr : undefined;
+          const of = attr && this.lex.attrs.get(attr)!.of;
+          throw new Fault('wrong-kind', { pred: c.pred, place: i, want: p.places[i], got: a.type, ...(of && !i && this.lex.fits({ k: 'obj', kind: of }, p.places[i]) && { attr, of }) });
         });
         const apart = this.apart(order.map((i) => args[i]));
         let f: Form = { t: 'pred', p: c.pred, xs: args.map((a) => a.x), ...(c.done && { done: true }) };
@@ -506,7 +511,7 @@ class Elab {
       }
       case 'apply': {
         const s = this.np(c.subj, cx);
-        const f = this.cond(c.body, { ...cx, gap: { x: s.x, type: s.type, base: s.base }, bind: s.q ? null : cx.bind });
+        const f = this.cond(c.body, { ...cx, gap: { x: s.x, type: s.type, base: s.base, ...(c.subj.t === 'attr' && { attr: c.subj.attr }) }, bind: s.q ? null : cx.bind });
         return and(...s.pre, this.wrap(s.q, f));
       }
       case 'and': return and(...c.xs.map((x) => this.cond(x, cx)));
@@ -552,7 +557,12 @@ class Elab {
       return;
     }
     if (a.k !== b.k) throw new Fault('not-comparable', { a, b });
-    if (a.k === 'obj' && b.k === 'obj' && !this.lex.overlap(a.kind, b.kind)) throw new Fault('not-comparable', { a, b });
+    if (a.k === 'obj' && b.k === 'obj' && !this.lex.overlap(a.kind, b.kind)) {
+      // O1 是已付款：已付款是订单的状态，不是订单的一种样子
+      const has = (x: Id, y: Id) => (this.lex.kinds.get(y)!.values ? [...this.lex.attrs.values()].find((t) => this.lex.isa(x, t.of) && t.type.k === 'obj' && t.type.kind === y) : undefined);
+      const attr = has(a.kind, b.kind) ?? has(b.kind, a.kind);
+      throw attr ? new Fault('say-attr', { attr: attr.id, of: attr.of }) : new Fault('not-comparable', { a, b });
+    }
     if (a.k !== 'date' && op !== '=' && op !== '!=') throw new Fault('no-order', { type: a });
   }
 
@@ -722,10 +732,11 @@ class Elab {
     const known = new Set(has(s.body));
     form(s.body, known, false);
     for (const c of s.concls) {
-      // 结论里等号左边的属性是正在规定的，右边的才需要先有
-      if (c.mode === 'is' && c.f.t === 'cmp' && c.f.op === '=' && c.f.a.t === 'attr') {
-        need(c.f.a.x, known);
-        need(c.f.b, known);
+      // 结论里等号一边的属性是正在规定的，另一边的才需要先有
+      const [own, val] = c.f.t === 'cmp' ? (c.f.a.t === 'attr' ? [c.f.a, c.f.b] : [c.f.b, c.f.a]) : [];
+      if (c.mode === 'is' && c.f.t === 'cmp' && c.f.op === '=' && own?.t === 'attr') {
+        need(own.x, known);
+        need(val!, known);
       } else form(c.f, known, c.mode !== 'must' || c.f.t !== 'has');
     }
   }

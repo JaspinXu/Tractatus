@@ -158,7 +158,7 @@ export function settle(p: Program, c: Conflict): Way[] {
   const [yes, no] = c.sides;
   const out: Way[] = [];
   const before = conflicts(p).length;
-  for (const [loser, winner] of c.kind === 'broken' ? [[yes, no]] : [[yes, no], [no, yes]]) {
+  for (const [loser, winner] of c.kind === 'broken' || c.kind === 'ruled' ? [[yes, no]] : [[yes, no], [no, yes]]) {
     const said = wording(p, yields(p, p.items[loser], p.items[winner]));
     if (!said) continue;
     const { ast, sense, text } = said;

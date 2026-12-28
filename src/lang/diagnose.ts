@@ -335,9 +335,21 @@ const ofWhat: Check = (x) => {
   const thing = toks[far - 1]?.s === x.pick("'s", '的') ? L.nouns(x.lang, 'sg', toks, far)[0] : undefined;
   const owner = thing && toks.slice(0, far - 1).flatMap((_, k) => kinds(k)).find((h) => h.i === far - 1);
   if (!owner) return undefined;
-  // “提交订单的顾客”：“订单”是“提交”的宾语，只是前面少了“某”
-  if (!x.en && x.reach(x.put(owner.k, '某')) > x.c.far + 1) return undefined;
+  // “提交订单的顾客”“提交损坏订单的顾客”：“订单”是“提交”的宾语，只是前面少了“某”
+  if (!x.en && [0, 1, 2, 3, 4, 5, 6].some((k) => k <= owner.k && x.reach(x.put(owner.k - k, '某')) > x.c.far + 1)) return undefined;
   return new Fault('of-what', { word: join(toks.slice(far, thing.i)), example: x.joins(owner.kind, thing.v.kind) }, far);
+};
+
+/** every paid order、已付款的订单：已付款是状态的一种取值，不是订单的一种样子。 */
+const valueWord: Check = (x) => {
+  const { toks, L } = x;
+  for (let i = 0; i < toks.length; i++) for (const h of x.near(i, 6, 3) ? L.nameWords(toks, i) : []) {
+    const kind = L.names.get(h.v)!.kind;
+    const noun = L.kinds.get(kind)!.values && (x.en ? toks[i - 1]?.s !== 'is' : toks[h.i]?.s === '的' && !x.has(i - 1, '是')) ? L.nouns(x.lang, 'sg', toks, h.i + x.pick(0, 1)).concat(x.en ? L.nouns('en', 'pl', toks, h.i) : [])[0] : undefined;
+    const attr = noun && [...L.attrs.values()].find((a) => L.isa(noun.v.kind, a.of) && a.type.k === 'obj' && a.type.kind === kind);
+    if (attr) return new Fault('say-attr', { attr: attr.id, of: attr.of }, i);
+  }
+  return undefined;
 };
 
 const DETERMINERS = ['某', '该', '每', '任何', '没有', '不是每个', '哪些', '哪个', '多少', '一个', '对于'];
@@ -502,6 +514,9 @@ function meant(x: Look, a: number, b: number): Meant {
 
 const wordsEn: Check = (x) => {
   const { toks, L, far } = x;
+  // Who can read F1? 读不下去的是 can，不是 who
+  const can = x.end === '?' ? x.find('can') : -1;
+  if (can > 0) return new Fault('trap', { word: 'can', trap: x.trap(can)!.trap }, can);
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
     if (t.k !== 'word' && t.k !== 'punct') continue;
@@ -701,7 +716,7 @@ const hasOf: Check = (x) => {
 };
 
 /** 按这个次序去找，头一个找到的就是要说的。 */
-const BOTH: Check[] = [oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, mixedSum, sumEvery, sayHas, hasWho, hasOf, idiom, needsMore, commaAnd, listPlace, listHead, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, ofWhat];
+const BOTH: Check[] = [oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, mixedSum, sumEvery, sayHas, hasWho, hasOf, idiom, needsMore, commaAnd, listPlace, listHead, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, valueWord, ofWhat];
 const CHECKS: Record<Lang, Check[]> = {
   en: [...BOTH, forEvery, wordsEn, theOne, missing],
   zh: [...BOTH, otherPrep, wordsZh, objectFirst, byWhom, oneWay, missing, sayIs, unknownZh],

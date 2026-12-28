@@ -14,6 +14,7 @@ import { identify } from './identity.ts';
 import { bones } from './bones.ts';
 import { Lexicon } from './lexicon.ts';
 import { explain } from './messages.ts';
+import { vet } from './naming.ts';
 import { readings, type Reading } from './readings.ts';
 import { adrift, shared } from './refer.ts';
 import { EN_WORDS } from './look.ts';
@@ -114,8 +115,8 @@ function unsaid(ast: Ast, lex: Lexicon): Weak | undefined {
  * 说得通、只是还没说清的：指着两样东西，或者一个词组归谁有两说；还有说得通、只是一句话装不下的（two-in-one）。
  * 有一种读法是这样的，另外哪怕只剩一种，也要整句退回：悄悄丢掉它，就是替作者选了。
  */
-const DOUBT = new Set(['two-referents', 'unless-and', 'not-and', 'count-what', 'and-also', 'who-does', 'or-noun', 'one-of-both', 'has-whose', 'list-mixed', 'two-in-one', 'and-or-mix']);
-const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'never-kind', 'not-itself', 'same-again', 'not-a-number', 'and-unlike', 'whose']);
+const DOUBT = new Set(['two-referents', 'unless-and', 'not-and', 'count-what', 'and-also', 'who-does', 'or-noun', 'one-of-both', 'has-whose', 'list-mixed', 'two-in-one', 'and-or-mix', 'letter-taken']);
+const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'say-attr', 'never-kind', 'not-itself', 'same-again', 'not-a-number', 'and-unlike', 'whose']);
 const hasHan = (toks: Tok[]) => toks.some((t) => t.k === 'han');
 export class Program {
   readonly src: string;
@@ -221,6 +222,7 @@ export class Program {
         try {
           const d = SURFACES[lang].define(toks, this.lex);
           if (!d) continue;
+          vet(d, lang, this.lex, toks);
           const ast = this.lex.define(d, lang, at);
           const sense = elaborate(ast, this.lex);
           return { lang, ast, sense, ...identify(sense, this.lex) };
@@ -279,6 +281,11 @@ export class Program {
       ctx.yours = yours;
       main ??= ctx;
       for (const tree of SURFACES[lang].parse(ctx, end, afterAsk)) {
+        const taken = this.taken(tree, toks);
+        if (taken) {
+          blame(taken);
+          continue;
+        }
         const weak = unsaid(tree, this.lex);
         const loose = tree.t === 'rule' || tree.t === 'ask' ? [...adrift(tree, (id) => this.lex.solid(id))].find(([c]) => c.led) : undefined;
         let all: Reading[] = [];
@@ -316,6 +323,18 @@ export class Program {
     return { found: [...found.values()], fault, ctx: main! };
   }
 
+  /** “甲”已经是一位顾客的名字，“如果顾客甲……”里又拿它当字母：说的是那一位，还是随便哪一位？ */
+  private taken(tree: Ast, toks: Tok[]): Fault | undefined {
+    const at = toks.findIndex((t, i) => {
+      const han = '甲乙丙丁戊己庚辛壬癸'.indexOf(t.raw);
+      const letter = han >= 0 ? 'ABCDEFGHIJ'[han] : /^[A-Z]$/.test(t.raw) ? t.raw : undefined;
+      if (!letter || !this.lex.nameWords(toks, i).some((h) => h.i === i + 1)) return false;
+      const introduces = (x: unknown): boolean => !!x && typeof x === 'object' && (((x as { letter?: string }).letter === letter && (x as { t?: string }).t !== 'ref') || Object.values(x).some(introduces));
+      return introduces(tree);
+    });
+    return at >= 0 ? new Fault('letter-taken', { word: toks[at].raw }, at) : undefined;
+  }
+
   /** “=”：前一句的另一种语言。定义把词形补上；其余的句子必须意思相同。 */
   private link(toks: Tok[], end: '.' | '?' | '', a: number, b: number): void {
     const item = this.items.at(-1);
@@ -330,6 +349,7 @@ export class Program {
       if (item.ast.t === 'def') {
         const d = SURFACES[lang].define(toks, this.lex, true);
         if (!d) throw new Fault('link-differs');
+        vet(d, lang, this.lex, toks);
         this.lex.link(item.ast, d, lang);
       } else {
         const got = this.senses(toks, end, [lang]);

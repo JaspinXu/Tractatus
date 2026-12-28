@@ -8,7 +8,8 @@ import { numberEn as number } from './numerals.ts';
 import { Rat } from './rational.ts';
 import { overheard } from './refer.ts';
 import { join, pieces, type Tok } from './text.ts';
-import { oddName, oddVerb } from './naming.ts';
+import { boxed, oddName, plain, reletter } from './naming.ts';
+import { TRAPS } from './traps.ts';
 import type { AnswerAst, AskAst, Ast, Cond, DefAst, Id, Lit, Noun, NP, Op, RuleAst, Type } from './types.ts';
 
 // ── 词形变化 ───────────────────────────────────────────────────────────
@@ -140,12 +141,18 @@ const non = (n: 'sg' | 'pl'): P<NounPhrase> => (c, i) => {
 };
 const adjectives: P<Cond> = alt(
   map(many(adjective, alt((_c, i) => [{ v: '', i }], kw(','))), (xs): Cond => (xs.length > 1 ? { t: 'and', xs } : xs[0])),
-  only(chain(adjective, conj), (c) => c.t === 'and' || c.t === 'or'),
+  map(only(chain(adjective, conj), (c) => c.t === 'and' || c.t === 'or'), (c): Cond => (c.t === 'and' ? { ...c, pile: 'and' } : c)),
 );
+/** damaged and late orders：两样都是的，还是损坏的和延误的都算？单数没有这个问题。 */
+const piled = (c: Cond | undefined, n: 'sg' | 'pl'): Cond | undefined => {
+  if (!c?.pile || n === 'pl') return c;
+  const { pile: _, ...rest } = c;
+  return rest as Cond;
+};
 const both = (a?: Cond, b?: Cond): { rel?: Cond } => (a && b ? { rel: { t: 'and', xs: [a, b] } } : a || b ? { rel: a ?? b } : {});
 const N = (n: 'sg' | 'pl'): P<NounPhrase> => rule(`en.N.${n}`, () => alt<NounPhrase>(
-  seq([opt(adjectives), noun(n), opt(rel(n))], (adj, noun, rel) => ({ noun, ...both(adj, hang(rel, 'after')) })),
-  seq([opt(adjectives), non(n), opt(rel(n))], (adj, x, rel) => ({ noun: x.noun, ...both(both(adj, x.rel).rel, hang(rel, 'after')) })),
+  seq([opt(adjectives), noun(n), opt(rel(n))], (adj, noun, rel) => ({ noun, ...both(piled(adj, n), hang(rel, 'after')) })),
+  seq([opt(adjectives), non(n), opt(rel(n))], (adj, x, rel) => ({ noun: x.noun, ...both(both(piled(adj, n), x.rel).rel, hang(rel, 'after')) })),
 ));
 
 /** 是一个什么样的东西。当名词用的性质（a member who …）也是它的样子。 */
@@ -176,7 +183,7 @@ const np0: P<Sub> = rule('en.NP0', () => alt<Sub>(
   map(kw('you'), () => ({ np: { t: 'you' }, pl: true })),
   seq([THE, noun('sg')], (_, noun) => sg({ t: 'ref', noun })),
   seq([A, N('sg')], (_, n) => sg({ t: 'new', ...n })),
-  seq([opt(A), opt(adjectives), noun('sg'), letter, opt(rel('sg'))], (_, adj, noun, letter, rel) => sg({ t: 'new', noun, letter, ...both(adj, hang(rel, 'after')) })),
+  seq([opt(A), opt(adjectives), noun('sg'), letter, opt(rel('sg'))], (_, adj, noun, letter, rel) => sg({ t: 'new', noun, letter, ...both(piled(adj, 'sg'), hang(rel, 'after')) })),
   seq([THE, attrNoun('sg')], (_, attr) => sg({ t: 'role', attr })),
   // the orders that Ann places：说的是那些的全部
   seq([THE, only(N('pl'), (n) => !!n.rel)], (_, n) => ({ np: { t: 'each', whole: true, ...n }, pl: true })),
@@ -216,7 +223,9 @@ const trailing = (x: NP): boolean => {
 };
 /** Ann's … 's …，每个长度都算。every employee who helps Eve's boss：'s 跟着紧挨着的名字，不跟着整个从句。 */
 const np1: P<Sub> = rule('en.NP1', () => (c, i) => {
-  const step = seq([kw("'s"), attrNoun('sg')], (_, a) => a);
+  // Reds' score：名字自己以 s 结尾
+  const own: P<string> = (c, i) => [...kw("'s")(c, i), ...(/s$/i.test(c.toks[i - 1]?.raw ?? '') ? kw("'")(c, i) : [])];
+  const step = seq([own, attrNoun('sg')], (_, a) => a);
   const out = [...np0(c, i)];
   for (let k = 0; k < out.length; k++) if (!trailing(out[k].v.np)) for (const h of step(c, out[k].i)) out.push({ v: sg({ t: 'attr', attr: h.v, of: out[k].v.np }), i: h.i });
   return out;
@@ -526,7 +535,7 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       seq([kw('whose'), chainOf, parallel('sg')], (_, of, c) => unit({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of({ t: 'gap' }))) } as Cond)),
       seq([kw('whose'), chainOf, parallel('sg')], (_, of, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : fill(x, of({ t: 'gap' })))) }) as Cond),
       // an order with a total of more than 100 SGD
-      seq([kw('with'), amount], (_, c) => c),
+      seq([kw('with'), amount], (_, c): Cond => (n === 'pl' ? { ...c, pile: 'with' } : c)),
       passive,
       seq([kw('not'), passive], (_, c): Cond => ({ ...negate(c)!, loose: true })),
       // placed by a member that is late：that 说的可能是前面那个订单，不是会员
@@ -772,6 +781,8 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   /** [a,b) 这段词是一个新词。 */
   const fresh = (a: number, b: number): string => {
     if (b <= a) throw new Fault('cannot-read', { want: ['‹new word›'] }, a);
+    // 用引号括起来的，整个是一个词
+    if (b === a + 1 && t[a].k === 'text') return t[a].s;
     for (let i = a; i < b; i++) {
       if (t[i].k === 'punct' || t[i].k === 'text' || t[i].k === 'bullet' || (RESERVED.has(t[i].s) && !stuck(i))) throw new Fault('bad-word', { word: t[i].raw }, i);
     }
@@ -811,7 +822,7 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   if (kindOf > 0) {
     if (!isArt) throw new Fault('kind-article', { word: raw(0, kindOf) }, 0);
     // A late order is a kind of order：本来就说得出，再定义一遍，同一个说法就有两种意思了
-    if (!linked && np(new Ctx(t.slice(0, kindOf), lex), 0).some((h) => h.i === kindOf && h.v.np.t === 'new' && !!h.v.np.rel)) throw new Fault('sayable', { word: raw(1, kindOf) }, 1);
+    if (!linked && !t.slice(0, kindOf).some((x) => x.k === 'text') && np(new Ctx(t.slice(0, kindOf), lex), 0).some((h) => h.i === kindOf && h.v.np.t === 'new' && !!h.v.np.rel)) throw new Fault('sayable', { word: raw(1, kindOf) }, 1);
     return { d: 'kind', form: nounForm(1, kindOf), parent: kindTo(kindOf + 4, t.length) };
   }
   const oneOf = find('is one of');
@@ -861,6 +872,8 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
 
   // A customer can …；Person A can …
   const canAt = find('can');
+  // A user who owns a file can read the file：说的是许可，不是在定义一个叫 user who owns a file 的词
+  if (canAt > 1 && isArt && !t.slice(0, canAt).some((x) => x.k === 'text') && N('sg')(new Ctx(t.slice(0, canAt), lex), 1).some((h) => h.i === canAt && !!h.v.rel)) throw new Fault('trap', { word: 'can', trap: TRAPS.en.find((x) => x.words.includes('can'))! }, canAt);
   if (canAt > 0 && !['if', 'every', 'for', 'after', 'the', 'no', 'not', 'there', 'all', 'only', 'any', 'each'].includes(t[0].s)) {
     const lettered = !isArt && t[canAt - 1].k === 'word' && /^[A-Z]$/.test(t[canAt - 1].raw);
     if (!isArt && !lettered) throw new Fault('can-article', { word: raw(0, canAt) }, 0);
@@ -894,18 +907,10 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
       const named = kind && !kind.v.prop ? names(isAt) : [];
       // Smith and Sons is a company：动词是单数，说的是一个，还是两个？
       if (kind && named.length > 1 && !pl) throw new Fault('name-and', { word: raw(0, isAt), names: named, kind: kind.v.kind }, 0);
-      const odd = (xs: string[]) => {
-        const word = t.slice(0, isAt).some((x) => x.k === 'text') ? undefined : oddName(xs, 'en', lex, pl);
-        if (word) throw new Fault('not-a-name', { word, rest: raw(pl ? isAt + 1 : isAt + (kind ? 2 : 1), t.length), ...(kind && { kind: kind.v.kind }) }, 0);
-      };
-      // Most customers are gold customers：不是在起名字
-      if (kind && named.length) odd(named);
       if (kind && named.length) return { d: 'name', names: named, kind: kind.v.kind };
       if (kind || !plain) return null;
       const v = literal(new Ctx(t, lex), isAt + 1).find((h) => h.i === t.length);
       // Today 只是因为在句首才大写
-      // Today is 2026-12-27 就是给“今天”定个日子
-      if (v && !pl && isAt > 1) odd([raw(t[0].s === 'the' ? 1 : 0, isAt)]);
       if (v && !pl) return { d: 'const', form: (t[0].s === 'the' ? 'the ' : '') + fresh(t[0].s === 'the' ? 1 : 0, isAt).replace(/^(?:Today|Tomorrow|Yesterday)$/, (w) => w.toLowerCase()), v: v.v };
     }
   }
@@ -938,8 +943,6 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
     // 夹在英文里的汉字连着写：be 损坏的
     const joined = () => lit.join(' ').replace(/(\p{Script=Han}) (?=\p{Script=Han})/gu, '$1');
     const flush = () => {
-      const odd = oddVerb(joined(), 'en', lex, { first: !parts.length, next: i < t.length, many: parts.length > 0 || i < t.length });
-      if (odd) throw new Fault('value-in-definition', { word: odd }, t.findIndex((x) => x.s === odd.toLowerCase()));
       if (lit.length) parts.push({ lit: joined() });
       lit = [];
     };
@@ -958,7 +961,13 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
         continue;
       }
       if (open && !(lit[0] === 'be' && !parts.length && lit.length === 1)) throw new Fault('undefined', { word: t[i + 1]?.raw ?? '?', place: true }, i + 1);
-      if (x.k === 'num' || x.k === 'date' || x.k === 'text') throw new Fault('value-in-definition', { word: x.raw }, i);
+      // 用引号括起来的，一定是动词的一部分
+      if (x.k === 'text') {
+        lit.push(x.s);
+        i++;
+        continue;
+      }
+      if (x.k === 'num' || x.k === 'date') throw new Fault('value-in-definition', { word: x.raw }, i);
       // A customer can cancel the order / cancel orders：要填的位置，前面写 a
       const things = x.s === 'the' ? kindAt(i + 1) : lex.nouns('en', 'pl', t, i).find((n) => !n.v.prop && n.i === i + 1);
       if (things && lit.length && !open && lit[0] !== 'be') throw new Fault('slot-article', { noun: { kind: things.v.kind }, word: raw(i, things.i) }, i);
@@ -1277,12 +1286,14 @@ export class Say {
   def(d: DefAst): string {
     const L = this.lex;
     const withArt = (s: string) => `${article(s)} ${s}`;
+    /** 不像一个词的，括起来才读得回去。 */
+    const own = (w: string, x: { at: number }, as: 'kind' | 'unit' | 'attr') => (plain({ d: as, form: { sg: w } } as Draft, 'en', L, x.at) ? withArt(w) : `${article(w)} "${w}"`);
     switch (d.d) {
       case 'kind': {
         const k = L.kinds.get(d.id)!;
         const f = L.noun(k, 'en');
         const odd = f.pl && f.pl !== plural(f.sg) && f.pl !== f.sg ? ` (plural ${f.pl})` : '';
-        return `${withArt(f.sg)}${odd} is a kind of ${L.noun(L.kinds.get(k.parent ?? THING)!, 'en').sg}`;
+        return `${own(f.sg, k, 'kind')}${odd} is a kind of ${L.noun(L.kinds.get(k.parent ?? THING)!, 'en').sg}`;
       }
       case 'enum': {
         const k = L.kinds.get(d.id)!;
@@ -1291,7 +1302,7 @@ export class Say {
       case 'unit': {
         const u = L.units.get(d.id)!;
         const f = L.noun(u, 'en');
-        if (u.dim === u.id) return `${/^[A-Z0-9]+$/.test(f.sg) ? f.sg : withArt(f.sg)} is a unit`;
+        if (u.dim === u.id) return `${/^[A-Z0-9]+$/.test(f.sg) ? f.sg : own(f.sg, u, 'unit')} is a unit`;
         const base = L.units.get(u.dim)!;
         return `1 ${f.sg} is ${this.lit({ t: 'num', n: u.factor, unit: base.id })}`;
       }
@@ -1301,14 +1312,14 @@ export class Say {
       }
       case 'name': {
         // 名字里自己带着 and 的，用引号括起来
-        const ns = d.ids.map((id) => this.np({ t: 'name', id })).map((n) => (/\band\b|,/.test(n) ? `“${n}”` : n));
+        const ns = d.ids.map((id) => this.np({ t: 'name', id })).map((n) => (/\band\b|,|\bof\b/.test(n) || oddName([n], 'en', L) ? `“${n}”` : n));
         const kind = { kind: L.names.get(d.ids[0])!.kind };
         return ns.length > 1 ? `${list(ns)} are ${this.noun(kind, 'pl')}` : `${ns[0]} is ${withArt(this.noun(kind))}`;
       }
       case 'attr': {
         const a = L.attrs.get(d.id)!;
         const f = this.attr(d.id);
-        const head = `${withArt(this.noun({ kind: a.of }))} ${a.total ? 'has' : 'can have'} ${withArt(f)}`;
+        const head = `${withArt(this.noun({ kind: a.of }))} ${a.total ? 'has' : 'can have'} ${own(f, a, 'attr')}`;
         if (a.pct) return `${head} in percent`;
         if (a.unit) return `${head} in ${L.noun(L.units.get(a.unit)!, 'en').pl}`;
         const type = this.noun({ kind: a.type.k === 'obj' ? a.type.kind : `k:${a.type.k === 'num' ? 'number' : a.type.k}` });
@@ -1316,7 +1327,8 @@ export class Say {
       }
       case 'pred': {
         const p = this.lettered(L.preds.get(d.id)!);
-        return `${p.action ? 'you' : this.place(p, 0)} can ${this.places(p)}`;
+        const whole = plain({ d: 'pred', form: L.verb(p, 'en'), places: p.places.map((type) => ({ type })), action: p.action }, 'en', L, p.at);
+        return `${p.action ? 'you' : this.place(p, 0)} can ${this.places(p, whole)}`;
       }
       case 'look': {
         const a = L.attrs.get(d.id)!;
@@ -1333,8 +1345,8 @@ export class Say {
     const n = this.noun({ kind: t.k === 'obj' ? t.kind : `k:${t.k === 'num' ? 'number' : t.k}` });
     return p.letters?.[i] ? `${n} ${p.letters[i]}` : `${article(n)} ${n}`;
   }
-  private places(p: Pred): string {
-    return this.lex.verb(p, 'en').parts.map((x) => ('lit' in x ? x.lit : this.place(p, x.slot))).join(' ');
+  private places(p: Pred, whole = true): string {
+    return this.lex.verb(p, 'en').parts.map((x, i) => ('lit' in x ? (i || whole ? x.lit : boxed(x.lit, 'en')) : this.place(p, x.slot))).join(' ');
   }
   /** be 某人员 的家长：“be a 人员”会被当成“是一种人员”，所以给两个位置都起字母。 */
   private lettered(p: Pred): Pred {
@@ -1363,9 +1375,9 @@ export const en = {
   lang: 'en' as const,
   parse,
   define,
-  say: (ast: Ast, lex: Lexicon) => new Say(lex).say(ast),
+  say: (ast: Ast, lex: Lexicon) => new Say(lex).say(reletter(ast, 'en', lex)),
   /** 提示下一个词时，值得提示的文法用词，按常用的先后。 */
   common: ['if', 'every', 'no', 'any', 'which', 'how many', 'what is', 'is', 'does', 'why', 'for every', 'after you', 'do not', 'that', 'who', 'whose', "'s", 'the', 'a', ', then', 'and', 'or', ', unless', 'then', 'at least', 'at most', 'more than', 'less than', 'fewer than', 'exactly', 'before', 'after', 'on or before', 'on or after', 'is not', 'does not', 'has', 'has no', 'must', 'must not', 'may', 'there is', 'there are', 'there must be', 'the number of', 'the sum of the', 'the largest', 'the smallest', 'of', 'all of these hold', 'any of these holds', 'none of these hold', 'such that', '%', '+', '-', '×', '/'],
   /** 半句话：不带句号。 */
-  phrase: (c: Cond, lex: Lexicon) => new Say(lex).clause(c),
+  phrase: (c: Cond, lex: Lexicon) => new Say(lex).clause(reletter(c, 'en', lex)),
 };

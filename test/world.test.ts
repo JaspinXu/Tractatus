@@ -396,8 +396,9 @@ test('合计里缺了一个数，就算不出来：不当它是 0，也不照着
 部门是研发部的员工的月薪之和超过 30000 元吗？
 部门是研发部的员工的月薪之和不超过 30000 元吗？
 部门是研发部的员工的奖金之和是多少？`);
-  assert.deepEqual(r.answers.map((a) => a.text), ['没有给出李四的月薪。', '不是。没有给出李四的月薪。', '不是。没有给出李四的月薪。', '100 元。']);
+  assert.deepEqual(r.answers.map((a) => a.text), ['看不出来：没有给出李四的月薪。', '看不出来：没有给出李四的月薪。', '看不出来：没有给出李四的月薪。', '100 元。']);
   assert.deepEqual(r.todo, []);
+  assert.deepEqual(r.unsure.map((u) => u.text), ['要不要为研发部拨款，看不出来：没有给出李四的月薪。']);
 });
 
 test('负数，和百分比相加', () => {
@@ -440,4 +441,16 @@ ${rule}`)).broken.map((x) => x.text);
   // 两处就是两处；只有一头的，也还是各报各的
   assert.equal(broken(both, 'Ann trusts Bob. Bob trusts Ann. Bob trusts Cat. Cat trusts Bob.').length, 2);
   assert.equal(broken('No person may trust a person.', 'Ann trusts Bob. Bob trusts Ann.').length, 2);
+});
+
+test('字里套着字，在这里却是两个词：提醒一句，连怎么连起来都写好；连起来了就不提', () => {
+  const words = '顾客是一种事物。订单是一种事物。顾客可以是会员。顾客可以是黄金会员。顾客可以提交订单。顾客可以为顾客提交订单。小安、小博是顾客。O1 是订单。小安是黄金会员。小安为小博提交 O1。\n';
+  const notes = (text: string) => judge(compile(words + text)).notes.map((x) => x.text);
+  assert.deepEqual(notes('小安是会员吗？'), ['“黄金会员”里有“会员”，可是在这里是两个词，说了前一个，不等于说了后一个。要是算，就加一条规则：如果某顾客是黄金会员，则该顾客是会员。']);
+  assert.deepEqual(notes('小安是会员吗？每个黄金会员都是会员。'), []);
+  assert.deepEqual(notes('任何顾客都不得提交 O1。'), ['“为…提交”里有“提交”，可是在这里是两个词，说了前一个，不等于说了后一个。要是算，就加一条规则：如果顾客甲为顾客乙提交某订单，则甲提交该订单。']);
+  assert.deepEqual(notes('小安是黄金会员吗？'), []);
+  const kinds = judge(compile('A customer is a kind of thing. An old customer is a kind of thing. A customer can be a member. Ann is an old customer. Every customer is a member. Is Ann a member?')).notes;
+  assert.equal(kinds.length, 1);
+  assert.match(kinds[0].text, /An? old customer is not a kind of customer|old customer is not a kind of customer/);
 });

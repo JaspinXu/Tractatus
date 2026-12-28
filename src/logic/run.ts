@@ -16,7 +16,7 @@ import { Rat } from '../lang/rational.ts';
 import { SURFACES } from '../lang/surfaces.ts';
 import { lex as tokens } from '../lang/text.ts';
 import type { Id, Lang, Type } from '../lang/types.ts';
-import { conflicts, type Conflict } from './conflict.ts';
+import { conflicts, stops, type Conflict } from './conflict.ts';
 import { judge, type Report, type Todo } from './judge.ts';
 import { dayOf, isoOf, needKey, type Need, type Told, type V } from './world.ts';
 
@@ -148,7 +148,7 @@ export async function run(p: Program, tools: Tools, opts: RunOptions = {}): Prom
   const no = new Set<string>();
   const done: Done[] = [];
   const learned: Run['learned'] = [];
-  const clash = conflicts(p).filter((c) => c.kind !== 'never');
+  const clash = conflicts(p).filter(stops);
   if (clash.length) return { report: judge(p, { told, no }), done, learned, stopped: 'unsound', conflicts: clash };
   // 有“在你……之后”这样的话，做完一件，别的事该不该做就可能变了
   const staged = p.items.some((x) => x.rules?.some((r) => JSON.stringify(r.body).includes('"done":true')));

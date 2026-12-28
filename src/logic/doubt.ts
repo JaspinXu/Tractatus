@@ -1,0 +1,218 @@
+/**
+ * 有的数没有给出，回答和判断还靠得住吗。
+ *
+ * 引擎里比不出来的都算不成立。于是“除非某员工的月薪超过 4000 元，否则该员工是实习生”，李四的月薪没有给出，
+ * 问他是不是实习生，就会答“不是”：说过头了，他可能正是。违没违反要求、该不该动手，也一样。
+ *
+ * 办法和找矛盾是一个：真的去试。把没给的数补上几种，各算一遍；补法不同结果也不同，就是看不出来。
+ * 再在两种补法之间二分，一个一个换过去，换到哪一个数结果变了，缺的就是它。
+ * 所以说“看不出来”的时候，手里一定有两种补法为证。补出来和文字自己说的打架的（文字写明了逾期 14 天，补的日期却算出 20 天），不作数。
+ */
+import type { Program } from '../lang/compile.ts';
+import { Rat } from '../lang/rational.ts';
+import type { Form, Id, Lit } from '../lang/types.ts';
+import { dayOf, type Env, type Law, type Thing, type Told, type V, type World } from './world.ts';
+
+/** 哪样东西的哪个属性没有给出。 */
+export interface Gap { f: Id; x: V }
+
+/** 一个世界里要对照的几样：每个问题答什么；违反了哪条、撞在哪里、要做什么（有就是有，没有就是没有）。 */
+export interface Seen {
+  answers: Map<number, V[]>;
+  marks: Map<string, Mark>;
+}
+export interface Mark { t: 'broken' | 'clash' | 'todo'; item: number; /** 要做的是什么。 */ act?: { id: Id; xs: V[] } }
+
+export interface Doubts {
+  /** 看不出来的问题：怎么补都有的（sure）、有的补法才有的（open），差在哪一个数上。 */
+  answers: Map<number, { gap: Gap; sure: V[]; open: V[] }>;
+  /** 怎么补都是一个答案，而引擎自己推不出来的（“超过 30 的算大的”“除非超过 50，都算大的”），就是那个答案。 */
+  settled: Map<number, V[]>;
+  /** 有的补法才有的那几样，差在哪一个数上。gone：怎么补都没有。怎么补都有、引擎却推不出来的，也要等那个数。 */
+  marks: Map<string, { mark: Mark; gap?: Gap; gone?: true }>;
+}
+
+/** 一条规则推出、要求的是什么。 */
+const headOf = ({ rule: { head } }: Law): Id | undefined => (head.t === 'pred' ? head.p : head.t === 'attr' ? head.f : undefined);
+const idsIn = (x: unknown): Id[] => [...JSON.stringify(x).matchAll(/"[pf]":"([^"]+)"/g)].map((m) => m[1]);
+
+/**
+ * look：把补的这几个数告诉引擎，看世界是什么样。base：什么都不补的时候。size：有多少件事实。
+ * 一个问题、一条要求只和一部分没给的数有关系，各自只试那几个，就试得全。
+ */
+export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V[], look: (told: Told[]) => Seen, base: Seen, size: number): Doubts {
+  const out: Doubts = { answers: new Map(), settled: new Map(), marks: new Map() };
+  const slots = gaps.map((g) => ({ g, vals: guess(g) })).filter((s) => s.vals.length > 1);
+  if (!slots.length) return out;
+
+  /** 从这几个词出发，顺着规则往回找，会用到哪些没给的数。 */
+  const makers = new Map<Id, Id[]>();
+  for (const l of laws) { const id = headOf(l); if (id) makers.set(id, [...(makers.get(id) ?? []), ...idsIn([l.rule.body, l.rule.head])]); }
+  const reach = (from: Id[]): number[] => {
+    const seen = new Set<Id>();
+    const go = (id: Id): void => { if (!seen.has(id)) seen.add(id), makers.get(id)?.forEach(go); };
+    from.forEach(go);
+    return slots.flatMap((s, i) => (seen.has(s.g.f) ? [i] : []));
+  };
+
+  const known = new Map<string, Seen>();
+  const told = (pick: number[], only: (i: number) => boolean = () => true) => slots.flatMap(({ g, vals }, i) => (only(i) ? [{ ...g, val: vals[pick[i]] }] : []));
+  const at = (pick: number[]): Seen => {
+    const key = pick.join();
+    let s = known.get(key);
+    if (!s) known.set(key, (s = look(told(pick))));
+    return s;
+  };
+
+  // 一共没有几种补法，就都试；太多，先试大家一起小、一起大、一起落在规则说到的那个数上，再是各补各的。事实越多，试得越少
+  const most = Math.max(6, Math.min(400, Math.floor(60000 / (size + 1))));
+  const plans = new Map<string, { every: boolean; all: { pick: number[]; seen: Seen }[] }>();
+  const plan = (mine: number[]) => {
+    const key = mine.join();
+    const old = plans.get(key);
+    if (old) return old;
+    const every = mine.reduce((n, i) => n * slots[i].vals.length, 1) <= most;
+    let picks: number[][] = [slots.map(() => 0)];
+    if (every) for (const i of mine) picks = picks.flatMap((x) => slots[i].vals.map((_, k) => x.with(i, k)));
+    else {
+      picks = Array.from({ length: Math.min(most >> 1, Math.max(...mine.map((i) => slots[i].vals.length))) }, (_, k) => slots.map((s, i) => (mine.includes(i) ? k % s.vals.length : 0)));
+      for (let seed = 1; picks.length < most; ) picks.push(slots.map((s, i) => (mine.includes(i) ? (seed = (seed * 48271) % 2147483647) % s.vals.length : 0)));
+    }
+    const fits = (s: Seen) => [...s.marks].every(([key, m]) => m.t !== 'clash' || base.marks.has(key));
+    const now = { every, all: picks.map((pick) => ({ pick, seen: at(pick) })).filter((x) => fits(x.seen)) };
+    plans.set(key, now);
+    return now;
+  };
+
+  type Of = (s: Seen) => unknown;
+  /** 有两种补法结果不同，就从一种换到另一种，一半一半地换：换到哪一个数，结果就变了。 */
+  const differ = (all: { pick: number[]; seen: Seen }[], of: Of): Gap | undefined => {
+    const a = all[0].pick;
+    const b = all.find((x) => of(x.seen) !== of(all[0].seen))?.pick;
+    if (!b) return undefined;
+    let [lo, hi] = [0, slots.length];
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (of(at([...b.slice(0, mid), ...a.slice(mid)])) === of(at(a))) lo = mid;
+      else hi = mid;
+    }
+    return slots[lo].g;
+  };
+  /** 一个一个补上去，补到哪一个数它才有。 */
+  const waits = (pick: number[], key: string): Gap => {
+    let [lo, hi] = [0, slots.length];
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (look(told(pick, (i) => i < mid)).marks.has(key)) hi = mid;
+      else lo = mid;
+    }
+    return slots[lo].g;
+  };
+
+  for (const [item, xs] of base.answers) {
+    const mine = reach(idsIn(p.items[item].sense));
+    if (!mine.length) continue;
+    const { every, all } = plan(mine);
+    if (!all.length) continue;
+    const of = (s: Seen) => [...s.answers.get(item)!].sort().join('\n');
+    const gap = differ(all, of);
+    const lists = all.map((x) => x.seen.answers.get(item)!);
+    if (!gap) {
+      // 只试了一部分，就还不能说怎么补都是它
+      if (of(base) !== of(all[0].seen)) every ? out.settled.set(item, lists[0]) : out.answers.set(item, { gap: slots[mine[0]].g, sure: [], open: [...new Set([...xs, ...lists[0]])] });
+      continue;
+    }
+    const sure = lists[0].filter((x) => lists.every((ys) => ys.includes(x)));
+    out.answers.set(item, { gap, sure, open: [...new Set([...xs, ...lists.flat()])].filter((x) => !sure.includes(x)) });
+  }
+
+  // 要求和“不”，一句一句地看；要做的事，一个动作一个动作地看
+  const from = (m: Mark) => (m.act ? m.act.id : m.item);
+  const sources = new Map<Id | number, Id[]>();
+  for (const l of laws) if (l.rule.head.t === 'need' || l.rule.head.t === 'attr' || l.rule.head.neg) sources.set(l.item, [...(sources.get(l.item) ?? []), ...idsIn(l.rule)]);
+  for (const a of p.lex.preds.values()) if (a.action) sources.set(a.id, [a.id]);
+  for (const [source, ids] of sources) {
+    const mine = reach(ids);
+    if (!mine.length) continue;
+    const { all } = plan(mine);
+    if (!all.length) continue;
+    const marks = new Map([...all.flatMap((x) => [...x.seen.marks]), ...base.marks].filter(([, m]) => from(m) === source));
+    for (const [key, mark] of marks) {
+      const gap = differ(all, (s) => s.marks.has(key)) ?? (base.marks.has(key) ? undefined : waits(all[0].pick, key));
+      if (gap) out.marks.set(key, { mark, gap });
+      else if (!all[0].seen.marks.has(key)) out.marks.set(key, { mark, gone: true });
+    }
+  }
+  return out;
+}
+
+/**
+ * 没给的可能是什么。数：规则里说到的那几个和紧挨着的，很小的，很大的，和别人一样的；日期也一样。
+ * 东西：同一种的每一样，先挑说到过的；文本：说到过的，和一个没说到过的。
+ */
+export function guesses(p: Program, laws: Law[], things: Thing[], asks: Form[], known: World['facts']['slots']): (g: Gap) => V[] {
+  const said = [...laws.map((l) => l.rule), ...asks].map((x) => JSON.stringify(x));
+  const cache = new Map<Id, V[]>();
+  const lits = (f: Id): Lit[] => {
+    const near = said.filter((s) => s.includes(`"f":${JSON.stringify(f)}`));
+    const found = near.flatMap((s) => [
+      ...[...s.matchAll(/"t":"val","v":(\{[^{}]*\})/g)].map((m) => JSON.parse(m[1]) as Lit),
+      ...[...s.matchAll(/"t":"const","id":("[^"]*")/g)].map((m) => p.lex.consts.get(JSON.parse(m[1]))!.v),
+    ]);
+    return [...new Map(found.map((v) => [JSON.stringify(v), v])).values()].slice(0, 6);
+  };
+  return ({ f }) => {
+    const old = cache.get(f);
+    if (old) return old;
+    const { type } = p.lex.attrs.get(f)!;
+    const near = lits(f);
+    // 别的东西给出的，挑最小和最大的那两个：比大小、并列第一，看的是它们
+    const others = type.k === 'num' || type.k === 'date' ? known.filter((s) => s.f === f).map((s) => s.val) : [];
+    const size = (v: V) => (type.k === 'num' ? Rat.of(v.slice(1)).toNumber() : Number(v.slice(1)));
+    const ends = others.length ? [others.reduce((a, b) => (size(b) < size(a) ? b : a)), others.reduce((a, b) => (size(b) > size(a) ? b : a))] : [];
+    let out: V[] = [];
+    if (type.k === 'num') {
+      const ns = near.flatMap((v) => (v.t === 'num' ? [p.lex.base(v)] : []));
+      const below = ns.some((n) => n.sign < 0);
+      const big = ns.reduce((m, n) => (n.cmp(m) > 0 ? n : m), Rat.of(1)).mul(Rat.of(1000000));
+      out = [Rat.of(0), big, ...(below ? [big.neg()] : []), ...corners(ns)].filter((n) => below || n.sign >= 0).map((n) => `#${n}`);
+    } else if (type.k === 'date') {
+      const ds = near.flatMap((v) => (v.t === 'date' ? [dayOf(v.d)] : []));
+      out = [0, 60000, ...ds.flatMap((d) => [d, d - 1, d + 1])].map((d) => `@${d}`);
+    } else if (type.k === 'text') {
+      out = [...near.flatMap((v) => (v.t === 'text' ? [`=${v.s}`] : [])), '=…'];
+    } else {
+      const mine = things.filter((t) => p.lex.isa(t.kind, type.kind)).map((t) => t.v);
+      const spoken = mine.filter((v) => said.some((s) => s.includes(`"id":${JSON.stringify(v)}`)));
+      out = [...new Set([...spoken.slice(0, 6), ...mine.slice(0, 4)])];
+    }
+    cache.set(f, (out = [...new Set([...out, ...ends])]));
+    return out;
+  };
+}
+
+/**
+ * 比大小，看的是落在哪一段；加起来比，每一段里最能左右结果的又是两头。所以取每一段的两头：这几个数，和紧挨着它的前后两个。
+ * 两个数隔得近（0.1 和 0.2），前后就取中间的。
+ */
+const corners = (ns: Rat[]): Rat[] => [...new Map(ns.map((n) => [String(n), n])).values()].sort((a, b) => a.cmp(b)).flatMap((n, i, all) => {
+  const step = (m: Rat | undefined) => { const gap = m && (m.cmp(n) > 0 ? m.sub(n) : n.sub(m)); return gap && gap.cmp(Rat.of(2)) < 0 ? gap.div(Rat.of(2)) : Rat.of(1); };
+  return [n.sub(step(all[i - 1] ?? Rat.of(0))), n, n.add(step(all[i + 1]))];
+});
+
+/** 把变量换成说的那一样东西；“且”“或”连着的几项不计先后。 */
+export function closed(x: unknown, env: Env): string {
+  if (Array.isArray(x)) return `[${x.map((y) => closed(y, env)).join()}]`;
+  if (!x || typeof x !== 'object') return JSON.stringify(x) ?? '';
+  const y = x as { t?: string; v?: string; fs?: Form[] };
+  if (y.t === 'var' && env.has(y.v!)) return `<${env.get(y.v!)}>`;
+  if ((y.t === 'and' || y.t === 'or') && y.fs) return `${y.t}[${y.fs.map((z) => closed(z, env)).sort().join()}]`;
+  return `{${Object.entries(y).map(([k, z]) => `${k}:${closed(z, env)}`).join()}}`;
+}
+
+/** 违反了哪条、撞在哪里：换一个世界，同一处还是同一个记号。 */
+export const markOf = {
+  broken: (b: World['broken'][number]) => `b ${b.law.item} ${closed(b.law.rule.head, b.env)}`,
+  clash: (c: World['clashes'][number]) => `c ${c.no.law!.item} ${'f' in c.yes ? `${c.yes.f} ${c.yes.x}` : `${c.yes.node} ${c.yes.xs.join()}`}`,
+  todo: (id: Id, xs: V[]) => `t ${id} ${xs.join()}`,
+};
