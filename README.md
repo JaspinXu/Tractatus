@@ -1,17 +1,16 @@
 <h1 align="center"><img src="docs/media/logo.svg" width="28" alt=""> Tractatus</h1>
 
+<p align="center"><b>一门写起来像说话、但每句话只有一个意思的语言</b></p>
+
 <p align="center"><b>中文</b> | <a href="README.en.md">English</a></p>
 
-<p align="center"><img src="docs/media/cover.svg" alt="每句话只有一个意思：左边英文，右边中文，中间是两边共有的指纹"></p>
+<p align="center"><a href="#1-门口排队的是谁" title="门口排队的是谁？"><img src="docs/media/door.webp" alt="门前站着戴红帽子的小机器人，一手举方牌，一手举圆牌。门口排着六位：唱情歌的歌手、拿矛又拿盾的小贩、胡子只刮了一半的理发师、一匹白马、端着杯子的苏格拉底，最后是个扛梯子的人" width="100%"></a></p>
 
 <p align="center">
 <a href="https://jaspinxu.github.io/Tractatus/"><img src="https://img.shields.io/badge/%E7%BD%91%E9%A1%B5%E7%89%88-%E7%82%B9%E5%BC%80%E5%B0%B1%E8%83%BD%E7%8E%A9-ab3218?style=flat-square" alt="网页版：点开就能玩"></a>
 <a href="https://github.com/JaspinXu/Tractatus/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/JaspinXu/Tractatus/ci.yml?branch=main&amp;label=%E6%B5%8B%E8%AF%95&amp;style=flat-square" alt="测试"></a>
-<a href="docs/language.md"><img src="https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-%E4%B8%AD%E6%96%87%20%2B%20English-54645e?style=flat-square" alt="中文和英文"></a>
 <a href="package.json"><img src="https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6%E4%BE%9D%E8%B5%96-0-0b7f63?style=flat-square" alt="运行时依赖：0"></a>
-<a href="#装上试试"><img src="https://img.shields.io/badge/Node-%E2%89%A5%2022.18-54645e?logo=nodedotjs&amp;logoColor=white&amp;style=flat-square" alt="Node 22.18 以上"></a>
-<a href="src"><img src="https://img.shields.io/badge/TypeScript-7-54645e?logo=typescript&amp;logoColor=white&amp;style=flat-square" alt="TypeScript 7"></a>
-<a href="#装上试试"><img src="https://img.shields.io/badge/MCP-%E5%8F%AF%E6%8E%A5-c89b3c?logo=modelcontextprotocol&amp;logoColor=white&amp;style=flat-square" alt="可接 MCP"></a>
+<a href="#53-给-agent-用"><img src="https://img.shields.io/badge/MCP-%E5%8F%AF%E6%8E%A5-c89b3c?logo=modelcontextprotocol&amp;logoColor=white&amp;style=flat-square" alt="可接 MCP"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-54645e?style=flat-square" alt="MIT 许可证"></a>
 </p>
 
@@ -23,21 +22,56 @@
 
 一百年来，我们一直在为此修补：机器听不懂人的意思，于是有了意图识别；人听不懂彼此的语言，于是有了翻译；人与机器说不到一起，于是有了人机交互；人只好去学机器的语言，于是有了编程。大模型来了，裂缝没有合上，补丁反而更多：怕它听偏，于是有了提示词工程，反复斟酌同一句话的措辞；怕一句话问不准，于是有了 multi-query 改写，把一个问题换成几种说法去碰运气；怕它猜错了还一路做下去，于是有了 agent harness 里层层的澄清、校验与重试。 它们看似是不同的领域，其实源于同一道裂缝：我们说出的话，和我们想说的意思，从来不是一回事。
 
+<p align="center"><img src="docs/media/crack.webp" alt="墙上一道长长的裂缝，六个人各补各的：贴创可贴，钉木板，拿针线缝，缠胶带，挂一幅画挡住，抹灰。只有一个人放下工具，蹲在裂缝起头的地方，拿放大镜看" width="100%"></p>
+
 也有人试过合上这道裂缝。在现有的语言中，最适合承担这件事的是逻辑语 Lojban：它以谓词逻辑为骨架，每句话只有一种语法解析，一个动词就像一个函数，谁做、对谁做、怎么做，各有其位。它证明了一门人能说的语言，也可以像程序一样被机器准确解析。但它止步于语法，词义仍可能含糊；它的词汇又要从头学起，至今少有人能流利使用。
 
 我们想从它停下的地方继续：以 Lojban 式的逻辑为骨，以人们熟悉的语言为表，创造一门写起来像说话、但每句话只有一个意思的新语言。词语先定义，再使用；规则彼此自洽，矛盾当场显现。人写下它，AI 无需猜测便可执行；换一种语言呈现，意思也分毫不变。到那时，不必再雕琢提示词，因为话本身就是准确的；不必再把一个问题改写成许多个，因为它只有一种问法；agent 也不必再层层揣测与补救，因为它从一开始就知道要做什么。 说清楚一件事，就等于做成了一件事，意图识别、翻译、人机交流、编程，连同提示词工程、查询改写与 agent harness 中为歧义而生的一切，都将一并消弭于同一门语言之中。所以我们提出了 Tractatus 项目。
 
 ---
 
-[![网页版的一段真实操作：选定一句话的意思，了结三处矛盾，再用中文添一条规则](docs/media/demo.webp)](https://jaspinxu.github.io/Tractatus/)
+## 1 门口排队的是谁
 
-上面是网页版的真实操作：先给一句话选定意思；再把三处互相矛盾的规则逐处定下谁让谁；最后用中文添一条规则，英文同时写好，它和第 2.4 句的矛盾当场连上红线。[点开自己试试](https://jaspinxu.github.io/Tractatus/)。
+守门的是 Tractatus 的编译器：一句话恰好只有一个意思，才放它进去。头图里排着的六位老客人，得到的答复是这样的：
 
-## 先猜三题
+<!-- door-zh -->
+<table>
+<tr>
+<td width="104"><img src="docs/media/door-singer.webp" width="84" alt=""></td>
+<td><b>唱情歌的</b>：每个人都爱某个人。<br>✗ <code>3.25</code> 这句话有 2 种读法：同一个，还是各有各的？</td>
+</tr>
+<tr>
+<td width="104"><img src="docs/media/door-spear.webp" width="84" alt=""></td>
+<td><b>卖矛又卖盾的</b>：每个本店的矛都刺穿每个盾。任何矛都不刺穿任何本店的盾。<br>⚡ 会撞上：该矛刺穿该盾，可是又说该矛没有刺穿该盾。</td>
+</tr>
+<tr>
+<td width="104"><img src="docs/media/door-barber.webp" width="84" alt=""></td>
+<td><b>罗素的理发师费加罗</b>，谁不给自己刮胡子，他就给谁刮：对于每个村民，如果该村民不给该村民刮胡子，则费加罗给该村民刮胡子。<br>✗ <code>3.332</code> “给…刮胡子”的成立要靠它自己不成立。一句话不能谈论它自己。</td>
+</tr>
+<tr>
+<td width="104"><img src="docs/media/door-horse.webp" width="84" alt=""></td>
+<td><b>公孙龙的白马</b>：任何白马都不是马。<br>✗ <code>4.461</code> 白马本来就是马，这话不可能成立。</td>
+</tr>
+<tr>
+<td width="104"><img src="docs/media/door-socrates.webp" width="84" alt=""></td>
+<td><b>苏格拉底</b>：每个人都是会死的。苏格拉底是人。苏格拉底是会死的吗？<br>✓ 是。</td>
+</tr>
+<tr>
+<td width="104"><img src="docs/media/door-ladder.webp" width="84" alt=""></td>
+<td><b>扛梯子的</b>：凡是可说的，都能说清楚。<br>✗ <code>5.4733</code> 还没有给“可说”定下意思。词要先定义再用。</td>
+</tr>
+</table>
+<!-- / -->
+
+进得了门的只有苏格拉底。✗ 后面是《逻辑哲学论》的命题号，它每退回一句话，总要引上一条；扛梯子的那位，是被自己写过的话拦下的。
+
+答复都是编译器的原话，长的有删节。这几句[在网页里打开](https://jaspinxu.github.io/Tractatus/#door)就能改，看你能让几位进门。
+
+## 2 猜三题
 
 <p align="center"><img src="docs/media/quiz.webp" alt="六个机器人读同一张告示，三个举方牌，三个举圆牌，互相瞪着" width="100%"></p>
 
-三条规则都很平常。你先答，再点开看六个大模型怎么答。
+下面三条规则都很平常。你先答，再点开看六个大模型怎么答，Tractatus 又怎么说。
 
 <!-- quiz-zh -->
 <details>
@@ -48,7 +82,11 @@
 
 六个模型各答三遍：12 次说打折，6 次说不打折。
 
-用 Tractatus 写，就得说定是哪一种：
+Tractatus 不替你猜，它问回来：
+
+> 这门语言里没有“之间”：这个数本身算不算？《民法典》要专门用第一千二百五十九条来规定。可以这样写：算在内写“不低于”“不超过”，不算写“超过”“低于”。
+
+说定了，就是这两句里的一句：
 
 - 🟩 如果某订单的总额不低于 100 新元，且该订单的总额不超过 200 新元，则该订单是打折的。
 - 🟠 如果某订单的总额超过 100 新元，且该订单的总额低于 200 新元，则该订单是打折的。
@@ -63,7 +101,11 @@
 
 六个模型各答三遍：8 次说是，10 次说不是。
 
-用 Tractatus 写，就得说定是哪一种：
+Tractatus 不替你猜，它问回来：
+
+> 这门语言里没有“他”：代词指谁，由读的人去挑。可以这样写：把名词再说一遍：“该订单”“该顾客”。
+
+说定了，就是这两句里的一句：
 
 - 🟩 如果顾客甲推荐顾客乙，且乙提交某订单，则甲得到优惠券。
 - 🟠 如果顾客甲推荐顾客乙，且乙提交某订单，则乙得到优惠券。
@@ -78,7 +120,11 @@
 
 六个模型各答三遍：5 次说有效，13 次说无效。同一条规则用英文写（Claims filed by 31 March 2026 are valid.），18 次全说有效。
 
-用 Tractatus 写，就得说定是哪一种：
+Tractatus 不替你猜，它问回来：
+
+> 读到“前”停住了：那一天本身算不算？可以这样写：“早于 2026-12-01”“不晚于 2026-12-01”。
+
+说定了，就是这两句里的一句：
 
 - 🟩 如果某申请的提交日期不晚于 2026-03-31，则该申请是有效的。
 - 🟠 如果某申请的提交日期早于 2026-03-31，则该申请是有效的。
@@ -86,13 +132,20 @@
 </details>
 <!-- / -->
 
-同一句话，读的人分成了两派，连同一个模型多问几遍也会改口。Tractatus 做的事，就是不让这样的句子过关。
+同一句话，读的人分成两派，连同一个模型多问几遍也会改口。
 
-## 它是什么
+## 3 它是什么
 
-Tractatus 是一种**受控自然语言**，加上读懂它的编译器和照着它做事的执行器。词和句式都借自中文和英文，只收其中意思唯一的那一部分，所以不用学就读得懂，写的时候要守规矩。它管的是说出来要让人或机器照着做的话，比如规章、限额、给 agent 的指令，不管日常聊天。
+Tractatus 是一种**受控自然语言**，加上读懂它的编译器和照着它做事的执行器。词和句式都借自中文和英文，只收其中意思唯一的那一部分：不用学就读得懂，写的时候要守规矩。它管的是说出来要让人或机器照着做的话，比如规章、限额、给 agent 的指令，不管日常聊天。
 
-一篇文字先定义词，再写规则，然后是具体情形：
+一份平常的报销通知交给它，每一句都退了回来，问题批在页边（[在网页里打开](https://jaspinxu.github.io/Tractatus/#memo)）：
+
+<p align="center"><picture>
+  <source media="(max-width: 600px)" srcset="docs/media/memo.zh.phone.svg">
+  <img src="docs/media/memo.zh.svg" alt="一份报销通知盖着“退回”的红章。尽快：到底要多快？原则上：是义务、预期，还是希望？较大：界线在哪里？近期：哪天读，意思就跟着变。以内：这个数本身算不算？《民法典》要专门用第一千二百五十九条来规定。其他：除了哪一个之外？" width="100%">
+</picture></p>
+
+把第二、三句的意思说定，就是下面这篇。先定义词，再写规则，然后是具体情形（[在网页里打开](https://jaspinxu.github.io/Tractatus/#expense)）：
 
 ```tractatus new
 员工是一种事物。报销单是一种事物。新元是一种单位。
@@ -106,77 +159,39 @@ C1 的金额是 1200 新元。小安批准 C1。
 C3 的金额是 3000 新元。C3 是特批的。小博批准 C3。
 ```
 
-编译器读完，就说得出谁没按规定做。C2 没写金额，它不冤枉人，也不替人瞒着，只说缺的是哪个数：
+说定了，机器就能照着查。C2 没写金额，它不冤枉人，也不替人瞒着，只说缺的是哪个数：
 
 ```console
 $ tractatus check examples/expense-audit.tract --lang zh
 ✗ 要求没有做到：小安批准 C1。
-…
+     2.1   任何员工都不得批准任何报销单，除非该报销单的金额不超过 1000 新元，或该报销单是特批的。
+
 ? 做没做到，看不出来：没有给出 C2 的金额。
-…
+     2.1   任何员工都不得批准任何报销单，除非该报销单的金额不超过 1000 新元，或该报销单是特批的。
+
+有 2 处要解决
 ```
 
-![现在，听的一边各自去猜，猜一处补一处；Tractatus 让说的一边说清楚一次，谁听到的都是同一个意思](docs/media/idea.zh.svg)
+## 4 它会做什么
 
-## 装上试试
+### 4.1 规则打架，写完就知道
 
-只想看看，直接打开[网页版](https://jaspinxu.github.io/Tractatus/)，不用装。它只有一个文件，写的东西只存在你自己的浏览器里，不会传出去。
+<p align="center"><img src="docs/media/market.webp" alt="集市上，小贩站在木箱上，一手高举长矛，一手举着圆盾。一个小女孩指指矛，又指指盾，围观的人都看着他" width="100%"></p>
 
-要用命令行，或者给 agent 用，需要 Node 22.18 以上：
+《韩非子》里有个楚国人，卖矛又卖盾：我的矛，什么盾都刺得穿；我的盾，什么矛都刺不穿。有人问，拿你的矛刺你的盾，会怎样？他答不上来，“矛盾”这个词就是这么来的。
 
-```bash
-git clone https://github.com/JaspinXu/Tractatus.git
-cd Tractatus
-npm install      # 顺带构建
-npm link         # 之后可以直接用 tractatus 命令
-```
+把两句叫卖写进网页版，第二句刚写完就撞上了，怎么改也替他想好了。[点开自己试试](https://jaspinxu.github.io/Tractatus/#spear)：
 
-装好以后 `dist/tractatus.html` 就是网页版，双击就能开，断网也能用。命令行有这些：
+<p align="center"><a href="https://jaspinxu.github.io/Tractatus/#spear"><picture>
+  <source media="(max-width: 600px)" srcset="docs/media/demo.phone.webp">
+  <img src="docs/media/demo.webp" alt="网页版的真实操作：右边用中文写下两句叫卖，左边的英文跟着出来；两句话被红线连上，标明在什么情形下会撞上；点一下“以 2.2 为准”，第一句自动添上“除非该盾是本店的”，矛盾就没有了" width="100%">
+</picture></a></p>
 
-| 命令 | 做什么 |
-|---|---|
-| `tractatus check 文件` | 读一遍，指出说不清的话、互相矛盾的规则、没做到的要求，并回答文字里的问题 |
-| `tractatus ask 文件 "问题？"` | 再问一个问题，中英文都行；用“为什么”开头就给出证明 |
-| `tractatus say 文件 --in zh` | 整篇换一种语言；`--in logic` 看逻辑骨架 |
-| `tractatus run 文件 --tools 工具.mjs` | 照着做；加 `--dry` 只列出要做什么 |
-| `tractatus words 文件` | 每个词的意思从哪里来，哪些要靠人判断 |
+规章也一样。一笔贷款都还没有，就说得出哪几条会撞上、什么情形下撞上，定了谁让谁之后该怎么改：
 
-**给 agent 用**：`claude mcp add tractatus -- tractatus mcp` 接上 MCP 服务。或者把 [`skills/tractatus`](skills/tractatus/SKILL.md) 放进技能目录，它就会写 Tractatus，写错了照着报错自己改。
-
-## 能做什么
-
-<table>
-<tr>
-<td width="20%" align="center" valign="top"><img src="docs/media/icon-readings.svg" width="56" alt=""><br><b>说不清就退回</b><br>读法列给你挑</td>
-<td width="20%" align="center" valign="top"><img src="docs/media/icon-clash.svg" width="56" alt=""><br><b>矛盾提前发现</b><br>上线之前就知道</td>
-<td width="20%" align="center" valign="top"><img src="docs/media/icon-why.svg" width="56" alt=""><br><b>答案有依据</b><br>说得出是第几句</td>
-<td width="20%" align="center" valign="top"><img src="docs/media/icon-run.svg" width="56" alt=""><br><b>接上工具就做</b><br>该问的先问</td>
-<td width="20%" align="center" valign="top"><img src="docs/media/icon-say.svg" width="56" alt=""><br><b>换语言不走样</b><br>译完再读一遍核对</td>
-</tr>
-</table>
-
-### 说不清的话，当场退回
-
-<p align="center"><img src="docs/media/readings.webp" alt="左边三位顾客各抱着自己喜欢的东西，右边三位顾客争着要同一把茶壶" width="100%"></p>
-
-“每个顾客都喜欢某个商品”，是左边这样，还是右边这样？编译器会数出一句话有几种读法。不止一种就不收，把每种读法该怎么写列出来，由你挑。
-
-```console
-$ tractatus check examples/likes-draft.tract --lang zh
-…
-✗ 2.2  examples/likes-draft.tract:12:1  3.25
-     每个顾客都喜欢某个商品。
-     这句话有 2 种读法：同一个，还是各有各的？请写成你要说的那一种：
-       1  每个顾客都喜欢至少 1 个商品。
-       2  有一个每个顾客都喜欢的商品。
-…
-```
-
-### 规则互相矛盾，上线之前就知道
-
-<p align="center"><img src="docs/media/clash.webp" alt="两位办事员同时在同一张纸上盖章，一个打勾，一个打叉" width="100%"></p>
-
-一笔贷款都还没有，就指出哪几条规则会撞上、什么情形下撞上，定了谁让谁之后该怎么改。
+<details>
+<summary><b>贷款预审：三条规则，会对同一笔贷款说出相反的话</b></summary>
+<br>
 
 ```console
 $ tractatus check examples/loan-draft.tract
@@ -191,8 +206,12 @@ $ tractatus check examples/loan-draft.tract
 …
 ```
 
+[在网页里打开](https://jaspinxu.github.io/Tractatus/#loan)
+
+</details>
+
 <details>
-<summary><b>再难一点：四句单看都对，两两看也做得到，凑在一起就做不到</b></summary>
+<summary><b>投资限额：四句单看都对，两两看也做得到，凑在一起就做不到</b></summary>
 <br>
 
 股票至少六成，债券至少三成，稳健的基金现金至少两成，加起来又得正好是全部。稳健的基金怎么配都配不出来：
@@ -208,11 +227,30 @@ $ tractatus check examples/fund-draft.tract
 …
 ```
 
+[在网页里打开](https://jaspinxu.github.io/Tractatus/#fund)
+
 </details>
 
-### 每个答案都说得出依据
+### 4.2 有两种读法，列出来由你挑
 
-是哪几句话推出来的，或者还差哪一条。
+<p align="center"><img src="docs/media/teapot.webp" alt="左边三位顾客各抱着自己喜欢的东西：茶壶、仙人掌、吉他。右边三位顾客争着要同一把茶壶" width="100%"></p>
+
+“每个顾客都喜欢某个商品”，是左边这样，还是右边这样？编译器数得出一句话有几种读法，不止一种就不收：
+
+```console
+$ tractatus check examples/likes-draft.tract --lang zh
+…
+✗ 2.2  examples/likes-draft.tract:12:1  3.25
+     每个顾客都喜欢某个商品。
+     这句话有 2 种读法：同一个，还是各有各的？请写成你要说的那一种：
+       1  每个顾客都喜欢至少 1 个商品。
+       2  有一个每个顾客都喜欢的商品。
+…
+```
+
+### 4.3 每个答案都说得出依据
+
+是哪几句话推出来的，或者还差哪一条：
 
 ```console
 $ tractatus ask examples/refund.tract "为什么 O2 不是可退款的？"
@@ -222,7 +260,7 @@ $ tractatus ask examples/refund.tract "为什么 O2 不是可退款的？"
 · 第 2.3 句还要求：O2 是损坏的。
 ```
 
-### 接上工具，照着做
+### 4.4 接上工具，照着做
 
 <p align="center"><img src="docs/media/run.webp" alt="一个小机器人照着纸卷一条条做，做完打勾，拿不准的举手问人" width="100%"></p>
 
@@ -242,67 +280,104 @@ $ tractatus run examples/release.tract --tools examples/release-tools.mjs --lang
 做完了：2 件事，问了 5 个问题
 ```
 
-### 换一种语言，意思不变
+### 4.5 换一种语言，意思不变
 
-每句话有一枚由意思算出来的指纹，网页中间那些小方格就是。译完会重新读一遍，指纹相同才给出来。中英文也可以混着写在一篇里。
+<p align="center"><picture>
+  <source media="(max-width: 600px)" srcset="docs/media/same.phone.svg">
+  <img src="docs/media/same.svg" alt="三句话，左边英文，右边中文；中间柱子上的小方格是两边共有的指纹，横梁上是两边共用的逻辑式" width="100%">
+</picture></p>
 
-## 用在哪里
+左右是同一句话的两层皮，横梁上是它们共用的一副骨架，中间的小方格是由意思算出来的指纹。哪个词对哪个词，由作者写在定义里（`订单是一种事物。 = An order is a kind of thing.`），句子由文法来换；译完会重新读一遍，指纹相同才给出来。中英文也可以混着写在一篇里。
+
+## 5 用起来
+
+### 5.1 用在哪里
 
 - **规章和风控规则**：贷款预审、投资限额、退款、报销、权限。上线之前就知道哪几条互相矛盾；每个决定都说得出依据的是第几句，方便复核和审计。
 - **给 agent 的指令**：什么能做、什么要先问、什么绝不能做，写成 agent 不用猜的话。没说清楚，它就不开工。
-- **必须一致的中英文两份**：制度、条款、产品规则。改了哪一份，另一份跟着变，不会各说各话。
+- **必须一致的中英文两份**：制度、条款、产品规则。只写一份，另一份由它译出来，译完核对过，不会各说各话。
 - **需求和验收**：写在后面的例子（“O1 是可退款的吗？是。”）每次都会重新核对。
 
-## 拿真实模型试过
+### 5.2 装上
 
-![每条规则，各家模型读成了哪一种：左边平时的写法花花绿绿，右边的 Tractatus 整整齐齐](docs/media/readings.zh.svg)
+只想试试，打开[网页版](https://jaspinxu.github.io/Tractatus/)就行，不用装。写的东西只存在你自己的浏览器里，不会传出去。
 
-<!-- read-zh -->
-每条规则都有两种读法，六个模型各读 3 遍。左边是人们平时的写法：中文 16 条里有 7 条、英文 19 条里有 10 条，被读成了不止一种意思；同一个模型读同一条规则，换一种语言，96 次里有 27 次读法就变了。右边把两种意思分别用 Tractatus 说出来，没有向模型介绍过这门语言：1260 次读对 1254 次（99.5%）。
+要用命令行，或者给 agent 用，需要 Node 22.18 以上：
+
+```bash
+git clone https://github.com/JaspinXu/Tractatus.git
+cd Tractatus
+npm install      # 顺带构建；dist/tractatus.html 就是网页版，双击就能开，断网也能用
+npm link         # 之后可以直接用 tractatus 命令
+```
+
+<details>
+<summary><b>五个命令</b></summary>
+<br>
+
+| 命令 | 做什么 |
+|---|---|
+| `tractatus check 文件` | 读一遍，指出说不清的话、互相矛盾的规则、没做到的要求，并回答文字里的问题 |
+| `tractatus ask 文件 "问题？"` | 再问一个问题，中英文都行；用“为什么”开头就给出证明 |
+| `tractatus say 文件 --in en` | 整篇换一种语言；`--in logic` 看逻辑骨架 |
+| `tractatus run 文件 --tools 工具.mjs` | 照着做；加 `--dry` 只列出要做什么 |
+| `tractatus words 文件` | 每个词的意思从哪里来，哪些要靠人判断 |
+
+</details>
+
+### 5.3 给 agent 用
+
+`claude mcp add tractatus -- tractatus mcp` 接上 MCP 服务。或者把 [`skills/tractatus`](skills/tractatus/SKILL.md) 放进技能目录，它就会写 Tractatus，写错了照着报错自己改。
+
+## 6 凭什么信它
+
+### 6.1 拿真实模型试过
+
+<p align="center"><picture>
+  <source media="(max-width: 600px)" srcset="docs/media/split.zh.phone.svg">
+  <img src="docs/media/split.zh.svg" alt="每条规则，各家模型读成了哪一种：平时的写法花花绿绿，用 Tractatus 写的整整齐齐" width="100%">
+</picture></p>
+
+<!-- sum-zh -->
+- **平时的写法，读法不一。** 六个模型各读三遍：中文 16 条规则里有 7 条、英文 19 条里有 10 条，被读成了不止一种意思。同一个模型读同一条规则，换一种语言，96 次里有 27 次读法就变了。
+- **用 Tractatus 写，读法一致。** 没有向模型介绍过这门语言，1260 次读对 1254 次（99.5%）。
+- **含糊还费钱。** 读这些有两说的写法，模型写出的 token 是读 Tractatus 的 7–11 倍，多出来的都是没有露面的思考（在能报出用量的三个模型上）。
+- **模型也写得来。** 只看一页说明，把六段没见过的规定写成 Tractatus，报错就照着改：72 份里有 1 份中途断了线，其余 71 份写成 65 份，其中 61 份在所有案例上判对。写下来并不会判得更准：同样的模型不写，直接照规定判，72 份里 71 份全对。换来的是谁判都一样，打架的规则事先就知道，每个答案都说得出依据。
 <!-- / -->
 
-<!-- cost-zh -->
-含糊还费钱：在能报出用量的三个模型上，读平时的写法所写的 token 是读 Tractatus 的 7–11 倍，多出来的都是没有露面的思考。
-<!-- / -->
+其余的规则各家读法一致。做法、全部句子和逐条结果见 [docs/evidence.md](docs/evidence.md)，随时可以重跑。
 
-<!-- write-zh -->
-模型大多写得来：只看一页说明，把六段没见过的规定写成 Tractatus，编译器报错就照着改，71 份里写成了 65 份，其中 61 份在所有案例上都判对。写下来并不会判得更准：同样的模型不写，直接照规定判，72 份里 71 份全对。写下来，换来的是谁判都一样，打架的规则事先就知道，每个答案都说得出依据。
-<!-- / -->
+### 6.2 怎么做到的
 
-做法、全部句子和逐条结果见 [docs/evidence.md](docs/evidence.md)，随时可以重跑。
+<p align="center"><picture>
+  <source media="(max-width: 600px)" srcset="docs/media/flow.zh.phone.svg">
+  <img src="docs/media/flow.zh.svg" alt="一句话进来，先数读得出几种意思。一种也没有，说清是哪个词的缘故；两种以上，列出来请你挑；正好一种才进门，然后换语言、找矛盾、回答、照着做" width="100%">
+</picture></p>
 
-## 怎么做到的
+- **歧义藏不住。** 解析器是自己写的，返回所有读得通的分析，不按优先级挑一个。茶壶那句话的两种读法，差别只在两个记号的先后：`∀c ∃p like(c, p)` 是各有各的，`∃p ∀c like(c, p)` 是同一个。
+- **意思不由模型决定。** 一篇文字说了什么，全由编译器算出来。模型只帮人写，或者在文字写明“你可以判断”的地方做判断。
+- **编译器对不对，靠互相对照来查。** 另写了一套小的参考语义，和它逐条比对一万多种说法；同一句话换十来种说法（一万四千句），收下的必须是同一个意思；九十三万句话、八万个算式的每一种断法都查过，断得出两种意思的一句也不收；找矛盾的结果，和把小世界穷举一遍的结果对照。
 
-- **数读法。** 解析器是自己写的，返回所有读得通的分析，不按优先级挑一个，所以歧义藏不住。
-- **两份文法，一套意思。** 中文和英文各有一份文法，都落到同一种逻辑式上；翻译是从意思到文字。
-- **答案唯一。** 规则是分层的 Datalog：一定算得完，结果和规则的先后无关。
-- **撞过才算矛盾。** 倒着推出会冲突的条件，解不等式得到具体的数，再放进引擎真跑一遍，跑出来确实冲突才报。
-- **不由模型决定意思。** 一篇文字说了什么，全由编译器算出来。模型只帮人写，或者在文字写明“你可以判断”的地方做判断。
+## 7 对于不可说的，必须保持沉默
 
-编译器对不对，主要靠互相对照来查：另写一套小语义，和编译器逐格比一万多种说法；同一句话换十来种说法（一万四千句），收下的必须是同一个意思；九十三万句话、八万个算式的每一种断法都查过，断得出两种意思的一句也不收；矛盾查找和穷举对照。
+<p align="center"><img src="docs/media/silence.webp" alt="空旷的地上，梯子扔在一边。扛梯子的人和戴红帽子的小机器人并排坐在墙头，都把一根手指放在嘴边；远处一匹白马站着睡着了" width="100%"></p>
 
-## 还做不到什么
-
-> [!IMPORTANT]
-> “每句话只有一个意思”是反复核对和找茬的结果，不是证明。已经找了二十六轮，每换一种找法，一千多句里还会冒出一两处读错。找到的都连同它那一类做进了测试，但剩下的不会是零。
-
-- 读起来容易，写起来要学。目前的试验都是拿模型做的，还没有请真人试写过。
-- 报出来的矛盾都在引擎里真的撞过；没报出来，不等于没有。
+- **“每句话只有一个意思”是反复核对和找茬的结果，不是证明。** 已经找了二十六轮，每换一种找法，一千多句里还会冒出一两处读错。找到的都连同它那一类做进了测试，但剩下的不会是零。
+- **没报出矛盾，不等于没有。** 报出来的，都在引擎里真的撞过。
+- **写起来要学。** 目前的试验都是拿模型做的，还没有请真人试写过。
 - 说不了时态和过程、可能性大小、信念和语气；也不能断言“有那么一个”“二者必居其一”。
 - 什么算“损坏”，逻辑管不了，要靠事实和判断。`tractatus words` 把这样的词列成一张表。
 - 只有中文和英文。每加一种语言，要写一份文法。
 
 要是有哪句话读得出两种意思却被收下了，那就是一个错，请[提一个 issue](https://github.com/JaspinXu/Tractatus/issues)。
 
-## 文档
+---
 
-| | |
+| 文档 | |
 |---|---|
 | [docs/language.md](docs/language.md) | 怎么写：七节，中英对照，每个例子都经过测试 |
-| [docs/design.md](docs/design.md) | 为什么这样设计，没选什么，代价是什么；和 ACE、Logical English、GF 这些前人工作的关系 |
+| [docs/design.md](docs/design.md) | 为什么这样设计，没选什么，代价是什么；引了《逻辑哲学论》的哪几句；和前人工作的关系 |
 | [docs/evidence.md](docs/evidence.md) | 用真实模型做的实验：做法、句子和逐条结果 |
 | [docs/history.md](docs/history.md) | 每一轮做了什么，找出过哪些错 |
 
-## 许可证
-
-[MIT](LICENSE)。网页用的字体 Jost 按 [SIL OFL 1.1](site/jost-OFL.txt) 授权。
+代码按 [MIT](LICENSE) 许可证开放，网页用的字体 Jost 按 [SIL OFL 1.1](site/jost-OFL.txt) 授权。

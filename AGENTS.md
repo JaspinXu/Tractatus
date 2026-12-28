@@ -90,15 +90,18 @@ bench/    模型实验：材料、跑法、结果、报告     scripts/  构建�
 - 先写测试再写实现。改了文法一定跑一遍大的 `FUZZ` 和 `GARBAGE`：人想不到的歧义它想得到。
 - 注释和文档用中文；代码标识符、对外的英文文字用英文。诊断文字中英必须同时有。
 - `docs/language.md`、README、技能说明里的 ```` ```tractatus ```` 例子和 ```` ```console ```` 命令由 `test/docs.test.ts` 核对；写错了测试会红。
-- README 开头是作者的原话，一个字都不要改：先是那句费马页边笔记的玩笑，再是想法。两种语言各放各的，拉丁文那句两版都有；最上面依次是标题、中英切换、头图和徽章。玩笑不用解释。
-- 两份 README 逐节对齐，改一份就改另一份；里面的命令输出都是真的，中文版的用 `--lang zh`。“先猜三题”的答案由 `npm run evidence` 从实验结果填。
-- README 的插画（`docs/media/` 里的 quiz、readings、clash、run 四张 `.webp`）不带字，两版共用；再画新的，拿 `readings.webp` 当画风参考。头图和图标由 `npm run figures` 画。
+- README 开头是作者的原话，一个字都不要改：先是那句费马页边笔记的玩笑，再是想法（英文版讲 Lojban 的那段是照中文译的）。两种语言各放各的，拉丁文那句两版都有；最上面依次是标题、一句话说明、中英切换、头图和徽章。玩笑不用解释。
+- README 正文编成 1 到 7，和《逻辑哲学论》一样，第 7 节就是“对于不可说的，必须保持沉默”，讲做不到的事；加内容往这七节里放，不加第 8 节。
+- 两份 README 逐节对齐，改一份就改另一份；里面的命令输出都是真的，中文版的用 `--lang zh`。标着 `<!-- 名字 -->` 的几处（门口六位、三道题、实验小结）由 `npm run evidence` 从例子、编译器和实验结果现算，不手改。
+- README 的插画（`docs/media/` 里的 door、crack、quiz、market、teapot、run、silence）不带字，两版共用；`door-*` 六个头像是从 door 里裁的。再画新的，拿 `teapot.webp` 和 `door.webp` 当画风和人物参考。
+- 带字的图由 `npm run figures` 画，都有 `.phone` 窄版，README 用 `<picture>` 按屏宽换。图自带浅底和留白，深色主题下也是完整的一张。
+- 演示 `demo.webp`、`demo.phone.webp` 是网页版的真实录屏（打开 `#spear`，删掉两句叫卖再逐字打回去）；网页改了样子就重录。
 - 引用《逻辑哲学论》用 Ogden 1922 英译和 1921 德文原文（均在公共领域），不要凭记忆引。
 - 语言现状（2026-12-28，第二十六轮）：换一种找法，一千多句里还能找出一两处读错，没有做到连着两轮干净，README 里照实写着。发现一处读错，先想它属于哪一类、另一种说法会不会走另一条路，把那一类放进大表里再改；知道而没有做的列在 docs/design.md 第 7 节。
 - 对外说法要守住：受控语言加逻辑不是我们发明的（ACE、Logical English、GF 都在前面），见 docs/design.md 第 6 节。
 - 实验数字只从 `bench/results/` 来，不手填。`bench/tasks.ts` 里 held 那组跑过之后，不为它改语言；要再改，就另出新题。
 - 跑实验的密钥只从环境变量读，绝不写进仓库、日志或提交。
 - 仓库 2026-12-28 起是**公开**的：提交之前想一想，密钥、私人信息、别的项目和单位的名字都不能进来。MIT 许可证。不发 npm，除非作者说要。
-- 网页版在 https://jaspinxu.github.io/Tractatus/ ，改了 `src/`、`site/`、`examples/` 推上去就会自动更新（`.github/workflows/pages.yml`）。
+- 网页版在 https://jaspinxu.github.io/Tractatus/ ，改了 `src/`、`site/`、`examples/` 推上去就会自动更新（`.github/workflows/pages.yml`）。网址后面加 `#spear`、`#door`、`#memo`、`#expense`、`#loan`、`#fund`、`#refund`、`#release`、`#family` 直接打开那一篇，README 里链着，别改名。
 - 仓库保持干净：不留过程文件和一次性脚本。配图浅色背景，不做暗色版本。
 - 提交身份 `Zhaobin Xu <sea.xuo@gmail.com>`，加环境要求的 AI 署名行。
