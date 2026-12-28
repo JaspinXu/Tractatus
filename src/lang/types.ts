@@ -72,7 +72,7 @@ export type NP =
   /** 10% of … / ……的 10%。by：“超过它 50%”没说清是它的 50%，还是比它多（+）、少（-）50%。 */
   | { t: 'part'; n: string; of: NP; by?: '+' | '-' }
   /** such 和 letter：定语放不下时，“使得（……）的订单甲的数量”。per：“每个顾客提交的订单的数量都……”，每位顾客各算各的。bare：“乘务员不得超过 1 个”，没说是哪些。 */
-  | { t: 'agg'; op: 'number' | 'sum' | 'max' | 'min'; attr?: Id; noun: Noun; rel?: Cond; letter?: string; such?: Cond; per?: true; bare?: true };
+  | { t: 'agg'; op: 'number' | 'sum' | 'max' | 'min'; attr?: Id; noun: Noun; rel?: Cond; letter?: string; such?: Cond; per?: true; bare?: true; shared?: true };
 
 /** 条件，或者一句话的主干。 */
 export type Cond = (
@@ -82,7 +82,7 @@ export type Cond = (
    * flipped：由“不……”翻过来的比较。“不得超过至少 2 个订单的总额”，否定管不管得到后面的个数，有两说。
    * literal：“总额不低于 O1 的总额的订单”，已经说定了 O1 自己也算（读法展开时用）。
    */
-  | { t: 'cmp'; op: Op; a: NP; b: NP; flipped?: true; literal?: true; /** 用什么词比的。早晚：两边得是日期；older：得是时间长短；longer：得是数。 */ when?: 'date' | 'age' | 'span'; /** is late or O2 里的 O2：前面的 is 不是它自己的。 */ tacit?: true; /** is not more than、没有超过、不得超过：是说“不”说出来的，已经翻成了“至多”。一个也没有时（最大总额），两种说法不一样。 */ not?: true }
+  | { t: 'cmp'; op: Op; a: NP; b: NP; flipped?: true; literal?: true; /** 用什么词比的。早晚：两边得是日期；older：得是时间长短；longer：得是数。 */ when?: 'date' | 'age' | 'span'; /** 不超过、不低于：字面上带着“不”。 */ nay?: true; /** is late or O2 里的 O2：前面的 is 不是它自己的。 */ tacit?: true; /** is not more than、没有超过、不得超过：是说“不”说出来的，已经翻成了“至多”。一个也没有时（最大总额），两种说法不一样。 */ not?: true }
   /**
    * rel：“O1 是损坏的订单”“the buyer is a customer who refers Ann”。读法展开时拆成两句：是订单（soft），而且损坏。
    * soft：本来就是这一种，就等于没说；不当作废话来报。

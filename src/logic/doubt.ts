@@ -42,6 +42,8 @@ export interface Doubts {
   settled: Map<number, V[]>;
   /** 有的补法才有的那几样，差在哪一个数上。gone：怎么补都没有。怎么补都有、引擎却推不出来的，也要等那个数。 */
   marks: Map<string, { mark: Mark; gap?: Gap; gone?: true }>;
+  /** 怎么补都要做的事，引擎不知道那个数，自己推不出来：超过 5 要退款，不超过 5 也要退款。 */
+  always: Mark[];
   /** 怎么补都和文字自己说的打架：缺的是哪一个，拿哪一种补法给人看。 */
   doomed?: { gap: Gap; told: Told[] };
 }
@@ -100,7 +102,7 @@ export function filling(p: Program, laws: Law[], guess: (g: Gap) => V[], world: 
 interface Trial { pick: number[]; seen: Seen }
 
 export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V[], look: (told: Told[]) => Seen, base: Seen, size: number): Doubts {
-  const out: Doubts = { answers: new Map(), settled: new Map(), marks: new Map() };
+  const out: Doubts = { answers: new Map(), settled: new Map(), marks: new Map(), always: [] };
   // 只有一位经理时，主管就是他：没有别的补法，也得补上，不能当作没有主管
   const slots = gaps.map((g) => ({ g, vals: guess(g) })).filter((s) => s.vals.length);
   if (!slots.length) return out;
@@ -109,7 +111,7 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
   const reach = (ids: Id[]): number[] => { const seen = from0(ids); return slots.flatMap((s, i) => (seen.has(s.g.f) ? [i] : [])); };
 
   /** 能当它的一共有几位。 */
-  const crowd = (g: Gap): number => { const { type } = p.lex.attrs.get(g.f)!; return type.k === 'obj' ? [...p.lex.names.values()].filter((n) => p.lex.isa(n.kind, type.kind)).length : 0; };
+  const crowd = (g: Gap): number => { const { type } = p.lex.attrs.get(g.f)!; return type.k === 'obj' && [...p.lex.names.values()].filter((n) => p.lex.isa(n.kind, type.kind)).length > ALL ? Infinity : 0; };
   const known = new Map<string, Seen>();
   const told = (pick: number[], only: (i: number) => boolean = () => true) => slots.flatMap(({ g, vals }, i) => (only(i) ? [{ ...g, val: vals[pick[i]] }] : []));
   const at = (pick: number[]): Seen => {
@@ -232,13 +234,14 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
   for (const source of sources.keys()) {
     const mine = about.get(`! ${source}`)!;
     if (!mine.length) continue;
-    const { all, odd } = plan(mine);
+    const { all, odd, every } = plan(mine);
     if (!all.length) continue;
     const marks = new Map([...more(all).flatMap((x) => [...x.seen.marks]), ...base.marks].filter(([, m]) => from(m) === source));
     for (const [key, mark] of marks) {
       const has = (s: Seen) => s.marks.has(key);
       // 为 O1 退款。不要为 O1 退款，除非它的总额超过 5 新元：总额没给，退不退就看不出来，不能只挑不打架的那几种补法
       const apart = mark.t === 'clash' ? undefined : odd.find((x) => has(x.seen) !== has(all[0].seen));
+      if (mark.t === 'todo' && every && !base.marks.has(key) && [...all, ...odd].every((x) => has(x.seen))) { out.always.push(mark); continue; }
       const gap = differ(all, has, mine, mark.about) ?? (apart && differ([all[0], apart], has, mine, mark.about)) ?? (base.marks.has(key) ? undefined : waits(all[0].pick, key));
       if (gap) out.marks.set(key, { mark, gap });
       else if (!all[0].seen.marks.has(key)) out.marks.set(key, { mark, gone: true });
@@ -264,7 +267,9 @@ export function guesses(p: Program, laws: Law[], things: Thing[], asks: Form[], 
   };
   const nums = (vs: Lit[]) => vs.flatMap((v) => (v.t === 'num' ? [p.lex.base(v)] : []));
   const seen = (k: 'num' | 'date') => known.filter((s) => p.lex.attrs.get(s.f)!.type.k === k).map((s) => s.val);
-  return ({ f }) => {
+  // O1 的买家不是小安：明说了不是的，就不用试他
+  const not = new Set(laws.flatMap(({ rule: { vars, body, head } }) => (!vars.length && body.t === 'true' && head.t === 'attr' && head.neg && head.x.t === 'obj' && head.val?.t === 'obj' ? [`${head.f} ${head.x.id} ${head.val.id}`] : [])));
+  const every = (f: Id): V[] => {
     const old = cache.get(f);
     if (old) return old;
     const { type } = p.lex.attrs.get(f)!;
@@ -309,6 +314,7 @@ export function guesses(p: Program, laws: Law[], things: Thing[], asks: Form[], 
     cache.set(f, (out = [...new Set(out)]));
     return out;
   };
+  return ({ f, x }) => (not.size ? every(f).filter((v) => !not.has(`${f} ${x} ${v}`)) : every(f));
 }
 
 /**

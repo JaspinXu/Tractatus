@@ -100,6 +100,9 @@ export interface Idiom extends Omit<Trap, 'words'> {
 }
 
 const EN_IDIOMS: Idiom[] = [
+  { re: /^(?<at>\d+ [a-z]+) (?:is|are) (?:an? |[a-z-]+s$)/d, why: { en: 'a name that begins with a number looks like a number', zh: '数字开头的名字，看着像一个数' }, say: { en: 'the name in quotes: “"4A" is a class”', zh: '名字用引号括起来：“"4A" is a class”' } },
+  { re: /\b(?:is|are) (?<at>both) [a-z-]+(?= ,| then\b|$|\?)/d, why: { en: '“both” goes with the names', zh: 'both 要跟着那两个名字' }, say: { en: '“both O1 and O2 are late”', zh: '“both O1 and O2 are late”' } },
+  { re: /\b(?<at>as long as|so long as|provided that|provided|on condition that)\b/d, why: { en: 'a condition has one form here', zh: '条件只有一种写法' }, say: { en: '“if”', zh: '“if”' } },
   { re: /^(?!after you\b).*?\b(?<at>after you)\b/d, why: { en: 'what comes first is said first', zh: '先做的先说' }, say: { en: '“After you refund O2, refund O1.”', zh: '“After you refund O2, refund O1.”' } },
   { re: /\b(?:is|are|be) (?:[a-z]+ [a-z]+ )?\d+ [a-z]+ (?<at>old)\b/d, why: { en: 'which of its numbers is that?', zh: '说的是它的哪个数？' }, say: { en: 'the number by its name: “the order\'s age is at least 30 days”', zh: '那个数的名字：“the order\'s age is at least 30 days”' } },
   { re: /\b(?:from|to|for|by|with|in|on|at|of) (?<at>which|whom)\b/d, why: { en: 'the small word belongs with its verb', zh: '介词要跟着它的动词走' }, say: { en: '“a parcel that Ann sends to O1”, not “a parcel from which …”', zh: '“a parcel that Ann sends to O1”，不写成“a parcel from which …”' } },
@@ -179,6 +182,8 @@ const ZH_IDIOMS: Idiom[] = [
   { re: /的[^,的]{1,8}(?<at>(?<!之)和|与|以及|及|或者|或|、)(?!是)(?:[^,的]{1,8}的(?!.*之和)[^,]*|[^,]{1,8}?都)/d, why: { en: 'two of these cannot share one verb', zh: '“……的……”和别的并在一起，不能共用一个谓语' }, say: { en: 'two sentences, one for each; when both are the same kind of thing, “O1 和 O2 的买家都……”', zh: '分成两句，各说各的；说的是同一样东西，也可以写“O1 和 O2 的买家都……”' } },
   { re: /(?:^|[,则果若且或])有(?!没有|至少|多于|超过|\d)[^,都]+(?<at>都)[^,]*/d, why: { en: '“有” says there is one, and “都” says all of several', zh: '“有”说的是有那么一个，“都”说的是好几个全都' }, say: { en: '“每个订单的总额都……”, or without the “都”: “有订单的总额……”', zh: '说每一个，写“每个订单的总额都……”；说有一个就行，去掉“都”' } },
   { re: /(?:\d+|多少|几)(?<at>次)(?!性|序|日)/d, why: { en: '次 counts how often it was done; here only things can be counted', zh: '“次”数的是做了几遍，这里只数得了有几样东西' }, say: { en: '“至少 2 个顾客”, or make each occasion a thing of its own: “付款是一种事物”', zh: '数东西，写“至少 2 个顾客”；要数次数，先把每一次当成一样东西：“付款是一种事物”' } },
+  { re: /^(?<at>\d+)是(?!多少|几)/d, why: { en: 'a name made of figures looks like a number', zh: '数字做的名字，看着像一个数' }, say: { en: 'the name in 「」: “「101」是房间”', zh: '名字用「」括起来：“「101」是房间”' } },
+  { re: /^(?<at>谁)(?!的|都|是)[^,?]{1,8}(?:超过|低于|高于|多于|少于|达到|至少|至多|不超过|不低于)/d, why: { en: 'which of their numbers is that?', zh: '说的是谁的哪个数？' }, say: { en: '“谁的额度超过 5 新元？”', zh: '“谁的额度超过 5 新元？”' } },
   { re: /^(?<at>谁都)/d, why: { en: 'whether everyone does, or which of them do?', zh: '问的是不是人人都，还是哪些人？' }, say: { en: '“每个顾客都提交 O1 吗？”, “哪些顾客提交 O1？”', zh: '“每个顾客都提交 O1 吗？”或者“哪些顾客提交 O1？”' } },
   { re: /^(?<at>谁)是[^,?]*的[^,?的]+\??$/d, why: { en: 'this asks for one particular person', zh: '问的是说定了的那一位' }, say: { en: '“小安的担保人是谁？”', zh: '“小安的担保人是谁？”' } },
   { re: /^(?:请)?(?<at>把)(?=[^,]{2})/d, why: { en: 'the verb comes first here, unless it was defined with 把', zh: '定义动词时没有写“把”，就先说动词' }, say: { en: '“通知每个员工”, “为每个延误的订单退款”', zh: '“通知每个员工”“为每个延误的订单退款”' } },

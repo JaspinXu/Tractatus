@@ -58,6 +58,8 @@ class Show {
     return this.lang === 'en' ? u.pl ?? u.sg : u.sg;
   }
   unit1(id: Id): string { return this.lex.noun(this.lex.units.get(id)!, this.lang).sg; }
+  /** 把这一样性质说在他身上：O2 is late、小博是会员。 */
+  example1(id: Id, who: Id): string { return (this.lang === 'en' ? this.en : this.zh).clause({ t: 'pred', pred: id, args: [{ t: 'name', id: who }] }); }
   /** 说到的那一位怎么叫。 */
   np(x: NP): string { return (this.lang === 'en' ? this.en : this.zh).np(x); }
   /** 动词开头的那几个字：place、提交。 */
@@ -521,6 +523,26 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `As it stands, this forbids the very thing it starts from. Which others are meant? Leave the one out in words, for example “… ${s.noun(a.nouns[0])} who is not …”; to limit how many, write “at most …”.`.replace(/who is not/, s.lex.animate(a.nouns[0].kind) ? 'who is not' : 'that is not'),
     zh: (a, s) => `照这样说，连条件里说的那一件也不许了。不许的是别的哪些？把除外的写出来，例如“任何不是……的${s.noun(a.nouns[0])}”；要限的是个数，就写“至多……”。`,
   },
+  'bars-some': {
+    ref: '4.3',
+    en: (a, s) => `Does this count whoever the condition is about? If they are ${s.a(a.noun)} too, they break it by doing the very thing that sets it off. To leave them out, write “no ${s.noun(a.noun)} who is not …”; if it is forbidden to every ${s.noun(a.noun)}, leave the condition out.`,
+    zh: (a, s) => `条件里说的那一位要是${s.noun(a.noun)}，算不算？算的话，他一做就违规了。不算他，写“任何不是……的${s.noun(a.noun)}都不得……”；谁都不许，就不用写条件。`,
+  },
+  'one-fold': {
+    ref: '3.323',
+    en: () => '“……的一倍”: as much as it, or as much again on top of it? For as much, leave 一倍 out; for twice as much, write “2 倍”.',
+    zh: () => '“……的一倍”：和它一样多，还是多出一倍来？一样多，就不用写“一倍”；多出一倍，写“2 倍”。',
+  },
+  'or-total': {
+    ref: '3.24',
+    en: (a, s) => `All their ${s.nouns(a.noun)} together, or each on their own? For each, write one sentence apiece; for all together, write “the number of ${s.nouns(a.noun)} …”.`,
+    zh: (a, s) => `是合在一起数，还是一人一份地数？各数各的，分成两句；合在一起，写“……的${s.noun(a.noun)}的数量”。`,
+  },
+  'all-whose': {
+    ref: '3.24',
+    en: (a, s) => `Every ${s.noun(a.noun)} there is, or only those just spoken of? Say which: “every ${s.noun(a.noun)} that the … …”. For every one there is, put that half first.`,
+    zh: (a, s) => `是世上所有的${s.noun(a.noun)}，还是只有前面说到的那位的？说清是哪些：“该……的每个${s.noun(a.noun)}”；说的是所有的，就把这半句放到最前面。`,
+  },
   'who-thing': {
     ref: '3.24',
     en: (a, s) => `“Who” is for people, and here it stands right after “${s.noun(a.noun)}”. If it is the ${s.noun(a.noun)}, write “that …”; if it is the person before it, say so in a clause of its own: “… and who …”.`,
@@ -529,7 +551,12 @@ const TEXTS: Record<string, Text> = {
   'there-own': {
     ref: '3.24',
     en: (a, s) => `Is it about one ${s.noun(a.who)} and all the ${s.nouns(a.noun)} that are theirs, or about every ${s.noun(a.noun)} that has some ${s.noun(a.who)}? Say “at least 1 ${s.noun(a.who)}”, or “every ${s.noun(a.noun)} that at least 1 ${s.noun(a.who)} …”.`,
-    zh: (a, s) => `是说有这么一个${s.noun(a.who)}，他的那些${s.noun(a.noun)}都这样；还是说，凡是有${s.noun(a.who)}沾边的${s.noun(a.noun)}都这样？前一种写“有一个${s.noun(a.who)}甲使得（甲……的${s.noun(a.noun)}都……）”，后一种写“至少 1 个${s.noun(a.who)}……的每个${s.noun(a.noun)}都……”。`,
+    zh: (a, s) => `是说有这么一个${s.noun(a.who)}，他的那些${s.noun(a.noun)}都这样；还是说，凡是有${s.noun(a.who)}沾边的${s.noun(a.noun)}都这样？前一种写“有一个${s.noun(a.who)}甲使得甲……的${s.noun(a.noun)}都……”，后一种写“至少 1 个${s.noun(a.who)}……的每个${s.noun(a.noun)}都……”。`,
+  },
+  'bare-is': {
+    ref: '3.323',
+    en: (a, s) => `Is it the same thing as ${s.name(a.name)}, or is this said of ${s.name(a.name)} too? Write “${a.word} is ${s.name(a.name)}”, or give ${s.name(a.name)} a clause of its own: “${a.word} ${s.example1(a.prop, a.name)}”.`,
+    zh: (a, s) => `是说它就是${s.name(a.name)}，还是说${s.name(a.name)}也这样？前一种写“${a.word}是${s.name(a.name)}”，后一种把${s.name(a.name)}的话说全：“${a.word}${s.example1(a.prop, a.name)}”。`,
   },
   'with-whom': {
     ref: '3.24',
@@ -550,6 +577,11 @@ const TEXTS: Record<string, Text> = {
     ref: '2.0141',
     en: (a) => (a.date ? 'An older date is an earlier one. For dates write “earlier than” or “later than”.' : '“Older” and “younger” are for lengths of time. For other numbers write “more than” or “less than”.'),
     zh: (a) => (a.date ? '日子 older，是更早，不是更晚。说日期，写 earlier than、later than。' : 'older、younger 说的是时间长短；别的数用 more than、less than。'),
+  },
+  'none-own': {
+    ref: '3.24',
+    en: (a, s) => `Is it about the ${s.nouns(a.noun)} that no ${s.noun(a.who)} has anything to do with, or does it say that there is no ${s.noun(a.who)} whose ${s.nouns(a.noun)} are all like that? Write “every ${s.noun(a.noun)} that no ${s.noun(a.who)} …”, or “there is no ${s.noun(a.who)} A such that every ${s.noun(a.noun)} that A …”.`,
+    zh: (a, s) => `是说跟哪个${s.noun(a.who)}都不沾边的那些${s.noun(a.noun)}都这样；还是说，没有哪个${s.noun(a.who)}，他的${s.noun(a.noun)}全都这样？前一种写“每个没有${s.noun(a.who)}……的${s.noun(a.noun)}都……”，后一种写“没有任何${s.noun(a.who)}甲使得甲……的${s.noun(a.noun)}都……”。`,
   },
   'date-word': {
     ref: '2.0141',
@@ -613,8 +645,8 @@ const TEXTS: Record<string, Text> = {
   },
   'never-kind': {
     ref: '4.461',
-    en: (a, s) => `${cap(s.type(a.type))} is never ${s.a({ kind: a.kind })}, so this says nothing.`,
-    zh: (a, s) => `${s.type(a.type)}不会是${s.a({ kind: a.kind })}，这话等于没说。`,
+    en: (a, s) => `${cap(s.type(a.type))} is never ${s.a({ kind: a.kind })}, so this says nothing.${a.type.k === 'num' ? ' If it is a name, put it in quotes.' : ''}`,
+    zh: (a, s) => `${s.type(a.type)}不会是${s.a({ kind: a.kind })}，这话等于没说。${a.type.k === 'num' ? '要是个名字，就用「」括起来。' : ''}`,
   },
   'always-kind': {
     ref: '4.461',

@@ -121,7 +121,7 @@ A unit is part of the meaning: 30 is not 30 days. Seconds, minutes, hours, days 
 ```
 
 `before`、`after`、`later than` / 早于、晚于，说的是日子。几天、多少钱，用“超过”“低于”。
-`before`, `after` and `later than` are for dates. For days or money, write `more than` or `less than`.
+`before`, `after` and `later than` are for dates. For days or money, write `more than` or `less than`. `Older` is for lengths of time only: an older date is an earlier one.
 
 **2.4** 给一个值起名字。
 A value can be given a name.
@@ -191,6 +191,9 @@ If an order is damaged and an order is refundable, then Ann is a member.
 **3.2** 说多少：`every`、`no`、`at least 3`、`at most`、`exactly`、`more than`、`fewer than`。先说的管得宽。`all orders` / 所有订单和 `every order` / 每个订单是一回事；说到总额、一共几个，“所有”也可能是合在一起算，就会问。
 How many: `every`, `no`, `at least 3`, `at most`, `exactly`, `more than`, `fewer than`. What is said first reaches further. `all orders` is the same as `every order`; where it could also mean all of them together (their total, how many between them), you are asked.
 
+数的是有几样东西，不是做了几遍：“推荐超过 2 次”不收。要数次数，先把每一次当成一样东西（“付款是一种事物”）。
+Only things are counted, not how often something was done. To count occasions, make each one a thing (“a payment is a kind of thing”).
+
 ```tractatus
 Every order that is damaged is refundable. = 每个损坏的订单都是可退款的。
 No customer who places at least 3 orders refers Bob. = 任何提交至少 3 个订单的顾客都没有推荐小博。
@@ -231,8 +234,8 @@ When one sentence counts two things, the second must say in full which ones it c
 **3.23** “有”没说两者是什么关系，所以“每个顾客都有 3 个订单”不收：写出动词。世上有没有这样东西，英文写 `there is`；中文写“有、没有”，前面已经说到了谁，就写“存在、不存在”，因为中文的主语可以省，“且没有任何订单”听着也像是那一位没有。
 “Has” does not say how the two are related, so “every customer has 3 orders” is not accepted: write the verb. For whether there are any at all, English writes `there is`. Chinese writes 有 or 没有, and once somebody has been mentioned 存在 or 不存在, because a Chinese clause can leave its subject out and 没有任何订单 would also sound like that person having none.
 
-“有”说的是有那么一个，“都”说的是好几个全都。两个字碰在一句话里（“有顾客提交的订单都延误”），是有那么一位，他的那些都延误，还是凡是有人提交的都延误？不收。
-有 says there is one, 都 says all of several. Where both turn up (有顾客提交的订单都延误) it could be one customer whose orders are all late, or every order that anybody has placed, so it is refused.
+“有”说的是有那么一个，“都”说的是好几个全都。两个字碰在一句话里（“有顾客提交的订单都延误”），是有那么一位，他的那些都延误，还是凡是有人提交的都延误？不收。“没有顾客提交的订单都延误”也一样：是没人提交的那些，还是没有哪位顾客，他的都延误？
+有 says there is one, 都 says all of several. Where both turn up (有顾客提交的订单都延误) it could be one customer whose orders are all late, or every order that anybody has placed, so it is refused; and so is 没有顾客提交的订单都延误.
 
 ```tractatus
 If there are at least 2 orders that are damaged, then Ann is a member. = 如果有至少 2 个损坏的订单，则小安是会员。
@@ -295,6 +298,9 @@ In order: exactly 1 or at least 1; 2 orders each, or 2 between them; each custom
 **3.3** 条件用 `and` / `且` 或 `or` / `或` 连接；`or` 包括两样都有。两种混用时，用括号或逐条列出。英文里每个 `that`、`who`、`whose` 自成一段，段里的 `or` 不会管到段外，可以直接写。
 Conditions are joined by `and` or `or` (which includes both). To mix them, use brackets or a list. In a relative clause, each `that`, `who` or `whose` makes a group of its own, so an `or` inside it stays inside.
 
+`or` 后面光跟着一个名字（“if O1 is late or O2”），是说 O1 就是 O2，还是说 O2 也延误？不收。前一种写 `or is O2`，后一种写 `or O2 is late`。
+A bare name after `or` is refused: in “if O1 is late or O2”, is O1 the same as O2, or is O2 late too? Write `or is O2`, or `or O2 is late`.
+
 ```tractatus
 If an order's status is paid and (the order is damaged or the order's total is less than 5 SGD), then the order is refundable.
 If an order is damaged or the order's total is less than 5 SGD, then the order is refundable.
@@ -339,8 +345,8 @@ Every damaged order Ann places is refundable. = 每个小安提交的损坏订�
 Every order whose total is at least 5 SGD and at most 10 SGD is refundable. = 每个总额不低于 5 新元且不超过 10 新元的订单都是可退款的。
 ```
 
-“the boss of an employee who is a manager”“是主管的员工的上级”：当主管的是这位员工，还是他的上级？词的种类定得下来（“延误的订单的买家”，延误的只能是订单），就照收；定不下来，就不收。`who` 说的是人：“every customer who places an order who is late”里，`who` 紧跟着的是订单，说的却只能是顾客，挂错了地方，也不收。
-In “the boss of an employee who is a manager”, who is the manager? Where the kinds of things settle it (“the buyer of an order that is late”: only an order can be late) the sentence is accepted; where they do not, it is refused. `Who` is for people: in “every customer who places an order who is late” it stands right after the order and can only mean the customer, so it hangs in the wrong place and is refused too.
+“the boss of an employee who is a manager”“是主管的员工的上级”：当主管的是这位员工，还是他的上级？词的种类定得下来（“延误的订单的买家”，延误的只能是订单），就照收；定不下来，就不收。`who` 说的是人：“every customer who places an order who is late”里，`who` 紧跟着的是订单，说的却只能是顾客，挂错了地方，也不收。`with …` 跟在一个名字后面（“Ann refers Bob with a limit of 5 SGD”），是谁的额度也说不清。
+In “the boss of an employee who is a manager”, who is the manager? Where the kinds of things settle it (“the buyer of an order that is late”: only an order can be late) the sentence is accepted; where they do not, it is refused. `Who` is for people: in “every customer who places an order who is late” it stands right after the order and can only mean the customer, so it hangs in the wrong place and is refused too. So is `with …` after a name: in “if Ann refers Bob with a limit of 5 SGD”, whose limit is it?
 
 **3.41** 被动的说法，只要说出了是谁做的，和主动的是一回事；没说是谁，就不收。
 A passive that names the doer says the same as the active. One that leaves the doer out is not accepted.
@@ -463,8 +469,8 @@ No customer may place damaged orders. = 任何顾客都不得提交损坏的订�
 Ann must not place O1 or O2, unless Ann is a member. = 小安不得提交 O1 或 O2，除非小安是会员。
 ```
 
-禁止的事，说的是随便哪一个，前面提到过的那个也算：`must not refer a member` 就是一个会员都不得推荐。所以这里的名词前面不写“任何”也行，“或”连着的是样样都不许；“和”还可能是“不许两样都有”，不收。只有一种例外：连它也算，这句话就自己打自己（提交了一个订单的，不得提交订单；如果小安提交 O1，则任何顾客都不得提交 O1），这时说的是别的。看不出是别的哪些的不收：“如果小安提交某订单，则任何顾客都不得提交任何订单”，不许的是别的顾客，还是别的订单？不要求的事不用写：`No customer must …`“没有顾客必须……”只是说没有这个要求，不收。
-A prohibition is about any of them, the one mentioned before included: `must not refer a member` means no member at all. So the noun may stand bare here, and `or` rules out each of them; `and` could also mean “not both” and is not accepted. There is one exception: if counting it in would make the sentence defeat itself (whoever places an order must not place an order; if Ann places O1, then no customer may place O1), it is about the others. Where it is not clear which others, it is not accepted: “if Ann places an order, then no customer may place an order” could leave out the other customers or the other orders. What is not required needs no sentence: `No customer must …` only says that nothing requires it, and is not accepted.
+禁止的事，说的是随便哪一个，前面提到过的那个也算：`must not refer a member` 就是一个会员都不得推荐。所以这里的名词前面不写“任何”也行，“或”连着的是样样都不许；“和”还可能是“不许两样都有”，不收。只有一种例外：连它也算，这句话就自己打自己（提交了一个订单的，不得提交订单；如果小安提交 O1，则任何顾客都不得提交 O1），这时说的是别的。看不出是别的哪些的不收：“如果小安提交某订单，则任何顾客都不得提交任何订单”，不许的是别的顾客，还是别的订单？“如果某顾客提交 O1，则任何会员都不得提交 O1”，提交的那位要是会员，算不算他？不要求的事不用写：`No customer must …`“没有顾客必须……”只是说没有这个要求，不收。
+A prohibition is about any of them, the one mentioned before included: `must not refer a member` means no member at all. So the noun may stand bare here, and `or` rules out each of them; `and` could also mean “not both” and is not accepted. There is one exception: if counting it in would make the sentence defeat itself (whoever places an order must not place an order; if Ann places O1, then no customer may place O1), it is about the others. Where it is not clear which others, it is not accepted: “if Ann places an order, then no customer may place an order” could leave out the other customers or the other orders; and in “if a customer places O1, then no member may place O1”, does it count the one who did, if they are a member? What is not required needs no sentence: `No customer must …` only says that nothing requires it, and is not accepted.
 
 **4.4** 吩咐：直接用动词开头。`After you …` / `在你……之后` 规定先后。
 Commands start with the verb. `After you …` puts them in order.
@@ -478,6 +484,9 @@ Thank Ann and do not refund O1. = 感谢小安，且不要为 O1 退款。
 
 `Do not A and B`“不要甲且乙”听不出“不要”管到哪里，不收；要做的先说，不要做的后说。
 In `do not A and B` it is unclear how far the “not” reaches; say first what to do, then what not to do.
+
+“之后”等的是做成了什么。“在你为至多 1 个订单退款之后”，什么也没做就已经成立了，等不出先后来，不收。
+`After you …` waits for something to have been done. “After you refund at most 1 order” holds before you have done anything, so it is refused.
 
 **4.5** 没说死的话不能断言：有那么一个、两样里有一样、不超过某数。作为条件和要求都可以。
 What leaves something open cannot be asserted: that there is some order, that one of two things is so, that a value is below a bound. As a condition or a requirement it is fine.
@@ -496,8 +505,8 @@ Refund an order that is damaged.
 **5.1** 还没有任何事实，就检查每两条规则会不会撞上。报出来的每一处都给出一个情形，并且真的在引擎里撞过一次：不会误报。没报出来不等于证明了没有。
 Before there are any facts, every pair of rules is checked for a clash. Each clash comes with a situation that was really run and really clashed, so there are no false alarms. Silence is not a proof that there is none.
 
-**5.11** 要求也会打架：一条要，一条不许；一条至少 3 个，一条至多 2 个；一条不低于租金的两倍，一条不超过 3000。一条要，一句话明说了不是，也一样。人人都必须批准，却只许 2 个人批准，也做不到。只要有一种情形，怎么做都不能把它们都做到，就报出来。
-Requirements can also be at odds: one demands what the other forbids, one wants at least 3 and the other at most 2, one at least twice the rent and the other at most 3000; or one demands what another sentence says is not so; or everyone must approve while at most 2 may. If there is a situation in which nothing would satisfy them all, they are reported.
+**5.11** 要求也会打架：一条要，一条不许；一条至少 3 个，一条至多 2 个；一条不低于租金的两倍，一条不超过 3000。一条要，一条规则明说了不是，也一样（只是眼下的事实对不上，那叫没做到，不叫打架）。人人都必须批准，却只许 2 个人批准，也做不到。只要有一种情形，怎么做都不能把它们都做到，就报出来。
+Requirements can also be at odds: one demands what the other forbids, one wants at least 3 and the other at most 2, one at least twice the rent and the other at most 3000; or one demands what another rule says is not so (where only the facts of the moment fall short, the demand is unmet, not at odds); or everyone must approve while at most 2 may. If there is a situation in which nothing would satisfy them all, they are reported.
 
 **5.111** 有时几句凑在一起才看得出来：Ann 必须批准，Bob 必须批准，却至多 1 个人批准；股票至少六成，债券至少三成，现金至少两成，加起来又得正好是全部。最多看到五句。
 Sometimes it takes several sentences to see it: Ann must approve, Bob must approve, and at most 1 person may; at least 60% in equities, 30% in bonds and 20% in cash, and the three must add up to the whole. Up to five sentences are looked at together.
@@ -517,8 +526,8 @@ A thing that is and is not so, an attribute with two values, a requirement not m
 **5.21** 缺了数，靠它才定得下来的事就说看不出来，并说出缺的是哪一个：员工的月薪少给一个，“月薪之和超过 30000 元吗”就答“看不出来”。“除非申请的金额不超过 1000 元，不得批准”，金额没给，批准的人违没违反，也看不出来，不会就当他没违反，也不会冤枉他。要求做没做到看不出来，就先不动手；只是某一件该不该做看不出来，别的照做。
 When a number is missing, whatever turns on it cannot be told, and the missing one is named. With one salary not given, “is the sum more than 30000?” is answered “Cannot be told”. If nobody may approve a request unless its amount is at most 1000 and the amount is not given, then whether the approval broke the rule cannot be told: nobody is cleared, and nobody is accused. While a requirement cannot be told, nothing is carried out; if only one action cannot be told, the others go ahead.
 
-**5.211** 说看不出来是有凭据的：把缺的数补上不同的，真的算过，结果真的不同。怎么补都一样，就照那个答。没给的是哪一位（主管是谁），补的就是说到过的那几位：只有一位可以是，就是他。
-“Cannot be told” is not a shrug: the missing number was filled in both ways and the outcome really differed. If it comes out the same however it is filled in, that is the answer. When what is missing is a who, everyone mentioned is tried: if only one of them could be it, it is that one.
+**5.211** 说看不出来是有凭据的：把缺的数补上不同的，真的算过，结果真的不同。怎么补都一样，就照那个答。没给的是哪一位（主管是谁），补的就是说到过的那几位：只有一位可以是，或者别的都明说了不是，就是他。
+“Cannot be told” is not a shrug: the missing number was filled in both ways and the outcome really differed. If it comes out the same however it is filled in, that is the answer. When what is missing is a who, everyone mentioned is tried: if only one of them could be it, or the text rules out all the others, it is that one.
 
 **5.3** 靠自己不成立才成立的规则不是话（3.332）。条件互相打架、永远用不上的规则，会被指出来（4.461）。
 A rule that rests on its own denial says nothing (3.332). A rule whose conditions can never all hold is pointed out (4.461).

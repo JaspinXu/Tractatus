@@ -453,14 +453,15 @@ const vp1 = (form: VForm): P<Cond> => rule(`en.VP1.${form}`, () => alt(verb(form
  * “every order that is late and O1”里，O1 是另外一样东西，不是说这个订单“就是 O1”。
  * “approved by 2 managers or Eve”也一样：后面的 Eve 接着 by，不是说订单就是她。
  */
-const apposed = (c: Cond): boolean => (c.t === 'and' || c.t === 'or') && c.xs.some((x, i) => {
+const apposed = (c: Cond): boolean => (c.t === 'and' || c.t === 'or' || c.t === 'mixed') && c.xs.some((x, i) => {
   const before = c.xs[i - 1];
   if (!i || x.t !== 'cmp' || x.op !== '=') return false;
-  const named = x.b.t === 'name' || x.b.t === 'ref';
+  // must not be a member or Bob and Ann：连着两个名字也一样
+  const named = x.b.t === 'name' || x.b.t === 'ref' || (x.b.t === 'list' && !!x.tacit);
   if (before.t === 'cmp') return false;
   if (before.t === 'pred' && before.args.length > 1) return named || x.b.t === 'attr';
   // is late or O2：是说它就是 O2，还是说 O2 也延误？
-  return named && (c.t === 'and' || !!x.tacit);
+  return named && (c.t !== 'or' || !!x.tacit);
 });
 /** does not place O1 or refer Bob / is not damaged or late：后面的动词没有自己的 not，前面那个管不管得到，有两说。 */
 const parallel = (form: VForm): P<Cond> => only(chain(vp1(form), conj), (c) => (c.t === 'and' || c.t === 'or') && !apposed(c));

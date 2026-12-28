@@ -373,6 +373,14 @@ class Expand {
 
   /** 一个主语，几个谓语。 */
   private apply(c: Extract<Cond, { t: 'apply' }>, pos: Pos): V<Cond>[] {
+    // 如果某顾客的担保人是小安且是会员：是会员的是小安，还是这位顾客？
+    if (c.body.t === 'and' && c.body.shift && c.subj.t === 'attr') {
+      const [first, ...rest] = c.body.xs;
+      const owner = root(c.subj);
+      const kind = kindBy(owner, this.lex);
+      const { type } = this.lex.attrs.get(c.subj.attr)!;
+      if (first.t === 'cmp' && first.op === '=' && first.b.t === 'name' && kind && ['new', 'ref', 'each'].includes(owner.t) && type.k === 'obj' && rest.some((y) => this.suits(y, kind) && this.suits(y, type.kind))) throw new Fault('who-half', { noun: (owner as Partial<Full>).noun ?? { kind } });
+    }
     const r = root(c.subj);
     // No customer may both refer neither Ann nor Bob and place O1：和 may refer neither 一样，绕了两层
     if ((r.t === 'none' || r.t === 'notall') && neither(c.body)) throw new Fault('list-mixed');
@@ -746,6 +754,8 @@ class Expand {
       }
       // 小安或小博不是会员、Both Ann and Bob are not members：两个都不是，还是有一个不是？
       if (neg && (op === 'or' || said === 'both')) return again('list-not', apiece('and'), apiece('or'));
+      // O1 或 O2 的总额没有超过 100：两个都没有，还是有一个没有？
+      if (op === 'or' && c.t === 'cmp' && (c.not || c.flipped || c.nay)) return again('list-not', apiece('and'), apiece('or'));
       // 小安和小博提交的订单：两人都提交的，还是有一人提交就算？
       return op === 'and' && !said && xs.some((x, i) => i > 0 && x.t === 'gap') ? again('list-both', apiece('and'), apiece('or')) : this.cond(apiece(op), pos);
     }
@@ -1129,6 +1139,8 @@ function aboutWhom(ast: RuleAst | AskAst, lex: Words): void {
     if (x.t === 'attr' && r.t === 'howmany' && lex.attrs.get(x.attr)!.type.k === 'obj') throw new Fault('count-what', { attr: x.attr, noun: r.noun, n: '2' });
   }
   JSON.stringify(ast, (_, x) => {
+    if (x?.double) throw new Fault('one-fold');
+    if (x?.t === 'agg' && x.shared) throw new Fault('or-total', { noun: x.noun });
     // Ann and Bob are O1's buyer and O2's buyer：谁对谁？
     if (x?.t === 'apply' && x.subj.t === 'list' && x.subj.op === 'and' && !x.subj.all && !x.subj.none && x.body.t === 'and' && x.body.xs.every((c: Cond) => c.t === 'cmp' && c.op === '=') && x.body.xs.some((c: Cond, i: number) => i > 0 && c.t === 'cmp' && c.tacit)) throw new Fault('respectively');
     // is O1's buyer and Bob：一样东西不会同时是两样
@@ -1145,7 +1157,22 @@ function aboutWhom(ast: RuleAst | AskAst, lex: Words): void {
     if (xs.some((c) => c.who && !lex.animate(about1(c)))) throw new Fault('who-thing', { noun });
     if (xs.some((c) => c.murky)) throw new Fault('not-what', { noun });
     const some = x.t === 'each' ? xs.find((c) => c.there && c.led) : undefined;
-    if (some?.t === 'pred') throw new Fault('there-own', { noun, who: (root(some.args[0]) as Full).noun, pred: some.pred, neg: some.neg });
+    // 没有顾客提交的订单都延误：没人提交的那些都这样，还是没有哪位顾客，他的都这样？
+    if (some?.t === 'pred') throw new Fault(some.neg && root(some.args[0]).t !== 'count' ? 'none-own' : 'there-own', { noun, who: (root(some.args[0]) as Full).noun });
+    return x;
+  });
+}
+
+/** 如果某顾客提交某订单且每个订单都是损坏的：是他提交的每一个，还是世上的每一个？ */
+function allWhose(ast: RuleAst | AskAst): void {
+  JSON.stringify(ast, (_, x) => {
+    if (x?.t !== 'and') return x;
+    const seen = new Set<Id>();
+    for (const c of x.xs as Cond[]) {
+      const s = c.t === 'apply' ? root(c.subj) : c.t === 'there' ? undefined : fields(c).map(root)[0];
+      if (s && ['each', 'none', 'notall'].includes(s.t) && !(s as Full).rel && seen.has((s as Full).noun.kind)) throw new Fault('all-whose', { noun: (s as Full).noun });
+      if (c.t === 'pred' && c.args.length > 1) for (const y of c.args.map(root)) if (y.t === 'new' || y.t === 'count') seen.add(y.noun.kind);
+    }
     return x;
   });
 }
@@ -1215,6 +1242,7 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
   heaped(ast, lex);
   aboutWhom(ast, lex);
   withWhom(ast, lex);
+  allWhose(ast);
   whoseCount(ast);
   twice(ast, (a, b) => lex.overlap(a, b));
   const e = new Expand(ast, lex);

@@ -129,6 +129,19 @@ const eachApart: Check = (x) => {
   return at < 0 ? undefined : new Fault('each-apart', { a: x.attrBefore(at)!.v, b: x.attrs(at + 1)[0].v, or: ['或', 'or'].includes(x.toks[at].s) }, at);
 };
 
+/** if O1 is late or O2、不得是会员或小博：是说它就是 O2，还是说 O2 也延误？ */
+const bareIs: Check = (x) => {
+  const { toks, L } = x;
+  for (const [i, t] of toks.entries()) {
+    if (!['or', 'and', '或'].includes(t.s) || !i) continue;
+    const name = L.nameWords(toks, i + 1).find((h) => [',', 'then', 'unless', '则', undefined].includes(toks[h.i]?.s));
+    if (!name) continue;
+    const said = [...L.preds.values()].find((p) => p.places.length === 1 && L.verb(p, x.lang).parts.some((y) => 'lit' in y && !!y.lit && pieces(y.lit.replace(/^(?:be|是)\s*/, '').replace(/的$/, '')).at(-1)?.toLowerCase() === toks[i - 1].s));
+    if (said) return new Fault('bare-is', { name: name.v, word: t.raw, prop: said.id }, i);
+  }
+  return undefined;
+};
+
 /** 分条的一项末尾写了句号，后面的就接不上了。 */
 const listStop: Check = (x) => {
   const { toks } = x;
@@ -207,7 +220,7 @@ const needsMore: Check = (x) => {
 /** 每个公司的负债 + 该公司的或有负债都必须……：算式里说不开“每个”。 */
 const sumEvery: Check = (x) => {
   const at = x.toks.findIndex((_, i) => i <= x.far && x.has(i, ...x.pick(['every', 'any', 'no'], ['每个', '任何'])));
-  if (at < 0 || !x.toks.slice(at, x.far).some((_, i) => x.has(at + i, ...SIGNS))) return undefined;
+  if (at < 0 || !x.toks.slice(at, x.far).some((t, i) => t.k !== 'bullet' && x.has(at + i, ...SIGNS))) return undefined;
   const n = [1, 2, 3].flatMap((k) => x.nouns(at + k))[0];
   return n ? new Fault('quantified-sum', { noun: n.v }, at) : undefined;
 };
@@ -793,7 +806,7 @@ const hasOf: Check = (x) => {
 };
 
 /** 按这个次序去找，头一个找到的就是要说的。 */
-const BOTH: Check[] = [strayJoin, oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, mixedSum, sumEvery, sayHas, hasWho, hasOf, idiom, needsMore, commaAnd, listPlace, listHead, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, valueWord, ofWhat];
+const BOTH: Check[] = [strayJoin, oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, bareIs, listStop, notAsked, conduct, mixedSum, sumEvery, sayHas, hasWho, hasOf, idiom, needsMore, commaAnd, listPlace, listHead, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, valueWord, ofWhat];
 const CHECKS: Record<Lang, Check[]> = {
   en: [...BOTH, dative, forEvery, wordsEn, theOne, missing],
   zh: [fixedWords, oddFigure, ...BOTH, otherPrep, wordsZh, objectFirst, byWhom, oneWay, missing, sayIs, unknownZh],

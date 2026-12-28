@@ -212,7 +212,8 @@ const part: P<NP> = rule('zh.PART', () => alt<NP>(
   // O1 的总额的 10% 的一半
   seq([alt(whole1, part), kw('的'), alt(seq([number, kw('%')], (n) => n), seq([kw('百分之'), number], (_, n) => n))], (of, _, n) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of })),
   seq([alt(whole1, part), kw('的一半')], (of) => ({ t: 'part', n: '1/2', of })),
-  seq([whole1, kw('的'), number, kw('倍')], (of, _, n) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: exact(n) } }, of] })),
+  // “……的一倍”是它这么多，还是多出一倍来？问（double），不收
+  seq([whole1, kw('的'), number, kw('倍')], (of, _, n) => ({ t: 'calc', op: '*', ...(exact(n) === '1' && { double: true }), xs: [{ t: 'lit', v: { t: 'num', n: exact(n) } }, of] })),
 ));
 const SIGNS = { '+': words('+', '加', '加上'), '-': words('-', '减', '减去'), '*': words('*', '乘以'), '/': words('/', '除以') };
 /**
@@ -401,8 +402,11 @@ const tally: P<Cond> = alt<Cond>(
   // 至少有 5 个
   seq([(c: Ctx, i: number) => ADVERB(c, i), kw('有'), number, CL], (op, _, n): Cond => ({ t: 'cmp', op, a: gap, b: { t: 'lit', v: { t: 'num', n: exact(n) } } })),
 );
-/** 小安提交的订单超过 5 个：说的是它们的数量。都：各人各算各的。 */
-const howMany = (n: NounPhrase, all: unknown, c: Cond): Cond => attach({ t: 'agg', op: 'number', ...n, ...(!n.rel && { bare: true }) }, c, !!all);
+/**
+ * 小安提交的订单超过 5 个：说的是它们的数量。都：各人各算各的。
+ * 小安或小博提交的订单不得超过 5 个：两人加起来，还是一人 5 个？说“订单的数量”就是一个数。
+ */
+const howMany = (n: NounPhrase, all: unknown, c: Cond): Cond => attach({ t: 'agg', op: 'number', ...n, ...(!n.rel && { bare: true }), ...(n.rel?.t === 'pred' && n.rel.args.some((x) => x.t === 'list' && x.op === 'or') && { shared: true }) }, c, !!all);
 /** 小安提交的订单不得超过 2 个订单：后面再说一遍是什么，还是一回事。 */
 const tallied = <T>(p: P<Cond>, f: (n: NounPhrase, all: unknown, c: Cond) => T): P<T> =>
   map(only(seq([Ns, opt(ALL), p, opt(noun)], (n, a, c, again) => ({ n, a, c, again })), (x) => !x.again || (x.again.kind === x.n.noun.kind && x.again.prop === x.n.noun.prop)), (x) => f(x.n, x.a, x.c));
@@ -418,7 +422,7 @@ const copula: P<Cond> = alt<Cond>(
   ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => {
     const no = notWord(w);
     // 不超过 O1 或 O2 的总额：两个都不超过，还是不超过其中一个就行？
-    return { t: 'cmp', op, a: gap, b: no ? every(b) : b, ...(no && root(b).t === 'list' && { flipped: true }), ...denying(w), ...dated(w) };
+    return { t: 'cmp', op, a: gap, b: no ? every(b) : b, ...(no && { nay: true }), ...(no && root(b).t === 'list' && { flipped: true }), ...denying(w), ...dated(w) };
   })),
   // 订单的数量超过 5 个
   tally,
@@ -505,7 +509,7 @@ const passive: P<Cond> = rule('zh.PASSIVE', () => {
     }),
     seq([words('没有被', '没被', '未被', '不被'), by], (_, c) => negate(c)!),
     // 没有员工批准
-    seq([words('没有任何', '没有一个', '没有'), only(by, (c) => c.t === 'pred' && c.args[0].t === 'new' && c.args[0].some === 'bare' && !c.neg)], (_, c) => negate(c)!),
+    seq([words('没有任何', '没有一个', '没有'), only(by, (c) => c.t === 'pred' && c.args[0].t === 'new' && c.args[0].some === 'bare' && !c.neg)], (_, c) => ({ ...negate(c)!, there: true }) as Cond),
   );
 });
 /** 是损坏的订单 / 是推荐小安的顾客 */
@@ -539,7 +543,7 @@ const stray = (c: Cond): boolean => c.t === 'or' && c.xs.some((x, i) => {
   return i > 0 && x.t === 'cmp' && x.op === '=' && x.a.t === 'gap' && !(before.t === 'cmp' && ['=', '!='].includes(before.op)) && (x.b.t === 'name' || before.t === 'cmp');
 });
 /** 小安提交某订单且延误：延误的是小安，还是那个订单？中文的后半句可以省掉主语，是哪一个留给 readings.ts 去看。 */
-const shift = (c: Cond): Cond => (c.t === 'and' && c.xs.slice(0, -1).some((x) => x.t === 'pred' && !x.neg && x.args.length > 1) ? { ...c, shift: true } : c);
+const shift = (c: Cond): Cond => (c.t === 'and' && c.xs.slice(0, -1).some((x, i) => (x.t === 'pred' && !x.neg && x.args.length > 1) || (!i && x.t === 'cmp' && x.op === '=' && x.b.t === 'name')) ? { ...c, shift: true } : c);
 const phrase = (c: Cond): Cond => shift(spread(c));
 /** 是会员或学生且推荐小安：先算哪个？ */
 const knotted = only(map(only(chain(alt(vp1, shared), conj), (c) => !stray(c)), tangled), (c) => c !== null) as P<Cond>;

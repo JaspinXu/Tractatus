@@ -300,6 +300,11 @@ export const READINGS: [text: string, readings: string[]][] = [
 
 /** 看着像歧义，其实只有一种读得通：照常收下。 */
 export const FINE: [text: string, same: string][] = [
+  // 把除外的、说的是哪些都写出来，就只有一个意思
+  ['If customer A places O1, then no member who is not A may place O1.', '如果顾客甲提交 O1，则任何不是甲的会员都不得提交 O1。'],
+  ['如果每个订单都是损坏的，且某顾客提交某订单，则为 O1 退款。', 'If every order is damaged and a customer places an order, then refund O1.'],
+  ['小安或 Bob 提交的订单的数量不得超过 5。', 'The number of orders that Ann or Bob places must be at most 5.'],
+  ['如果某顾客的担保人是会员且推荐小安，则为 O1 退款。', "If a customer's sponsor is a member and the sponsor refers Ann, then refund O1."],
   // 有自己的 is，就看得清说的是谁
   ['If O1 is late or is O2, then Bob is a member.', 'If any of these holds:\n- O1 is late\n- O1 is O2\nthen Bob is a member.'],
   ["If Ann is O1's buyer or Bob, then Ann is a member.", "If Ann is O1's buyer or Ann is Bob, then Ann is a member."],
@@ -530,7 +535,7 @@ export const FINE: [text: string, same: string][] = [
   // “该顾客”只能是各自的那一位
   ['每个顾客提交的订单的数量不得超过该顾客推荐的顾客的数量。', 'For every customer, the number of orders that the customer places must be at most the number of customers that the customer refers.'],
   // “没有……都……”不成话，所以只剩一种
-  ['没有顾客提交的订单都是可退款的。', 'Every order that no customer places is refundable.'],
+  ['每个没有顾客提交的订单都是可退款的。', 'Every order that no customer places is refundable.'],
   ['顾客没有提交的订单都是可退款的。', 'Every order that no customer places is refundable.'],
   ['Do not refund an order that is late.', 'If an order is late, then do not refund the order.'],
   ['If a customer places an order whose total is more than 1 SGD, then the customer is a member.', "If a customer places an order and the order's total is more than 1 SGD, then the customer is a member."],
@@ -612,10 +617,33 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   // 没有提交过订单的顾客，也得有一个吗？
   ['At least 1 order that a customer places must be offered to the customer by Marina.', 'count-per'],
   ['Marina must offer at least 2 orders that a customer places to the customer.', 'count-per'],
+  // 两个名字的动词后面又说 both；whose 问的是人
+  ['If O1 and O2 are both late, then refund O1.', 'phrase'],
+  ['Whose buyer is Ann?', 'cannot-read'],
+  ['Refund O1 as long as Ann is a member.', 'phrase'],
+  // must not be a member or Bob and Ann：连着两个名字也一样
+  ['Ann must not be a member or Bob and Ann and Bob must place at least 2 orders.', 'and-or-mix'],
+  // 提交了 O1 的那位要是会员，算不算他？
+  ['如果某顾客提交 O1，则任何会员都不得提交 O1。', 'bars-some'],
+  ['If Ann places O1, then no gold customer may place O1.', 'bars-some'],
+  // 一倍：一样多，还是多出一倍来？
+  ['任何订单的总额都不得超过 O1 的总额的一倍。', 'one-fold'],
+  // 他提交的每个，还是世上的每个？
+  ['如果某顾客提交某订单且每个订单都是损坏的，则为 O1 退款。', 'all-whose'],
+  ['If a customer places at least 1 order and every order is damaged, then refund O1.', 'all-whose'],
+  // 是会员的是小安，还是这位顾客？
+  ['如果某顾客的担保人是小安且是会员，则为 O1 退款。', 'who-half'],
+  // 合在一起数，还是一人一份？
+  ['小安或 Bob 提交的订单不得超过 5 个。', 'or-total'],
+  // 两个都没超过，还是有一个没超过？
+  ['如果 O1 或 O2 的总额不超过 100 新元，则为 O1 退款。', 'many-senses'],
+  ['If the total of O1 or O2 is not more than 100 SGD, then refund O1.', 'many-senses'],
   // 前面的 is 管到 O2 吗：是说 O1 就是 O2，还是说 O2 也延误？
-  ['O1 must not be late or O2.', 'phrase'],
-  ['Is O1 late or O2?', 'phrase'],
-  ['Ann must not be a member or Bob.', 'phrase'],
+  ['O1 must not be late or O2.', 'bare-is'],
+  ['Is O1 late or O2?', 'bare-is'],
+  ['Ann must not be a member or Bob.', 'bare-is'],
+  ['If O1 is late or O2, then Ann is a member.', 'bare-is'],
+  ['小安不得是会员或 Bob。', 'bare-is'],
   ["If Ann is O1's buyer and Bob, then Ann is a member.", 'one-thing'],
   // 两个名字对两样东西：谁对谁
   ['Ann and Bob are the buyers of O1 and O2.', 'respectively'],
@@ -646,6 +674,11 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   // 有那么一位，他的都这样；还是有人沾边的都这样
   ['如果有顾客提交的订单都延误，则小安是会员。', 'there-own'],
   ['有顾客没有提交的订单都延误。', 'there-own'],
+  // 没人提交的那些都这样，还是没有哪位顾客，他的都这样
+  ['没有顾客提交的订单都是可退款的。', 'none-own'],
+  ['如果没有顾客提交的订单都延误，则小安是会员。', 'none-own'],
+  // 同一个关系里不同的记号指不同的东西：往后指也不行
+  ['No customer may refer the customer.', 'not-itself'],
   // “有订单”说的是一个，“都”说的不止一个
   ['有订单的总额都超过 100 新元吗？', 'phrase'],
   ['如果有订单的买家都是会员，则小安是会员。', 'phrase'],

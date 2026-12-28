@@ -264,7 +264,9 @@ class Elab {
     if (!letter && !noun!.prop && (live.length || !same.some((r) => r.live))) live.push(...this.refs.filter((r) => r.live && !r.letter && !live.includes(r) && !beside?.has(r.v) && this.lex.isa(r.kind, noun!.kind)));
     // 用大类的名字指过去时，“该订单的买家”也是一位顾客
     const loose = live.length === 1 && !letter && !same.includes(live[0]) && this.roles.some((t) => { const { type } = this.lex.attrs.get(t.f)!; return type.k === 'obj' && this.lex.isa(type.kind, noun!.kind); });
-    if (live.length > 1 || loose) throw new Fault('two-referents', { noun: noun ?? live[0].noun, letter });
+    // No customer may report a customer's sponsor to the customer：是告状的那位，还是有担保人的那位？
+    const other = !letter && live.length === 1 && !!live[0].hidden && !!beside && same.some((r) => r.live && beside.has(r.v));
+    if (live.length > 1 || loose || other) throw new Fault('two-referents', { noun: noun ?? live[0].noun, letter });
     if (!live.length && beside && same.some((r) => beside.has(r.v))) throw new Fault('not-itself', { noun });
     if (!live.length) throw new Fault(same.length ? 'out-of-reach' : 'no-referent', { noun, letter, have: this.refs.filter((r) => r.live).map((r) => ({ noun: r.noun, letter: r.letter })) });
     const x: Term = { t: 'var', v: live[0].v };
@@ -500,6 +502,8 @@ class Elab {
         const order = c.order ?? c.args.map((_, i) => i);
         const args: Out[] = [];
         const beside = new Set<string>();
+        // No customer may report the customer to a customer：“a customer”提到了句首，可它和“the customer”是同一个关系里的两个记号，不会是同一位
+        for (const x of c.args) if (x.t === 'ref' && x.letter?.startsWith('~')) this.refs.filter((r) => r.letter === x.letter || r.tag === x.letter).forEach((r) => beside.add(r.v));
         for (const i of order) {
           const x = c.args[i];
           args[i] = x.t === 'ref' && !x.letter ? this.refer(x.noun, undefined, beside) : this.np(x, cx);
@@ -733,8 +737,18 @@ class Elab {
     // 写在最前面的“对于每个顾客”也一样
     for (const x of new Set([...front, ...late])) {
       const own = body.flatMap(pieces).filter((b) => !isAuto(b) && JSON.stringify(b).includes(`"v":"${x.v}"`));
+      // 如果某顾客提交 O1，则任何会员都不得提交 O1：提交了 O1 的那位要是会员，算不算他？
+      const it = JSON.stringify({ t: 'var', v: x.v });
+      if (late.includes(x)) for (const c of concls) {
+        const bar = c.f.t === 'not' && c.f.f.t === 'pred' ? c.f.f : undefined;
+        if (!bar || JSON.stringify(bar.xs[0]) !== it || met.has(JSON.stringify(bar))) continue;
+        const did = said.find((y) => JSON.stringify(y.x) !== it && this.lex.overlap(y.kind, x.kind) && met.has(JSON.stringify(bar).replaceAll(it, JSON.stringify(y.x))));
+        const apart = did && own.some((b) => b.t === 'cmp' && b.op === '!=' && JSON.stringify([b.a, b.b]).includes(JSON.stringify(did.x)));
+        if (did && !apart && !inside(x, [...own, bar]).length) throw new Fault('bars-some', { noun: x.noun ?? { kind: x.kind } });
+      }
       // 只有这一个结论把他除外：每个顾客都必须提交 O1 且不得推荐小博，小安照样得提交 O1
-      for (const c of concls) if (c.f.t === 'not' && c.f.f.t === 'pred' && JSON.stringify(c.f.f).includes(`"v":"${x.v}"`)) { const rest = inside(x, [...own, c.f.f]).map((y) => differs(x, y)); if (rest.length) c.when = and(...(c.when ? [c.when] : []), ...rest); }
+      // 条件里说的就是这件事本身（提交了它，就不得提交它），谈不上除外谁
+      for (const c of concls) if (c.f.t === 'not' && c.f.f.t === 'pred' && !met.has(JSON.stringify(c.f.f)) && JSON.stringify(c.f.f).includes(`"v":"${x.v}"`)) { const rest = inside(x, [...own, c.f.f]).map((y) => differs(x, y)); if (rest.length) c.when = and(...(c.when ? [c.when] : []), ...rest); }
     }
     // 几个结论并在一句里，“一个订单都不得提交”说在结论里头，也是这样
     const another = (f: Form): Form => {

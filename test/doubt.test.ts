@@ -251,3 +251,23 @@ Who is Kid's named nurse?`)[0], [`C${dark}`]);
   assert.deepEqual(run(`顾客是一种事物。商店是一种事物。新元是一种单位。小安是顾客。北店和南店是商店。顾客可以是会员。顾客可以是老客。顾客有常去店，是商店。顾客有余额，以新元计。
 小安是会员。余额超过 38 新元的顾客都是老客。小安不是老客。每个常去店是北店的顾客都不是会员。`)[1], []);
 });
+
+test('明说了不是的就不用再试；怎么补都要做的事，照样列出来', () => {
+  const base = `A customer is a kind of thing. An order is a kind of thing. SGD is a unit. A status is one of: draft, paid, shipped. An order has a status. A customer can be a member. An order has a total in SGD. An order has a buyer, which is a customer. You can refund an order. Ann and Bob are customers. O1 is an order.
+`;
+  const run = (text: string) => {
+    const p = compile(base + text);
+    assert.deepEqual(p.problems.map((x) => x.text), []);
+    const r = judge(p);
+    return [r.answers.map((a) => a.text), r.todo.map((a) => a.text), r.unsure.map((a) => a.text)];
+  };
+  assert.deepEqual(run("O1's buyer is not Ann. The buyer of O1 is a member. Is Ann a member? Is Bob a member? Who is O1's buyer?")[0], ['No.', 'Yes.', 'Bob.']);
+  assert.deepEqual(run("O1's status is not draft. O1's status is not paid. Is the status of O1 shipped?")[0], ['Yes.']);
+  assert.match(run("O1's status is not draft. Is the status of O1 shipped?")[0][0], /^Cannot be told/);
+  const refund = "Refund O1 if O1's total is more than 5 SGD. ";
+  assert.deepEqual(run(`${refund}Refund O1 if O1's total is at most 5 SGD.`), [[], ['Refund O1.'], []]);
+  // 正好是 5 的时候谁也没说
+  assert.deepEqual(run(`${refund}Refund O1 if O1's total is less than 5 SGD.`)[1], []);
+  // 超过 100 又不许退：不能说一定要退
+  assert.deepEqual(run(`${refund}Refund O1 if O1's total is at most 5 SGD. Do not refund O1 if O1's total is more than 100 SGD.`)[1], []);
+});

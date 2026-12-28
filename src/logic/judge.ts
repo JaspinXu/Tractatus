@@ -215,8 +215,8 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
   });
 
   const names = new Map([...p.lex.names.keys()].map((id, i) => [id, i]));
-  const todo = doing(world).filter(({ id, t }) => sureOf(markOf.todo(id, t.xs)))
-    .map(({ id, t }): Todo => ({ act: id, args: t.xs, text: at(t.why.law!.item).order(id, t.xs), item: t.why.law!.item }))
+  const todo = [...doing(world).filter(({ id, t }) => sureOf(markOf.todo(id, t.xs))).map(({ id, t }) => ({ act: id, about: t.xs, item: t.why.law!.item })), ...(unknown?.always ?? [])]
+    .map(({ act, about, item }): Todo => ({ act: act!, args: about, text: at(item).order(act!, about), item }))
     .sort((a, b) => a.item - b.item || a.args.map((x, i) => (names.get(x) ?? 0) - (names.get(b.args[i]) ?? 0)).find((d) => d) || 0);
 
   const ui = at(Math.max(0, p.items.findIndex((x) => x.sense)));
