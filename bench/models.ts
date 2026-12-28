@@ -1,7 +1,7 @@
 /**
  * 实验用的模型。命令行工具走本机已登录的账号，接口走环境变量里的密钥；这里不读也不写任何密钥文件。
  *   DEEPSEEK_API_KEY   DeepSeek 官方接口
- *   SOCLAAS_API_KEY    任何兼容 OpenAI 的接口，配 SOCLAAS_BASE_URL
+ *   QWEN_API_KEY       任何兼容 OpenAI 的接口，配 QWEN_BASE_URL
  */
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -77,7 +77,7 @@ const ALL: Model[] = [
   { name: 'Gemini 4 Neon', maker: 'Google', ask: (p) => cli('agy', () => ['--model', 'gemini-4-neon-high', '--disable-slash-commands', '-p', `${PLAIN}\n\n${p}`], '', undefined, false) },
   { name: 'DeepSeek Flash', maker: 'DeepSeek', ask: (p) => chat('https://api.deepseek.com', process.env.DEEPSEEK_API_KEY, 'deepseek-flash', p) },
   { name: 'DeepSeek V4 Pro', maker: 'DeepSeek', ask: (p) => chat('https://api.deepseek.com', process.env.DEEPSEEK_API_KEY, 'deepseek-v4-pro', p) },
-  { name: 'Qwen4 35B', maker: 'Alibaba', ask: (p) => chat(process.env.SOCLAAS_BASE_URL ?? '', process.env.SOCLAAS_API_KEY, 'qwen4:35b', p) },
+  { name: 'Qwen4 35B', maker: 'Alibaba', ask: (p) => chat(process.env.QWEN_BASE_URL ?? '', process.env.QWEN_API_KEY, 'qwen4:35b', p) },
 ];
 
 /** 先问一句最简单的；没装、没登录、额度用完的，这次不参加。only：只要名字里有这几个字的。 */

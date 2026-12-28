@@ -1,4 +1,4 @@
-/** examples/ 里的每一篇：草稿（-draft）里有说不清的话或者矛盾，定稿一处也没有；译成另一种语言再译回来，一字不差。 */
+/** examples/ 里的每一篇：草稿（-draft）里有说不清的话或者矛盾；对账的（-audit）规则没毛病，是有人没照着做；定稿一处也没有。译成另一种语言再译回来，一字不差。 */
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -14,7 +14,8 @@ for (const f of readdirSync('examples').filter((x) => x.endsWith('.tract'))) {
     if (f.includes('-draft')) assert.ok(cs.length > 0);
     else assert.deepEqual(cs.map((c) => `${c.scene} ${c.text}`), []);
     const r = judge(p);
-    assert.deepEqual([...r.clashes, ...r.broken, ...r.failed, ...r.missing].map((x) => x.text), []);
+    if (f.includes('-audit')) assert.ok(r.broken.length > 0 && r.unsure.length > 0, '该有人没照着做，也该有一笔看不出来');
+    else assert.deepEqual([...r.clashes, ...r.broken, ...r.failed, ...r.missing].map((x) => x.text), []);
     for (const lang of ['en', 'zh'] as const) {
       const q = compile(render(p, lang));
       assert.deepEqual(q.problems.map((x) => x.text), [], `译成 ${lang} 之后读不懂`);

@@ -1,0 +1,22 @@
+# Words = 词语
+
+An employee is a kind of thing. = 员工是一种事物。
+A claim is a kind of thing. = 报销单是一种事物。
+SGD is a unit. = 新元是一种单位。
+
+A claim has an amount in SGD. = 报销单有金额，以新元计。
+A claim can be pre-approved. = 报销单可以是特批的。
+An employee can approve a claim. = 员工可以批准报销单。
+
+# Rules = 规则
+
+No employee may approve a claim, unless the claim's amount is at most 1000 SGD or the claim is pre-approved.
+
+# Cases = 情形
+
+> Nobody wrote down how much C2 is for.
+Ann and Bob are employees. = 小安、小博是员工。
+C1, C2 and C3 are claims.
+C1's amount is 1200 SGD. Ann approves C1.
+Ann approves C2.
+C3's amount is 3000 SGD. C3 is pre-approved. Bob approves C3.
