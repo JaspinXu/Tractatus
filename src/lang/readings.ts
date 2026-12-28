@@ -438,6 +438,15 @@ class Expand {
     const put = (k: number, y: NP) => refill(c, xs.map((x, m) => (m === k ? reroot(x, y) : x)));
     /** 第 k 个位置“一个都没有”：否定由它来说，动词就不再否定。 */
     const zero = (k: number) => tight(neg ? negate(put(k, none(root(xs[k]) as Full)))! : put(k, none(root(xs[k]) as Full)));
+    // No customer may place every order that any customer places：随便谁提交过的都算进来，还是对每一位来说，都不许把他的全提交了？
+    const full = q[0] === 'none' ? xs.findIndex((x, k) => k > 0 && root(x).t === 'each' && !!(root(x) as Full).rel) : -1;
+    if (full > 0) {
+      const r = root(xs[full]) as Full;
+      const any = (r.rel!.t === 'and' ? r.rel!.xs : [r.rel!]).flatMap(fields).map(root).find((x): x is Extract<NP, { t: 'any' }> => x.t === 'any');
+      const letter = `~${this.letter()}`;
+      const as = (y: NP) => put(full, { ...r, rel: mapNP(r.rel!, (x) => (x === any ? y : undefined)) } as NP);
+      if (any) return again('any-own', as(one(any)), { t: 'such', all: true, noun: any.noun, letter, ...(any.rel && { when: about(any.rel, { t: 'ref', letter }) }), body: as({ t: 'ref', letter }), made: true });
+    }
     // 提交 3 个订单：正好 3 个，还是至少 3 个？
     const some = xs.findIndex(bare);
     if (some >= 0) return again('how-many', ...exactly(root(xs[some])).map((x) => put(some, x)));

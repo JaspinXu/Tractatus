@@ -183,6 +183,7 @@ const SPLIT: Record<string, Record<Lang, string>> = {
   'each-own': { en: 'each one’s own, or only what they all share?', zh: '各算各的，还是只算每个都有份的？' },
   'list-of': { en: 'does “the … of” go with each of them, or only with the nearest?', zh: '“的……”跟着名单里每一个，还是只跟着最后一个？' },
   'each-or-sum': { en: 'each one’s own, or all of them added up?', zh: '各自的，还是加在一起的？' },
+  'any-own': { en: 'those of anybody at all, or taken person by person?', zh: '随便谁的都算进来，还是一位一位地看？' },
   'over-by': { en: 'that share of it, or that much beyond it?', zh: '是它的这么多，还是比它多（少）这么多？' },
   'how-many': { en: 'exactly that many, or at least that many?', zh: '正好这么多，还是至少这么多？' },
   shift: { en: 'is the second half about the first one named, or about the one just brought in?', zh: '后半句说的是前面那位，还是刚引出来的这一位？' },

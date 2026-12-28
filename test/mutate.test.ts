@@ -187,7 +187,9 @@ for (const lang of ['en', 'zh'] as const) {
       // 结论自己就说不清的，并进来更说不清：收下了，就是悄悄丢掉了一种读法。
       // 条件说不清的另当别论：后一个结论里的“该订单”，说得出条件里的是哪一个
       const plain = lang === 'en' ? 'O1 is late' : 'O1 延误';
-      if ([a, b].some((x) => claims(rule(lang, [plain], [x])) === 'many-senses')) bad.push(`${rule(lang, [p], [a, b])}\n    有一个结论自己就有两种读法，并在一起却收下了`);
+      // 后一个结论指回前一个里的那一位（则顾客提交的订单不得超过 5 个，且该顾客是会员），前一个说的也就只能是一位一位地数
+      const back = /\bthe \w+|该/.test(b);
+      if ((back ? [b] : [a, b]).some((x) => claims(rule(lang, [plain], [x])) === 'many-senses')) bad.push(`${rule(lang, [p], [a, b])}\n    有一个结论自己就有两种读法，并在一起却收下了`);
       if (apart.some((x) => typeof x === 'string')) continue;
       const want = [...new Set(apart.flat())].sort();
       if (JSON.stringify([...new Set(joint)]) !== JSON.stringify(want)) bad.push(`${rule(lang, [p], [a, b])}\n    并着说 ${joint.join(' ; ')}\n    分开说 ${want.join(' ; ')}`);

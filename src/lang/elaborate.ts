@@ -653,6 +653,9 @@ class Elab {
       body.push(...this.introduce(x.noun, x.t === 'new' ? x.letter : undefined, x.rel, cx, vars).pre);
       if (x.t === 'new' && x.banned) banned.push(Object.assign(vars[at], { lifted: true }));
     }
+    // 从禁止的话里提到句首的，说到它之前谁也指不着：If an order is damaged or the order is late, then … no customer may place a damaged order，“the order”不是最后那个
+    const shy = this.refs.filter((x) => banned.some((y) => y.v === x.v));
+    shy.forEach((x) => { x.live = false; });
     const front = [...vars];
     // 如果小安在 1 号上某个班，则小安不得在 2 号上某个班：禁止的是随便哪个班，条件里说过的那个也算
     for (const x of banned) this.bound.add(x.v);
@@ -675,6 +678,7 @@ class Elab {
       const loose = mode === 'do' && c.t === 'pred' ? c.args.map(root).find((x) => x.t === 'new' && !(x.letter && this.refs.some((y) => y.letter === x.letter))) : undefined;
       if (loose?.t === 'new') throw new Fault('which-one', { noun: loose.noun });
       const from = vars.length;
+      shy.filter((x) => JSON.stringify(c).includes(`"letter":"${x.letter ?? x.tag}"`)).forEach((x) => { x.live = true; });
       let f = this.cond(c, { bind: vars, top: true });
       // 句子最外层的“每个 / 没有”就是对整句话说的，等于在前面写 For every …
       // 几条要求并在一句里时，简单的各归各的：小安不得提交任何订单，且小安必须是会员
@@ -799,7 +803,7 @@ class Elab {
       return [x];
     };
     const facts = body.flatMap(claimed);
-    const met = new Set(facts.map((x) => JSON.stringify(x)));
+    const met = new Set([...facts, ...body.flatMap(pieces)].map((x) => JSON.stringify(x)));
     // 条件里说的就是这件事本身（延误的不延误），谈不上除外谁
     if (body.flatMap(pieces).some((x) => JSON.stringify(x) === JSON.stringify(bar))) return;
     for (const x of facts) {

@@ -623,6 +623,16 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   // 没有提交过订单的顾客，也得有一个吗？
   ['At least 1 order that a customer places must be offered to the customer by Marina.', 'count-per'],
   ['Marina must offer at least 2 orders that a customer places to the customer.', 'count-per'],
+  // 后一条里的“损坏的订单”，前面的“该订单”指不着它
+  ['If an order is damaged or the order is late, then the order is refundable and no customer may place a damaged order.', 'two-in-one'],
+  ['如果某订单是损坏的，或该订单延误，则该订单是可退款的，且任何顾客都不得提交总额超过 100 新元的订单。', 'two-in-one'],
+  // 随便谁提交过的都算，还是一位一位地看？
+  ['No customer may place every order that any customer places.', 'many-senses'],
+  ['No shop may offer every order that any customer places to Ann.', 'many-senses'],
+  // 连提交了它的那位也算，就自己打自己
+  ['No customer may place any order that any customer places.', 'bars-itself'],
+  // 定义里混进了“可能”
+  ['你可以把订单的收据可能发给顾客。', 'odd-word'],
   // 各算各的，还是合在一起算？
   ['如果至少 1 个顾客提交的订单的数量超过 2，则小安是会员。', 'per-one'],
   ['至少 1 个顾客提交的订单的总额之和必须不超过 100 新元。', 'per-one'],
