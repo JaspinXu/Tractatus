@@ -363,7 +363,7 @@ const joint = (text: string) => clash(text).map((c) => [c.kind, c.nos.split('×'
 test('三句凑在一起才做不到：点了名的几位都要做，那边许的人数不够', () => {
   assert.deepEqual(joint(`${DESK}小叶必须批准每个贷款。
 小丁必须批准每个贷款。
-每个贷款都必须由至多 1 个审批员批准。`), [['torn', 3, '有一个贷款。', '小叶必须批准该贷款，小丁必须批准该贷款，可是又说必须有至多 1 个批准该贷款的审批员。没法同时做到。']]);
+每个贷款都必须由至多 1 个审批员批准。`), [['torn', 3, '有一个贷款。', '小叶必须批准该贷款，小丁必须批准该贷款，可是又说不得有超过 1 个批准该贷款的审批员。没法同时做到。']]);
   assert.equal(clash(`${DESK}小叶必须批准每个贷款。
 小丁必须批准每个贷款。
 每个贷款都必须由至多 1 个审批员批准。`)[0].advice, '总得放宽其中一句，放宽哪一句由你定。');
@@ -570,4 +570,18 @@ ${rule}`);
   assert.deepEqual(said("If an order's buyer is a member, then the order's buyer must place the order.\nNo customer may place an order whose buyer is a member.").map(([kind]) => kind), ['torn']);
   // 这样的规矩之间真撞上了，照样找得到
   assert.deepEqual(said("If a customer places an order, then the customer must refer the order's buyer.\nNo member may refer a customer.").map(([kind]) => kind), ['torn']);
+});
+
+test('没有条件的“不要”，和有条件的吩咐也会撞；几个比几个，个数总不会是负的', () => {
+  const said = (text: string) => {
+    const p = compile(`An order is a kind of thing. A customer is a kind of thing. A customer can place an order. An order can be late. You can thank a customer. You can refund an order. Ann and Bob are customers. O1 is an order.
+${text}`);
+    assert.deepEqual(p.problems.map((x) => x.text), []);
+    return conflicts(p).map((c) => [c.kind, c.scene]);
+  };
+  assert.deepEqual(said('If O1 is late, then thank Ann. Do not thank Ann.'), [['clash', 'O1 is late.']]);
+  assert.deepEqual(said('After you refund O1, thank Ann. Do not thank Ann.'), [['clash', 'After you refund O1.']]);
+  assert.deepEqual(said('If O1 is late, then thank Ann. Do not thank Bob.'), []);
+  assert.deepEqual(said('The number of orders that Ann places must be more than the number of orders that Bob places. Ann must not place any order.'), [['torn', 'In any case.']]);
+  assert.deepEqual(said('The number of orders that Ann places must be at least the number of orders that Bob places. Ann must not place any order.'), []);
 });

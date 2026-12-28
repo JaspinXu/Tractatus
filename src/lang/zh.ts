@@ -1341,7 +1341,7 @@ export class SayZh {
       const no = c.neg || none;
       return `${yours ? (no ? '你不得' : '你必须') : no ? '不要' : ''}${this.pattern(v.parts, denied(c, 1))}`;
     }
-    if (c.t === 'there') return c.np.t === 'none' ? `不得${this.has(c)}任何${this.full(c.np)}` : c.np.t === 'count' ? `必须${this.has(c)}${this.some(c.np)}` : c.np.t === 'new' && !c.np.letter ? `必须${this.has(c)}至少 1 个${this.full(c.np)}` : `必须满足：${this.clause(c)}`;
+    if (c.t === 'there') return c.np.t === 'none' ? `不得${this.has(c)}任何${this.full(c.np)}` : c.np.t === 'count' ? (c.np.op === '<=' && c.np.n !== '0' ? `不得${this.has(c)}${this.some({ ...c.np, op: '>' })}` : `必须${this.has(c)}${this.some(c.np)}`) : c.np.t === 'new' && !c.np.letter ? `必须${this.has(c)}至少 1 个${this.full(c.np)}` : `必须满足：${this.clause(c)}`;
     if (c.t === 'and' || c.t === 'or' || c.t === 'nor' || c.t === 'such') return `必须满足：${this.cond(c)}`;
     const s = this.subject(c);
     const body = c.t === 'apply' ? c.body : c;
@@ -1351,11 +1351,16 @@ export class SayZh {
     // 小安不得推荐任何会员
     const barred = (x: Cond): x is Extract<Cond, { t: 'pred' }> => x.t === 'pred' && !x.neg && x.args.some((a, i) => i > 0 && a.t === 'none');
     const bar = (x: Extract<Cond, { t: 'pred' }>) => `不得${this.pattern(this.lex.verb(this.lex.preds.get(x.pred)!, 'zh').parts, denied(x, 1))}`;
+    // 必须提交至多 2 个订单，听着像是非提交不可；说成不得提交超过 2 个
+    const over = (x: NP): NP => (x.t === 'count' && x.op === '<=' && x.n !== '0' ? { ...x, op: '>' } : x);
+    const capped = (x: Cond): x is Extract<Cond, { t: 'pred' }> => x.t === 'pred' && !x.neg && x.args.some((a, i) => i > 0 && over(a) !== a) && !x.args.some((a, i) => i > 0 && ['each', 'none', 'notall'].includes(root(a).t));
+    const cap = (x: Extract<Cond, { t: 'pred' }>) => `不得${this.pattern(this.lex.verb(this.lex.preds.get(x.pred)!, 'zh').parts, denied({ ...x, args: x.args.map(over) }, 1))}`;
     // 必须提交 O1 且不得推荐小安：“不”只管自己那一项
-    const duty = (x: Cond) => (isNeg(x) || unturned(x) ? `不得${this.vp(negate(x)!)}` : barred(x) ? bar(x) : `必须${this.vp(x)}`);
-    if (body.t === 'and' && body.xs.some((x) => isNeg(x) || unturned(x) || barred(x))) return glue(this.np(body.xs.every((x) => nay(x) || barred(x)) ? anyone(s) : s), `${all}${body.xs.map(duty).join('且')}`);
+    const duty = (x: Cond) => (isNeg(x) || unturned(x) ? `不得${this.vp(negate(x)!)}` : barred(x) ? bar(x) : capped(x) ? cap(x) : `必须${this.vp(x)}`);
+    if (body.t === 'and' && body.xs.some((x) => isNeg(x) || unturned(x) || barred(x) || capped(x))) return glue(this.np(body.xs.every((x) => nay(x) || barred(x)) ? anyone(s) : s), `${all}${body.xs.map(duty).join('且')}`);
     const neg = ('neg' in body && body.neg) || unturned(body);
     if (barred(body)) return glue(this.np(anyone(s)), `${all}${bar(body)}`);
+    if (capped(body)) return glue(this.np(s), `${all}${cap(body)}`);
     return glue(this.np(neg ? anyone(s) : s), `${all}${neg ? '不得' : '必须'}${this.vp(neg ? negate(body)! : body)}`);
   }
 

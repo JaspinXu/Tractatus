@@ -120,7 +120,7 @@ export const READINGS: [text: string, readings: string[]][] = [
   // 对一个人说不清的话，对每个人、对几个人说也说不清
   ['Any customer must not place every order.', ['For every customer, there must be an order that the customer does not place.', 'Every customer must place no order.']],
   ['Any customer must not place at least 2 orders.', ['For every customer, the customer must place at most 1 order.', 'For every customer, there must be at least 2 orders that the customer does not place.']],
-  ['每个顾客都不得提交至少 2 个订单。', ['对于每个顾客，该顾客必须提交至多 1 个订单。', '对于每个顾客，必须有至少 2 个该顾客没有提交的订单。']],
+  ['每个顾客都不得提交至少 2 个订单。', ['对于每个顾客，该顾客不得提交超过 1 个订单。', '对于每个顾客，必须有至少 2 个该顾客没有提交的订单。']],
   ['每个顾客都没有提交 O1 或 O2。', ['每个顾客都没有提交 O1 且没有提交 O2。', '每个顾客都没有提交 O1 或没有提交 O2。']],
   ['任何顾客都不得提交 O1 和 O2。', ['任何顾客都不得提交 O1 且不得提交 O2。', '每个顾客都必须没有提交 O1 或没有提交 O2。']],
   ['Ann and Bob must not place every order.', ['There must be an order that Ann does not place and there must be an order that Bob does not place.', 'For every order, Ann must not place the order and Bob must not place the order.']],
@@ -153,7 +153,7 @@ export const READINGS: [text: string, readings: string[]][] = [
   ['How many customers place all orders?', ['How many customers place every order?', 'How many customers place at least 1 order?']],
   // 上限配上“每个”：始终是那几个，还是各有各的
   ['No more than 2 customers may place every order.', ['There must be at most 2 customers who place every order.', 'For every order, there must be at most 2 customers who place the order.']],
-  ['不得有超过 2 个顾客提交所有订单。', ['必须有至多 2 个提交每个订单的顾客。', '对于每个订单，必须有至多 2 个提交该订单的顾客。']],
+  ['不得有超过 2 个顾客提交所有订单。', ['不得有超过 2 个提交每个订单的顾客。', '对于每个订单，不得有超过 2 个提交该订单的顾客。']],
   // 两个、一个：正好这么多，还是至少这么多
   ['If a customer places one order, then refund O1.', ['If a customer places exactly 1 order, then refund O1.', 'If a customer places at least 1 order, then refund O1.']],
   ['如果某顾客提交两个订单，则为 O1 退款。', ['如果某顾客提交恰好 2 个订单，则为 O1 退款。', '如果某顾客提交至少 2 个订单，则为 O1 退款。']],
@@ -220,7 +220,7 @@ export const READINGS: [text: string, readings: string[]][] = [
   ['Does a customer place every order?', ['Is it so that there is at least 1 customer who places every order?', 'Is it so that for every order A, at least 1 customer places A?']],
   // 不许有这么多，还是要有这么多个不……
   ['At least 2 customers must not place O1.', ['There must be at least 2 customers who do not place O1.', 'There must be at most 1 customer who places O1.']],
-  ['至少 2 个顾客不得提交任何订单。', ['必须有至少 2 个没有提交任何订单的顾客。', '必须有至多 1 个提交至少 1 个订单的顾客。']],
+  ['至少 2 个顾客不得提交任何订单。', ['必须有至少 2 个没有提交任何订单的顾客。', '不得有超过 1 个提交至少 1 个订单的顾客。']],
   ['An order is placed by neither Ann nor Bob.', ['For every order, Ann does not place the order and Bob does not place the order.', 'There is an order that Ann does not place and that Bob does not place.']],
   // 一个主语几个谓语，也一样
   ['An order is damaged and late.', ['Every order is damaged and is late.', 'There is an order that is damaged and that is late.']],
@@ -574,6 +574,11 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   ['If a shop sends O1 to Home, then no shop may send an order to Home.', 'bars-itself'],
   ['If a customer places more than 5 orders, then the customer must not place an order.', 'bars-itself'],
   ['No customer may place an order if Ann places an order.', 'bars-itself'],
+  // 条件说在“或”里、说的是个数、说的是每一个，也一样
+  ['If Ann places O1 or Bob places O2, then no customer may place O1.', 'bars-itself'],
+  ['If Ann places exactly 1 order, then no customer may place any order.', 'bars-itself'],
+  ['If the number of orders that Ann places is 1, then no customer may place any order.', 'bars-itself'],
+  ['If Ann places every order, then no customer may place an order.', 'bars-itself'],
   ['如果小安提交某订单，则任何顾客都不得提交任何订单。', 'bars-itself'],
   // 指代不能指到后面才说的
   ["If a customer places at least 2 orders, then the order's buyer must refer at least 1 member who places an order that is not damaged.", 'out-of-reach'],
@@ -1115,7 +1120,7 @@ export const SAY: [text: string, code: string, hint: string][] = [
   ['如果某顾客是会员，且有至少 3 个订单，则该顾客推荐小安。', 'has-whose', '存在至少 3 个订单'],
   ['对于每个顾客，如果有至少 3 个订单延误，则该顾客推荐小安。', 'has-whose', '该顾客提交的至少 3 个订单延误'],
   ['如果某顾客是会员，则必须有至少 3 个延误的订单。', 'has-whose', '“该顾客必须提交至少 3 个延误的订单”'],
-  ['如果某顾客是会员，则不得有超过 5 个订单延误。', 'has-whose', '“必须存在至多 5 个延误的订单”'],
+  ['如果某顾客是会员，则不得有超过 5 个订单延误。', 'has-whose', '“不得存在超过 5 个延误的订单”'],
   ['小安是会员，除非有订单延误。', 'has-whose', '小安提交的'],
   ['如果以下各项都成立：\n- 某顾客是会员\n- 没有任何订单\n则该顾客推荐小安。', 'has-whose', '该顾客没有提交任何订单'],
   ['哪些顾客是会员，且没有任何订单延误？', 'has-whose', '该顾客提交的任何订单都没有延误'],

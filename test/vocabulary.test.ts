@@ -81,7 +81,7 @@ const TAKEN: [words: string, text: string, en: string, zh: string][] = [
   [LAW, '小王是有权限的。', '小王 is 有权限.', '小王是有权限的。'],
   [LAW, '核销每个不良贷款。', '核销 every 不良贷款.', '核销每个不良贷款。'],
   // “有”是什么关系，定语里说了
-  [WARDS, '任何病房都不得有超过 2 个住在该病房的病人。', 'For every ward, there must be at most 2 patients who stay in the ward.', '对于每个病房，必须有至多 2 个住在该病房的病人。'],
+  [WARDS, '任何病房都不得有超过 2 个住在该病房的病人。', 'For every ward, there must be at most 2 patients who stay in the ward.', '对于每个病房，不得有超过 2 个住在该病房的病人。'],
   [WARDS, 'If a ward has no patient who stays in the ward, then P1 stays in the ward.', 'For every ward, if no patient stays in the ward, then P1 stays in the ward.', '对于每个病房，如果任何病人都不住在该病房，则 P1 住在该病房。'],
   [WARDS, '任何病房都不得有任何住在该病房的病人。', 'For every ward and every patient, the patient must not stay in the ward.', '对于每个病房和每个病人，该病人不得住在该病房。'],
   [WARDS, 'No ward may have any patient who stays in the ward.', 'For every ward and every patient, the patient must not stay in the ward.', '对于每个病房和每个病人，该病人不得住在该病房。'],

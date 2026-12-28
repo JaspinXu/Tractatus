@@ -17,7 +17,7 @@ import { SURFACES } from '../lang/surfaces.ts';
 import { lex as tokens } from '../lang/text.ts';
 import type { Id, Lang, Type } from '../lang/types.ts';
 import { conflicts, stops, type Conflict } from './conflict.ts';
-import { judge, type Report, type Todo } from './judge.ts';
+import { judge, staged, type Report, type Todo } from './judge.ts';
 import { dayOf, isoOf, needKey, type Need, type Told, type V } from './world.ts';
 
 export interface ToolContext {
@@ -150,8 +150,7 @@ export async function run(p: Program, tools: Tools, opts: RunOptions = {}): Prom
   const learned: Run['learned'] = [];
   const clash = conflicts(p).filter(stops);
   if (clash.length) return { report: judge(p, { told, no }), done, learned, stopped: 'unsound', conflicts: clash };
-  // 有“在你……之后”这样的话，做完一件，别的事该不该做就可能变了
-  const staged = p.items.some((x) => x.rules?.some((r) => JSON.stringify(r.body).includes('"done":true')));
+  const steps = staged(p);
   for (;;) {
     const report = judge(p, { told, no });
     const end = (more: Partial<Run> = {}): Run => ({ report, done, learned, ...more });
@@ -193,7 +192,7 @@ export async function run(p: Program, tools: Tools, opts: RunOptions = {}): Prom
       done.push(did);
       told.push({ p: t.act, xs: t.args, done: true });
       opts.onStep?.({ did });
-      if (staged) break;
+      if (steps) break;
     }
   }
 }

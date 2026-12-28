@@ -97,16 +97,30 @@ test('规则之间还有没了结的矛盾，也不动手：哪怕眼下还没�
 });
 
 test('做完一件事，世界就变了：后面的事重新看过再做', async () => {
-  // 推理链太长，规则之间的矛盾事先查不出来；动手时也不能一口气做下去
-  const steps = Array.from({ length: 9 }, (_, i) => `An order can be p${i}.`).join(' ');
-  const chain = Array.from({ length: 8 }, (_, i) => `Every order that is p${i} is p${i + 1}.`).join('\n');
-  const p = compile(`${SHIP}\n${steps}\n${chain}\nEvery order that is late is p0.\nIf an order is p8, then ship the order.`);
-  assert.deepEqual(p.problems, []);
+  // 推理链太长，规则之间的矛盾事先查不出来；动手时也不能一口气做下去。退了就不许寄，寄了就不许退，先做哪件都不行
+  const chain = (x: string) => `${Array.from({ length: 9 }, (_, i) => `An order can be ${x}${i}.`).join(' ')}\n${Array.from({ length: 8 }, (_, i) => `Every order that is ${x}${i} is ${x}${i + 1}.`).join('\n')}`;
+  const p = compile(`An order is a kind of thing. You can refund an order. You can ship an order. O1 is an order.
+${chain('p')}\n${chain('q')}
+Refund O1. Ship O1.
+After you refund an order, the order is p0. If an order is p8, then do not ship the order.
+After you ship an order, the order is q0. If an order is q8, then do not refund the order.`);
+  assert.deepEqual(p.problems.map((x) => x.text), []);
   const log: string[] = [];
   const r = await run(p, { 'refund an order': () => void log.push('refund'), 'ship an order': () => void log.push('ship') });
   assert.deepEqual(log, ['refund']);
   assert.equal(r.stopped, 'unsound');
-  assert.match(r.report.clashes[0].text, /do not ship|not ship/);
+  assert.match(r.report.clashes[0].text, /do not ship/);
+});
+
+test('先后有讲究时，先做不碍着别的那几件；做过了再说不要，不算撞上', async () => {
+  const p = compile(`An order is a kind of thing. A customer is a kind of thing. You can refund an order. You can thank a customer.
+O1 is an order. Ann is a customer.
+Refund O1. Thank Ann. After you refund O1, do not thank Ann.`);
+  assert.deepEqual(p.problems, []);
+  assert.deepEqual(judge(p).todo.map((t) => t.text), ['Thank Ann.', 'Refund O1.']);
+  const log: string[] = [];
+  const r = await run(p, { 'refund an order': () => void log.push('refund'), 'thank a customer': () => void log.push('thank') });
+  assert.deepEqual([log, r.stopped, r.report.sound], [['thank', 'refund'], undefined, true]);
 });
 
 test('缺一样工具，就停在那里，说清楚缺什么', async () => {

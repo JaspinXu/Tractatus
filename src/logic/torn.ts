@@ -664,7 +664,9 @@ class Finder {
       const parts = totals.map((x) => piles.filter((r) => x.in(r) && !empty(r)));
       const keep = piles.filter((r, i) => parts.some((x) => x.includes(r)) || (up[i] && !piles.some((_, j) => j !== i && worse(i, j) && (!worse(j, i) || j < i))));
       const sum = (ok: Test) => keep.filter(ok).reduce<Lin>((e, r) => plus(e, unknown(`@${r}`)), constant(ZERO));
-      const lines = [...cons, ...all.flatMap((x) => con(plus(sum(x.in), x.n, Rat.of(-1)), x.op)), ...keep.map((r): Con => ({ e: unknown(`@${r}`, Rat.of(-1)), op: '<=' }))];
+      // 小安的订单比小博的多：小博的有几个没说，可是个数总不会是负的
+      const some = [...new Set([...cons, ...sums.map((x) => ({ e: x.n }))].flatMap((c) => [...c.e.c.keys()]))].filter((id) => { const t = this.terms.get(id); return t?.t === 'agg' && t.op === 'number'; }).map((id): Con => ({ e: unknown(id, Rat.of(-1)), op: '<=' }));
+      const lines = [...cons, ...some, ...all.flatMap((x) => con(plus(sum(x.in), x.n, Rat.of(-1)), x.op)), ...keep.map((r): Con => ({ e: unknown(`@${r}`, Rat.of(-1)), op: '<=' }))];
       return this.open([...lines, ...totals.flatMap((x, i) => this.worth(x, parts[i], atoms))], todo);
     };
     const never = (fs: Form[][]) => fs.some((f) => !f.length);

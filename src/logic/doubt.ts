@@ -40,6 +40,8 @@ export interface Doubts {
   settled: Map<number, V[]>;
   /** 有的补法才有的那几样，差在哪一个数上。gone：怎么补都没有。怎么补都有、引擎却推不出来的，也要等那个数。 */
   marks: Map<string, { mark: Mark; gap?: Gap; gone?: true }>;
+  /** 怎么补都和文字自己说的打架：缺的是哪一个，拿哪一种补法给人看。 */
+  doomed?: { gap: Gap; told: Told[] };
 }
 
 /** 一条规则推出、要求的是什么。 */
@@ -149,7 +151,10 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
   for (const l of laws) if (l.rule.head.t === 'need' || l.rule.head.t === 'attr' || l.rule.head.neg) sources.set(l.item, [...(sources.get(l.item) ?? []), ...idsIn(l.rule)]);
   for (const a of p.lex.preds.values()) if (a.action) sources.set(a.id, [a.id]);
   const about = new Map([...[...base.answers.keys()].map((item) => [`? ${item}`, idsIn(p.items[item].sense)] as const), ...[...sources].map(([k, ids]) => [`! ${k}`, ids] as const)].map(([k, ids]) => [k, reach(ids)]));
-  for (const mine of about.values()) if (mine.length) plan(mine);
+  for (const mine of about.values()) if (mine.length) {
+    const { all, odd, every } = plan(mine);
+    if (!all.length && (odd.length > 1 || (odd.length && every)) && !out.doomed) out.doomed = { gap: slots[mine[0]].g, told: told(odd[0].pick) };
+  }
   const pool = [...new Map([...plans.values()].flatMap((x) => x.all).map((x) => [x.pick.join(), x])).values()];
   /** 自己那几种试完了，再看别处试过的。事实很多时每处只试几种，不必再翻。 */
   const more = (own: Trial[]): Trial[] => (most < 60 ? own : [...own, ...pool]);
@@ -211,11 +216,14 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
   for (const source of sources.keys()) {
     const mine = about.get(`! ${source}`)!;
     if (!mine.length) continue;
-    const { all } = plan(mine);
+    const { all, odd } = plan(mine);
     if (!all.length) continue;
     const marks = new Map([...more(all).flatMap((x) => [...x.seen.marks]), ...base.marks].filter(([, m]) => from(m) === source));
     for (const [key, mark] of marks) {
-      const gap = differ(all, (s) => s.marks.has(key), mine, mark.about) ?? (base.marks.has(key) ? undefined : waits(all[0].pick, key));
+      const has = (s: Seen) => s.marks.has(key);
+      // 为 O1 退款。不要为 O1 退款，除非它的总额超过 5 新元：总额没给，退不退就看不出来，不能只挑不打架的那几种补法
+      const apart = mark.t === 'clash' ? undefined : odd.find((x) => has(x.seen) !== has(all[0].seen));
+      const gap = differ(all, has, mine, mark.about) ?? (apart && differ([all[0], apart], has, mine, mark.about)) ?? (base.marks.has(key) ? undefined : waits(all[0].pick, key));
       if (gap) out.marks.set(key, { mark, gap });
       else if (!all[0].seen.marks.has(key)) out.marks.set(key, { mark, gone: true });
     }
@@ -276,7 +284,8 @@ export function guesses(p: Program, laws: Law[], things: Thing[], asks: Form[], 
         about.get(s.x)?.fine.push(`${s.f} ${s.val === s.x ? '*' : s.val}`);
         if (s.val !== s.x) about.get(s.val)?.fine.push(`${s.x} ${s.f}`);
       }
-      const once = (of: (v: V) => string) => [...new Map([...mine].reverse().map((v) => [of(v), v])).values()].reverse();
+      const rest = mine.filter((v) => !spoken.includes(v)).reverse();
+      const once = (of: (v: V) => string) => [...new Map(rest.map((v) => [of(v), v])).values()].reverse();
       out = [...new Set([...spoken, ...once((v) => [...about.get(v)!.rough].sort().join()), ...once((v) => about.get(v)!.fine.sort().join())])].slice(0, MANY);
     }
     cache.set(f, (out = [...new Set(out)]));

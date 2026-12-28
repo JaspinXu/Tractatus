@@ -518,7 +518,9 @@ function named(q: Search): Thing[] {
 
 /** 找出这篇文字里规则之间的冲突。 */
 /** 规则和要求。文字里给出的事实不算：情形是另外造的，不能混进真有的人和事。 */
-export const rulesOf = (p: Program): Law[] => lawsOf(p).filter((l) => !isFact(l) || l.rule.head.t === 'need');
+/** “不要感谢小安。”没有条件，也是一直管着的规矩，不是眼下的一件事。 */
+const standing = (p: Program, { rule: { head } }: Law): boolean => head.t === 'pred' && !!head.neg && !!p.lex.preds.get(head.p)!.action;
+export const rulesOf = (p: Program): Law[] => lawsOf(p).filter((l) => !isFact(l) || l.rule.head.t === 'need' || standing(p, l));
 
 export function conflicts(p: Program, tongue?: Lang): Conflict[] {
   const all = lawsOf(p);
@@ -712,7 +714,8 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
   tears(source, needs, laws.filter(({ rule: { head } }) => head.t === 'pred' || (head.t === 'attr' && head.neg)), (t) => {
     const mine = t.asks.filter((x) => !x.said);
     const [first, ...rest] = [...(mine.length > 1 ? mine : t.asks)].sort((x, y) => x.law.item - y.law.item);
-    const last = rest.at(-1)!;
+    // 只靠一句，它自己就做不到
+    const last = rest.at(-1) ?? first;
     const before = out.length;
     attempt('torn', last.law, (kinds, q) => {
       q.n = source.n;

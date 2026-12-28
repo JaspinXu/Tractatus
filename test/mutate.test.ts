@@ -87,8 +87,17 @@ function mutate(lang: Lang): string {
   return lang === 'zh' ? text : text[0].toUpperCase() + text.slice(1).replace(/\ba (?=[aeiou])/g, 'an ').replace(/\ban (?=[^aeiou])/g, 'a ');
 }
 
+/** 崩了也是一种不对：说出是哪一句。 */
+const crash = (e: unknown) => `崩了：${(e as Error).stack?.split('\n').slice(0, 3).join(' ')}`;
 /** 一句话站不站得住；站不住就说出哪里不对。 */
 function wrong(text: string): string | undefined {
+  try {
+    return faulty(text);
+  } catch (e) {
+    return crash(e);
+  }
+}
+function faulty(text: string): string | undefined {
   const p = compile(`${WORDS}\n${text}`);
   const mine = p.items.at(-1)!;
   const q = p.problems[0];
@@ -149,7 +158,12 @@ const HALVES = Object.fromEntries((['en', 'zh'] as const).map((lang) => {
 const rule = (lang: Lang, ifs: string[], thens: string[]) => (lang === 'en' ? `If ${ifs.join(' and ')}, then ${thens.join(' and ')}.` : `如果${ifs.join('，且')}，则${thens.join('，且')}。`);
 /** 一句话说了哪几条，各写成规范形；没收下就是退回的缘故。 */
 const claims = (text: string): string[] | string => {
-  const p = compile(`${WORDS}\n${text}`);
+  let p: ReturnType<typeof compile>;
+  try {
+    p = compile(`${WORDS}\n${text}`);
+  } catch (e) {
+    throw new Error(`${text}\n${crash(e)}`);
+  }
   return p.problems.length ? p.problems[0].code : p.items.at(-1)!.key!.split(' ; ').sort();
 };
 

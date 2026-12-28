@@ -69,7 +69,12 @@ export interface JudgeOptions {
   no?: ReadonlySet<string>;
   /** 都用这种语言说；不写就跟着每句话自己的语言。 */
   lang?: Lang;
+  /** 只列出要做的事，不排先后。 */
+  flat?: boolean;
 }
+
+/** 有没有“在你……之后”这样的话：做完一件，别的事该不该做就可能变了。 */
+export const staged = (p: Program): boolean => p.items.some((x) => x.rules?.some((r) => JSON.stringify(r.body).includes('"done":true')));
 
 export function judge(p: Program, opts: JudgeOptions = {}): Report {
   const [laws, things] = [lawsOf(p), thingsOf(p)];
@@ -99,7 +104,7 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
   }
 
   // 没给的数补上不同的，结果会不会不同
-  const asks = p.items.flatMap((x, item) => (x.sense?.t === 'ask' && x.sense.form !== 'why' ? [{ item, s: x.sense }] : []));
+  const asks = p.items.flatMap((x, item) => (x.sense?.t === 'ask' ? [{ item, s: x.sense }] : []));
   const look = (w: World): Seen => ({
     answers: new Map(asks.map(({ item, s }) => [item, outcome(w, s)])),
     marks: new Map<string, Mark>([
@@ -138,7 +143,7 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
     return met2.has(key) || !met2.add(key) ? [] : [{ t: mark.t, text, items: [mark.item] }];
   });
 
-  const clashes = world.clashes.filter((c) => sureOf(markOf.clash(c))).map((c): Finding => {
+  const collide = (c: World['clashes'][number]): Finding => {
     const item = c.no.law!.item;
     const t = at(item);
     const yes = c.yes.why.law?.item;
@@ -148,9 +153,26 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
         ? t.slotText({ ...c.yes, val: c.val2 })
         : t.clause(c.none ? { t: 'has', attr: c.yes.f, of: t.np(c.yes.x), neg: true } : { t: 'cmp', op: '!=', a: { t: 'attr', attr: c.yes.f, of: t.np(c.yes.x) }, b: t.np(c.yes.val, { t: 'attr', f: c.yes.f, x: { t: 'you' } }) })
       : t.clause({ t: 'pred', pred: c.yes.node.replace('✓', ''), args: c.yes.xs.map((x) => t.np(x)), neg: true });
+    // 又吩咐做，又吩咐不要做：说的是要不要，不是做没做
+    const act = 'node' in c.yes && !c.yes.node.startsWith('✓') && p.lex.preds.get(c.yes.node)?.action ? t.order(c.yes.node, c.yes.xs).slice(0, -1) : undefined;
+    if (act) return { text: lang(item) === 'en' ? `${act}, and do not ${t.mid(act)}.` : `要${act}，可是又说不要${act}。`, items: [...(yes === undefined ? [] : [yes]), item] };
     const text = lang(item) === 'en' ? `${first}, and ${t.mid(second)}.` : `${first}，可是又说${second}。`;
     return { text, items: [...(yes === undefined ? [] : [yes]), item] };
-  });
+  };
+  const clashes = world.clashes.filter((c) => sureOf(markOf.clash(c))).map(collide);
+  // 总额没给，可是不超过 5 的算延误，超过 5 的也算延误，又说没有延误：不管是多少，都撞上
+  if (unknown?.doomed) {
+    const { gap, told } = unknown.doomed;
+    const met = new Set(world.clashes.map(markOf.clash));
+    const c = fill(told).clashes.find((x) => !met.has(markOf.clash(x)));
+    if (c) {
+      const { text, items } = collide(c);
+      const t = at(items.at(-1)!);
+      const { type } = p.lex.attrs.get(gap.f)!;
+      const who = type.k === 'obj' && p.lex.animate(type.kind);
+      clashes.push({ text: t.t(`${t.absent(gap.f, gap.x)}, but ${who ? 'whoever' : 'whatever'} it is, this clashes: ${t.mid(text)}`, `${t.absent(gap.f, gap.x)}，可是不管是${who ? '谁' : type.k === 'num' ? '多少' : '什么'}，都会撞上：${text}`), items });
+    }
+  }
 
   // “甲不信任乙，或乙不信任甲”：甲乙对调过来还是同一处
   const met = new Set<string>();
@@ -202,6 +224,16 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
   if (needs.length) todo.length = 0;
   // 该不该做某一件看不出来，不耽误别的；要求做没做到都看不出来，就先不动手
   const sound = !problems.length && !clashes.length && !broken.length && !unsure.some((x) => x.t !== 'todo');
+  // 感谢小安；为 O1 退款；退款之后不要感谢小安：先退了款就感谢不成了。先做不碍着别的那几件，照着单子从头做就行
+  if (sound && !opts.flat && todo.length > 1 && todo.length <= 12 && staged(p) && world.facts.tuples.length < 400) {
+    const [left, told] = [todo.splice(0), [...(opts.told ?? [])]];
+    while (left.length) {
+      const next = Math.max(0, left.findIndex((t) => judge(p, { ...opts, told: [...told, { p: t.act, xs: t.args, done: true }], flat: true }).sound));
+      const [t] = left.splice(next, 1);
+      todo.push(t);
+      told.push({ p: t.act, xs: t.args, done: true });
+    }
+  }
   return { program: p, world, clashes, broken, missing, unsure: unsure.map(({ text, items }) => ({ text, items })), answers, failed, notes: notes(p, world.laws, at), todo, needs, problems, sound, ok: sound && !failed.length };
 }
 
@@ -249,6 +281,8 @@ function reply(w: World, t: Teller, s: Ask, open?: { gaps: Gap[]; sure: V[]; ope
     const rest = few ? t.list(open.open) : t.t(`${open.open.length} more`, `还有 ${open.open.length} 个`);
     return { values: open.sure, open: open.open, text: `${open.sure.length ? `${t.list(open.sure)}${t.stop}${t.t(' ', '')}` : ''}${t.t(`${rest}: cannot be told, as ${t.mid(lost)}.`, `${rest}看不出来：${lost}。`)}` };
   }
+  // 超过 30 的算大的，除非超过 50 都算大的：总额没给，可是不管是多少都算
+  if (settled && s.form === 'why') return { yes: settled.length > 0, text: settled.length ? t.t('It is so whatever the missing values are.', '缺的那几个不管是多少，都是这样。') : t.t('It is not so, whatever the missing values are.', '缺的那几个不管是多少，都不是这样。') };
   if (settled && !s.x && !s.free) return { yes: settled.length > 0, text: settled.length ? t.t('Yes.', '是。') : t.t('No.', '不是。') };
   if (s.x) {
     const v = settled ? settled[0] : w.term(s.x, new Map());
@@ -269,6 +303,10 @@ function reply(w: World, t: Teller, s: Ask, open?: { gaps: Gap[]; sure: V[]; ope
     env = new Map(e);
     return true;
   });
+  // 为什么小丁提交的订单都是损坏的：他一个也没提交。为什么没有订单是损坏的：没有哪句话说有
+  const hollow = s.form === 'why' && env ? (f.t === 'all' ? count(f, '<=', '0') : undefined) : undefined;
+  if (hollow && w.holds(hollow, new Map())) return { yes: true, text: t.t(`Because ${t.mid(t.phrase(hollow, new Map()))}.`, `因为${t.phrase(hollow, new Map())}。`) };
+  if (s.form === 'why' && env && f.t === 'num' && f.op === '<=' && f.n === '0') return { yes: true, text: t.t('Nothing in the text makes any of them so.', '没有哪句话能推出有哪一个是。') };
   if (s.form === 'why') {
     w.asking = false;
     const text = t.explain(f, env ?? new Map());

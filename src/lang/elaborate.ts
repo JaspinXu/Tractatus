@@ -264,7 +264,7 @@ class Elab {
     if (!letter && !noun!.prop && (live.length || !same.some((r) => r.live))) live.push(...this.refs.filter((r) => r.live && !r.letter && !live.includes(r) && !beside?.has(r.v) && this.lex.isa(r.kind, noun!.kind)));
     // 用大类的名字指过去时，“该订单的买家”也是一位顾客
     const loose = live.length === 1 && !letter && !same.includes(live[0]) && this.roles.some((t) => { const { type } = this.lex.attrs.get(t.f)!; return type.k === 'obj' && this.lex.isa(type.kind, noun!.kind); });
-    if (live.length > 1 || loose) throw new Fault('two-referents', { noun });
+    if (live.length > 1 || loose) throw new Fault('two-referents', { noun: noun ?? live[0].noun, letter });
     if (!live.length && beside && same.some((r) => beside.has(r.v))) throw new Fault('not-itself', { noun });
     if (!live.length) throw new Fault(same.length ? 'out-of-reach' : 'no-referent', { noun, letter, have: this.refs.filter((r) => r.live).map((r) => ({ noun: r.noun, letter: r.letter })) });
     const x: Term = { t: 'var', v: live[0].v };
@@ -710,7 +710,12 @@ class Elab {
     /** 前面说过的哪几样，本来就在不许的那些里头：x 是哪一种、什么样、不许怎样，说的话在它们身上全都已经说过了。 */
     // 说的是名字也一样：如果小安推荐小博，则任何顾客都不得推荐小博，说的是小安以外的顾客
     const named = [...new Set([...met].flatMap((b) => [...b.matchAll(/"t":"obj","id":("[^"]+")/g)].map((m) => JSON.parse(m[1]) as Id)))];
-    const said = [...vars.map(({ v, kind }) => ({ x: { t: 'var', v } as Term, kind })), ...named.map((id) => ({ x: { t: 'obj', id } as Term, kind: this.lex.names.get(id)!.kind }))];
+    // 说的是“该订单的买家”也一样：如果某订单的买家提交该订单，则任何顾客都不得提交该订单
+    const owned = [...new Map([...body, ...(lest ? [lest] : [])].flatMap(pieces).flatMap((b) => (b.t === 'pred' ? b.xs : [])).flatMap((t) => {
+      const type = t.t === 'attr' ? this.lex.attrs.get(t.f)!.type : undefined;
+      return type?.k === 'obj' ? [[JSON.stringify(t), { x: t, kind: type.kind }] as const] : [];
+    })).values()];
+    const said = [...vars.map(({ v, kind }) => ({ x: { t: 'var', v } as Term, kind })), ...named.map((id) => ({ x: { t: 'obj', id } as Term, kind: this.lex.names.get(id)!.kind })), ...owned];
     const inside = (x: { v: string; kind: Id }, about: Form[]): Term[] => {
       const it = JSON.stringify({ t: 'var', v: x.v });
       return said.filter((y) => JSON.stringify(y.x) !== it && this.lex.isa(y.kind, x.kind) && about.every((f) => met.has(JSON.stringify(f).replaceAll(it, JSON.stringify(y.x))))).map((y) => y.x);
@@ -756,8 +761,17 @@ class Elab {
     }
     if (f.t !== 'not' || f.f.t !== 'pred') return;
     const bar = f.f;
-    // 条件里说成了的事；“至少 1 个订单”里头说的也算
-    const facts = body.flatMap(pieces).flatMap((x) => (x.t === 'num' && x.op === '>=' && x.n !== '0' ? (kinds.set(JSON.stringify({ t: 'var', v: x.v }), x.kind), [...pieces(x.when), ...pieces(x.f)]) : [x]));
+    // 条件里说成了的事；“至少 1 个订单”“每个订单”“订单的数量是 1”里头说的、“或”的哪一支说的，也算
+    const inner = (v: string, kind: Id, ...fs: Form[]): Form[] => { kinds.set(JSON.stringify({ t: 'var', v }), kind); return fs.flatMap(claimed); };
+    const claimed = (x: Form): Form[] => {
+      if (x.t === 'and' || x.t === 'or') return x.fs.flatMap(claimed);
+      if (x.t === 'num' && x.op !== '<' && x.op !== '<=' && x.n !== '0') return inner(x.v, x.kind, x.when, x.f);
+      if (x.t === 'all') return inner(x.v, x.kind, x.when, x.f);
+      const [n, k, op] = x.t === 'cmp' ? (x.a.t === 'agg' ? [x.a, x.b, x.op] : [x.b, x.a, ({ '<': '>', '<=': '>=' } as Partial<Record<Op, Op>>)[x.op] ?? x.op]) : [];
+      if (n?.t === 'agg' && n.op === 'number' && (op === '=' || op === '>' || op === '>=') && !(k?.t === 'val' && k.v.t === 'num' && k.v.n === '0' && op !== '>')) return inner(n.v, n.kind, n.f);
+      return [x];
+    };
+    const facts = body.flatMap(claimed);
     const met = new Set(facts.map((x) => JSON.stringify(x)));
     for (const x of facts) {
       if (x.t !== 'pred' || x.p !== bar.p || !!x.done !== !!bar.done) continue;

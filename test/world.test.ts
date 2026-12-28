@@ -378,6 +378,7 @@ An order is a kind of thing. = 订单是一种事物。
 A customer can refer a customer. = 顾客可以推荐顾客。
 A customer can place an order. = 顾客可以提交订单。
 An order has a total, which is a number. = 订单有总额，是数字。
+An order has a buyer, which is a customer. = 订单有买家，是顾客。
 Ann, Bob and Cat are customers. O1 and O2 are orders. O1's total is 5. O2's total is 9.
 ${facts}
 ${rule}`)).broken.length;
@@ -392,6 +393,11 @@ ${rule}`)).broken.length;
   }
   assert.equal(broken('If Ann places O1, then Ann must not place an order.', 'Ann places O1.'), 0);
   assert.equal(broken('If Ann places O1, then Ann must not place an order.', 'Ann places O1 and O2.'), 1);
+  // 说的是“该订单的买家”也一样
+  for (const rule of ["If an order's buyer places the order, then no customer may place the order.", '如果某订单的买家提交该订单，则任何顾客都不得提交该订单。']) {
+    assert.equal(broken(rule, "O1's buyer is Ann. O2's buyer is Bob. Ann places O1."), 0, rule);
+    assert.equal(broken(rule, "O1's buyer is Ann. O2's buyer is Bob. Ann places O1. Cat places O1."), 1, rule);
+  }
   // O1 超过不了它自己，说的是别的订单
   for (const rule of ["For every order, the order's total must be more than O1's total.", "Every order's total must be more than O1's total.", '对于每个订单，该订单的总额必须超过 O1 的总额。']) assert.equal(broken(rule, 'Ann places O1.'), 0, rule);
   assert.equal(broken("For every order, the order's total must be more than O2's total.", 'Ann places O1.'), 1);
@@ -497,4 +503,13 @@ Which customers are members?`);
   // 说的是“不超过”，就得真有一个数
   assert.equal(run('If the largest total of the orders that a customer places is at most 70, then the customer is a member.')[1], 'Ann.');
   assert.deepEqual(run('For every customer, the largest total of the orders that the customer places must be at most 50.')[0], ['The largest total of the orders that Ann places is 60.']);
+});
+
+test('为什么不是：好几个都合适的，说的是要有一个，不只说头一个；都、没有，说出真正的缘故', () => {
+  const why = (text: string) => answers(`An order is a kind of thing. A customer is a kind of thing. A customer can place an order. A customer can be a member. An order can be late. An order can be damaged.
+Ann and Dan are customers. O1, O2 and O3 are orders. Ann places O1. Ann places O2. O2 is late.
+${text}`);
+  assert.deepEqual(why('If a customer places an order and the order is damaged, then the customer is a member. Why is Ann not a member?'), ['Nothing makes it so.\n· Sentence 12 would need: At least 1 order that Ann places is damaged.']);
+  assert.deepEqual(why('If a customer places an order and the order is late and the order is damaged, then the customer is a member. Why is Ann not a member?'), ['Nothing makes it so.\n· Sentence 12 would need: O2 is damaged.']);
+  assert.deepEqual(why('Why is every order that Dan places late? Why is every order that Ann places late? Why is no order damaged?'), ['Because Dan places no order.', 'It is not so.\n· O1 is not late.', 'Nothing in the text makes any of them so.']);
 });

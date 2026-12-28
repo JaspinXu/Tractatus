@@ -175,6 +175,7 @@ export class Teller {
     const rank = ({ f, said }: (typeof asks)[number]) => (said ? 2 : f.t === 'not' || (f.t === 'num' && f.op === '<=') || (f.t === 'all' && f.f.t === 'not') || (f.t === 'cmp' && f.a.t === 'agg' && f.op[0] === '<') ? 1 : 0);
     const all = [...asks].sort((a, b) => rank(a) - rank(b)).map(({ f, said }) => (said ? this.phrase(f, env) : this.must(f, env)));
     const last = all.pop()!;
+    if (!all.length) return this.t(`${last}. This cannot be met.`, `${last}。这没法做到。`);
     return this.t(`${all.map((x, i) => (i ? this.mid(x) : x)).join(', ')}, and ${this.mid(last)}. ${all.length > 1 ? 'They cannot all' : 'Both cannot'} be met.`, `${all.join('，')}，可是又说${last}。没法同时做到。`);
   }
   /** 吩咐：Refund O1 / 为 O1 退款。 */
@@ -397,6 +398,7 @@ export class Teller {
 
   /** 为什么不成立：谁明说了不，或者每条能推出它的规则各差在哪里。 */
   whyNot(f: Form, env: Env): Line[] {
+    const MANY = 2000;
     const { w } = this;
     if (f.t !== 'pred') return [];
     const xs = w.values(f.xs, env);
@@ -417,19 +419,30 @@ export class Teller {
           const kinds = vars.filter((x) => !e.has(x.v));
           w.bindings({ vars: kinds.filter((x) => JSON.stringify(c).includes(`"v":"${x.v}"`)), body: c, head, mode: 'is' }, (g) => {
             next.push(new Map(g));
-            return next.length >= 20;
+            return next.length >= MANY;
           }, new Map(e));
-          if (next.length >= 20) break;
+          if (next.length >= MANY) break;
         }
         if (next.length) {
           envs = next;
           continue;
         }
-        out.push(this.lacking(law, c, envs[0], vars));
+        // 小安提交的订单里有一张延误就行，O1、O2 都没有延误：说“小安提交的某个延误的订单”，不能只说 O1
+        const mine = vars.filter((x) => !start.env.has(x.v) && envs[0].has(x.v) && JSON.stringify(c).includes(`"v":"${x.v}"`));
+        const same = envs.every((e) => mine.every((x) => e.get(x.v) === envs[0].get(x.v)));
+        out.push(same ? this.lacking(law, c, envs[0], vars) : this.wanting(law, [...need.slice(0, need.indexOf(c)), c], start.env, vars));
         break;
       }
     }
     return out;
+  }
+  /** 差的那一样，好几个都合适：把连着它的几个条件一起说。 */
+  private wanting(law: Law, cs: Form[], env: Env, vars: Var[]): Line {
+    const open = vars.filter((x) => !env.has(x.v));
+    const about = cs.filter((c) => open.some((x) => JSON.stringify(c).includes(`"v":"${x.v}"`)));
+    const f = open.reduceRight<Form>((g, x) => (JSON.stringify(about).includes(`"v":"${x.v}"`) ? { t: 'num', v: x.v, kind: x.kind, when: { t: 'true' }, f: g, op: '>=', n: '1' } : g), { t: 'and', fs: about });
+    const no = this.p.items[law.item].no;
+    return { text: this.t(`Sentence ${no} would need: ${this.phrase(f, env, vars)}`, `第 ${no} 句还要求：${this.phrase(f, env, vars)}`), kids: [] };
   }
   private lacking(law: Law, c: Form, env: Env, vars: Var[]): Line {
     const open = vars.some((x) => !env.has(x.v) && JSON.stringify(c).includes(`"v":"${x.v}"`));
@@ -475,7 +488,7 @@ export class Teller {
     const no = (i: number) => this.p.items[i].no;
     if (!w.holds(f, env)) {
       const g = f.t === 'not' ? f.f : f;
-      const lines = f.t === 'not' ? this.because(g, env) : this.whyNot(g, env);
+      const lines = f.t === 'not' ? this.because(g, env) : f.t === 'all' ? [{ text: this.state(f, env), kids: [] }].filter((x) => x.text) : this.whyNot(g, env);
       return [this.t('It is not so.', '并不是这样。'), ...(lines.length ? [this.write(lines)] : [])].join('\n');
     }
     if (f.t === 'not') {

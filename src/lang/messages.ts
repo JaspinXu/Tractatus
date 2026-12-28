@@ -618,8 +618,8 @@ const TEXTS: Record<string, Text> = {
   },
   'two-referents': {
     ref: '3.3',
-    en: (a, s) => `${q(`the ${s.noun(a.noun)}`)} could be either of two. Call them “${s.noun(a.noun)} A” and “${s.noun(a.noun)} B”.`,
-    zh: (a, s) => `“该${s.noun(a.noun)}”可以指两个里的任何一个。把它们叫作“${s.noun(a.noun)}甲”“${s.noun(a.noun)}乙”。`,
+    en: (a, s) => `${a.letter ? q(a.letter) : q(`the ${s.noun(a.noun)}`)} could be either of two. Call them “${s.noun(a.noun)} A” and “${s.noun(a.noun)} B”.`,
+    zh: (a, s) => `“${a.letter ? '甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter : `该${s.noun(a.noun)}`}”可以指两个里的任何一个。把它们叫作“${s.noun(a.noun)}甲”“${s.noun(a.noun)}乙”。`,
   },
   'count-total': {
     ref: '3.24',

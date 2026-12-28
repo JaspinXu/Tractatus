@@ -534,7 +534,9 @@ export class World {
       if (head.t === 'pred') {
         const xs = this.values(head.xs, env);
         if (!xs) return;
-        const yes = this.tuple(head.p, xs, head.done);
+        // 感谢小安；退款之后不要感谢小安：先感谢过了，后来才说不要，不算撞上
+        const over = !head.done && !!this.lex.preds.get(head.p)!.action && !!this.tuple(head.p, xs, true);
+        const yes = over ? undefined : this.tuple(head.p, xs, head.done);
         const key = [nodeOf(head.p, head.done), ...xs].join('\u0000');
         // 几句话都说不行，就是几处矛盾，都得了结
         if (yes && !this.clashes.some((c) => c.yes === yes && c.no.law === law)) this.clashes.push({ yes, no: why });
