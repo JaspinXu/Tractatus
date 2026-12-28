@@ -80,7 +80,7 @@ bench/    模型实验：材料、跑法、结果、报告     scripts/  构建�
 - 加一种结构歧义 → `readings.ts` + `test/refuse.test.ts`。另一种读法用“有……使得……”搭（`such`），放在哪里都放得下。
 - 加一种句式，或者改了量词、否定、并列 → 先在 `test/grid.ts` / `compare.test.ts` / `span.test.ts` 的大表里加上它，再改实现。裁判是 `test/judge.ts` 里另写的小语义，和编译器互不相干；它比人找茬管用得多。
 - 同一句话的另一种说法（must not / No … may / There must be no …，不得 / 不得有）→ 先把它写进 `test/paraphrase.test.ts` 的那一行，看几种说法是不是一个意思；最要紧的几处读错，都是两种说法在编译器里走了两条路。
-- 改了结论、例外、“说的是别的”（4.3）→ 跑 `test/together.test.ts`：两件事并着说和分开说得一样。
+- 改了结论、例外、“说的是别的”（4.3）→ 跑 `test/together.test.ts`（两件事并着说和分开说得一样）和 `test/itself.test.ts`（一条禁止不该被自己的条件违反）。
 - 改了“和、或、且”、定语接在哪里、算式怎么写 → 先在 `test/brackets.ts`、`test/sums.test.ts` 的小文法里加上这种接法，再改实现，最后用 `BRACKETS=1` 全查一遍。
 - 加一个易歧义的词 → `traps.ts`；改诊断文字 → `messages.ts`。
 - 定义里又有什么字悄悄进了新词 → `naming.ts` 的词表，再往 `test/refused.ts`（该退回的）和 `test/vocabulary.test.ts`（正经的词，不能误伤）各加一句。
