@@ -32,7 +32,7 @@ export interface Mark {
 
 export interface Doubts {
   /** 看不出来的问题：怎么补都有的（sure）、有的补法才有的（open），差在哪一个数上。 */
-  answers: Map<number, { gap: Gap; sure: V[]; open: V[] }>;
+  answers: Map<number, { gaps: Gap[]; sure: V[]; open: V[] }>;
   /** 怎么补都是一个答案，而引擎自己推不出来的（“超过 30 的算大的”“除非超过 50，都算大的”），就是那个答案。 */
   settled: Map<number, V[]>;
   /** 有的补法才有的那几样，差在哪一个数上。gone：怎么补都没有。怎么补都有、引擎却推不出来的，也要等那个数。 */
@@ -169,11 +169,14 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
     const lists = all.map((x) => x.seen.answers.get(item)!);
     if (!gap) {
       // 只试了一部分，就还不能说怎么补都是它
-      if (of(base) !== of(all[0].seen)) every ? out.settled.set(item, lists[0]) : out.answers.set(item, { gap: slots[mine[0]].g, sure: [], open: [...new Set([...xs, ...lists[0]])] });
+      if (of(base) !== of(all[0].seen)) every ? out.settled.set(item, lists[0]) : out.answers.set(item, { gaps: [slots[mine[0]].g], sure: [], open: [...new Set([...xs, ...lists[0]])] });
       continue;
     }
     const sure = lists[0].filter((x) => lists.every((ys) => ys.includes(x)));
-    out.answers.set(item, { gap, sure, open: [...new Set([...xs, ...lists.flat()])].filter((x) => !sure.includes(x)) });
+    const open = [...new Set([...xs, ...lists.flat()])].filter((x) => !sure.includes(x));
+    // O2、O3 看不出来：O2 缺 O2 的日期，O3 缺 O3 的
+    const own = open.map((x) => mine.filter((i) => slots[i].g.x === x)).map((is) => (is.length === 1 ? slots[is[0]].g : gap));
+    out.answers.set(item, { gaps: [...new Map((open.length > 5 || !own.length ? [gap] : own).map((g) => [`${g.f} ${g.x}`, g])).values()], sure, open });
   }
 
   // 要求和“不”，一句一句地看；要做的事，一个动作一个动作地看

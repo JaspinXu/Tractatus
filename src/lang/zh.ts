@@ -212,7 +212,7 @@ const part: P<NP> = rule('zh.PART', () => alt<NP>(
   // O1 的总额的 10% 的一半
   seq([alt(whole1, part), kw('的'), alt(seq([number, kw('%')], (n) => n), seq([kw('百分之'), number], (_, n) => n))], (of, _, n) => ({ t: 'part', n: Rat.of(n).div(Rat.of(100)).toString(), of })),
   seq([alt(whole1, part), kw('的一半')], (of) => ({ t: 'part', n: '1/2', of })),
-  seq([np1, kw('的'), number, kw('倍')], (of, _, n) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: exact(n) } }, of] })),
+  seq([whole1, kw('的'), number, kw('倍')], (of, _, n) => ({ t: 'calc', op: '*', xs: [{ t: 'lit', v: { t: 'num', n: exact(n) } }, of] })),
 ));
 const SIGNS = { '+': words('+', '加', '加上'), '-': words('-', '减', '减去'), '*': words('*', '乘以'), '/': words('/', '除以') };
 /**
@@ -634,7 +634,7 @@ const eachOne = alt(suchThat, seq([noun, letter], (noun, letter) => ({ noun, let
 /** 别的句式放不下时：对于每个商店甲，…… / 有至少 2 个商店甲使得…… */
 const such: P<Cond> = alt<Cond>(
   seq([kw('对于每个'), eachOne, kw(','), S_], (_, { noun, letter, such }, __, body) => ({ t: 'such', all: true, noun, letter, ...(such && { when: such }), body })),
-  seq([alt(has, is), kw('一个'), noun, letter, kw('使得'), S_], (f, _, noun, letter, __, body) => f<Cond>({ t: 'such', op: '>=', n: '1', noun, letter, body })),
+  seq([alt(has, is), opt(kw('一个')), noun, letter, kw('使得'), S_], (f, _, noun, letter, __, body) => f<Cond>({ t: 'such', op: '>=', n: '1', noun, letter, body })),
   seq([alt(map(kw('没有任何'), () => led), map(kw('不存在任何'), () => <T,>(c: T) => c)), noun, letter, kw('使得'), S_], (f, noun, letter, _, body) => f<Cond>({ t: 'such', op: '<=', n: '0', noun, letter, body })),
   seq([alt(has, is), quantity, noun, letter, kw('使得'), S_], (f, q, noun, letter, _, body) => f<Cond>({ t: 'such', ...q, noun, letter, body })),
 );
@@ -798,6 +798,8 @@ const question: P<AskAst> = (() => {
     seq([np2, kw('有没有'), verb()], (s, _, b) => whether(attach(s, b, false))),
     // 有没有订单没有延误？问的是有没有，里面的“没有”不碍事
     seq([kw('有没有'), N, opt(vp)], (_, n, b): AskAst => ({ t: 'ask', form: 'whether', c: b ? fill(b, { t: 'new', some: 'there', ...n }) : { t: 'there', np: { t: 'new', ...n } } })),
+    // 有没有订单的总额超过 100 新元？
+    seq([kw('有没有'), N, kw('的'), many(attrNoun, kw('的')), vp], (_, n, __, as, b): AskAst => ({ t: 'ask', form: 'whether', c: fill(b, as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'new', some: 'there', ...n })) })),
   ), (x) => !!x.c && !contains(x.c, 'which') && !contains(x.c, 'howmany'));
   const wide = (w: string, ask: 'which' | 'howmany'): P<AskAst> =>
     seq([kw(w), noun, letter, kw('使得'), S_], (_, noun, letter, __, body) => ({ t: 'ask', form: ask, c: { t: 'such', ask, noun, letter, body } }));

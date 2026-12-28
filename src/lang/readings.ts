@@ -111,6 +111,8 @@ const exactly = (x: NP): NP[] => {
   return [{ ...n, op: '=' }, { ...n, op: '>=' }];
 };
 const denies = (c: Cond): boolean => 'neg' in c && !!c.neg;
+/** 说“不”的：没有提交、不是 5 新元；不得超过、is not more than 也是，翻过来写成了“至多”，说的还是“不”。at most、至多不算。 */
+const refuses = (c: Cond): boolean => denies(c) || (c.t === 'cmp' && (c.op === '!=' || (c.op !== '=' && !!(c.loose || c.ban || c.flipped))));
 const tight = (c: Cond): Cond => {
   const { loose: _, ...rest } = c;
   return rest as Cond;
@@ -154,8 +156,9 @@ class Expand {
       const own = r.xs.map((y) => reroot(x, y));
       // 小安和小博的额度都超过……：说了“都”，就是各自的
       return [
-        { t: 'list', op: r.op, xs: own, ...(r.all && { all: r.all }) },
-        ...(sum && r.op === 'and' && r.all !== '都' ? [{ t: 'calc', op: '+', xs: own } as NP] : []),
+        // the status of neither O1 nor O2：O1 的不是，O2 的也不是
+        { t: 'list', op: r.op, xs: own, ...(r.all && { all: r.all }), ...(r.none && { none: true }) },
+        ...(sum && r.op === 'and' && r.all !== '都' && !r.none ? [{ t: 'calc', op: '+', xs: own } as NP] : []),
         ...(x.split && this.divides(x, r) ? [r.all ? ({ ...x.split, all: r.all } as NP) : x.split] : []),
       ];
     }
@@ -169,6 +172,7 @@ class Expand {
     const put = (y: NP) => make(swap(x, it, y));
     return this.shares(it).map((y) => {
       const r = root(y);
+      if (x !== it && y.t === 'list' && y.none) throw new Fault('list-mixed');
       if (x !== it && y.t === 'list') return { t: y.op, xs: y.xs.map(put), apart: true };
       if (x.t !== 'calc' || y.t !== 'attr' || r.t !== 'each') return put(y);
       const who: NP = { t: 'ref', letter: this.letter() };
@@ -629,9 +633,9 @@ class Expand {
     // Every order placed by Ann and Bob / Marina 提供给小安和小博的订单：两人都有份的，还是有一人就算？
     const said = more.all === '都';
     const open = xs.some((x) => x.t === 'gap' || ['which', 'howmany'].includes(root(x).t)) || (c.t === 'pred' && c.args[0] === xs[at] && !!kindOf(xs[0]));
-    if (op === 'and' && !said && c.t === 'pred' && c.args[0].t !== 'gap' && open) return again('list-both', all('and'), all('or'));
+    if (op === 'and' && !said && more.all !== 'both' && c.t === 'pred' && c.args[0].t !== 'gap' && open) return again('list-both', all('and'), all('or'));
     // At least 2 customers place O1 and O2：同样的两位，还是每个订单各有两位？
-    const not = denies(c) || (c.t === 'cmp' && c.op === '!=');
+    const not = refuses(c);
     if (op === 'and' && !more.all && !not && kindOf(xs[0]) === 'count') return again('scope', all('and'), { t: 'and', xs: names.map((x) => put(x)), apart: true });
     // 没有推荐小安和小博：两个都没有，还是不全有？
     if (said) return this.cond(all('and'), pos);
@@ -647,7 +651,7 @@ class Expand {
   /** 小安和小博提交……：后面的“某订单”是同一个，还是各有各的？“至少 2 个订单”是一共，还是每人？ */
   private people(c: Cond, pos: Pos, { op, xs: names, all: said }: List, again: (code: string, ...cs: Cond[]) => V<Cond>[]): V<Cond>[] {
     const xs = fields(c);
-    const neg = denies(c) || (c.t === 'cmp' && c.op === '!=');
+    const neg = refuses(c);
     const put = (x: NP, k = -1, y?: NP): Cond => refill(c, xs.map((z, i) => (i === 0 ? x : i === k ? reroot(z, y!) : z)));
     /** 每个名字各说一遍。 */
     const apiece = (how: 'and' | 'or', k = -1, y?: NP): Cond => ({ t: how, xs: names.map((x) => put(x, k, y)), ...(how === 'and' && { apart: true }) });

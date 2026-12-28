@@ -60,9 +60,9 @@ export function pointed(by: unknown, like: (a: Noun, b: Noun) => boolean = () =>
 }
 /**
  * “Ann must refer Bob and must place O1 unless …”：一个主语做了两件事，句尾的条件是两件都管，还是只管后一件？
- * “O1 is late and damaged if …”说的是一个样子，不算两件。
+ * 一个“是”说了两样（是可退款的且延误的，除非……）也一样看不出来；不得（既……又……）是一件事。
  */
-export const twoDeeds = (then: RuleAst['then']): boolean => then.length > 1 || then.some(({ c }) => c.t === 'apply' && c.body.t === 'and' && c.body.xs.some((x) => x.t !== 'pred' || x.args.length > 1 || isNeg(x)));
+export const twoDeeds = (then: RuleAst['then']): boolean => then.length > 1 || then.some(({ c }) => c.t === 'apply' && c.body.t === 'and' && root(c.subj).t !== 'none');
 
 /** 数，可以是负的：-5。减号要紧挨着数，前面隔开；“10-5”是减法。 */
 export const signed = (number: P<string>): P<string> => (c, i) => {

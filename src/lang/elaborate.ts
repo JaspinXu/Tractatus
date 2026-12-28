@@ -8,6 +8,7 @@
 import { NEGATED, root } from './build.ts';
 import { Fault } from './fault.ts';
 import { DAY, sameType, YOU, type Lexicon } from './lexicon.ts';
+import { Rat } from './rational.ts';
 import type { AskAst, Ast, Claim, Cond, Form, Id, Mode, Noun, NP, Op, RuleAst, Sense, Term, Type, Var } from './types.ts';
 
 const TRUE: Form = { t: 'true' };
@@ -337,6 +338,12 @@ class Elab {
       }
       case 'calc': {
         const xs = np.xs.map((x) => this.np(x, cx));
+        // O2 的总额加 10%：谁的 10%？
+        const pct = np.op === '+' || np.op === '-' ? np.xs.find((x) => x.t === 'lit' && x.v.t === 'num' && !!x.v.pct) : undefined;
+        if (pct?.t === 'lit' && pct.v.t === 'num' && xs.some((x) => x.type.k === 'num' && !!x.type.dim)) {
+          const n = Rat.of(pct.v.n).mul(Rat.of(100));
+          throw new Fault('plus-percent', { word: `${n.show()}%`, more: (np.op === '+' ? Rat.of(100).add(n) : Rat.of(100).sub(n)).show() });
+        }
         return xs.slice(1).reduce((a, b) => {
           if (a.q || b.q) throw new Fault('quantified-sum', { noun: np.xs.map((x) => root(x) as { t: string; noun?: Noun }).find((x) => ['each', 'none', 'any', 'notall', 'count'].includes(x.t))?.noun });
           return { x: { t: 'calc', op: np.op, a: a.x, b: b.x }, type: this.calcType(np.op, a.type, b.type), pre: [...a.pre, ...b.pre] };
@@ -438,6 +445,15 @@ class Elab {
     return !(a.base.x.t === 'obj' && b.base.x.t === 'obj') && JSON.stringify(a.base.x) !== JSON.stringify(b.base.x) && this.lex.overlap(a.base.kind, b.base.kind);
   }
 
+  /**
+   * 至少 2 个订单的总额超过 100 新元：每个都超过，还是合起来超过？
+   * 和别的订单的总额比（O1 的总额超过至少 2 个订单的总额），说的是一个一个地比，没有这个问题。
+   */
+  private heap(x: NP, other: unknown): void {
+    if (x.t !== 'attr' || x.of.t !== 'count' || (x.of.n === '1' && ['>=', '='].includes(x.of.op))) return;
+    if (this.lex.attrs.get(x.attr)!.type.k === 'num' && !JSON.stringify(other).includes(`"attr":"${x.attr}"`)) throw new Fault('count-total', { attr: x.attr, noun: x.of.noun, n: x.of.n });
+  }
+
   /** 半句话说完，“每个……”引出的称呼就失效了。 */
   cond(c: Cond, cx: Cx): Form {
     const before = new Set(this.refs);
@@ -478,6 +494,9 @@ class Elab {
         return and(...order.flatMap((i) => args[i].pre), ...apart, f);
       }
       case 'cmp': {
+        const said = (x: NP) => (x.t === 'gap' ? { attr: cx.gap?.attr } : x);
+        this.heap(c.a, said(c.b));
+        this.heap(c.b, said(c.a));
         let a = this.np(c.a, cx);
         // “每个顾客的额度不超过该顾客的额度”：和自己比没有意思，“该顾客”是前面说过的另一位
         const twin = c.a.t === 'attr' && c.b.t === 'attr' && c.a.attr === c.b.attr && c.b.of.t === 'ref' && !c.b.of.letter && !['ref', 'attr'].includes(c.a.of.t) && a.base?.x.t === 'var' ? a.base.x.v : undefined;
@@ -524,6 +543,7 @@ class Elab {
         return this.wrap(c.all ? { t: 'all', v, kind: c.noun.kind, when } : { t: 'num', v, kind: c.noun.kind, when, op: c.op!, n: c.n! }, f);
       }
       case 'apply': {
+        this.heap(c.subj, c.body);
         const s = this.np(c.subj, cx);
         const f = this.cond(c.body, { ...cx, gap: { x: s.x, type: s.type, base: s.base, ...(c.subj.t === 'attr' && { attr: c.subj.attr }) }, bind: s.q ? null : cx.bind });
         return and(...s.pre, this.wrap(s.q, f));
@@ -659,7 +679,8 @@ class Elab {
     }
     // 几个结论并在一句里，“一个订单都不得提交”说在结论里头，也是这样
     const another = (f: Form): Form => {
-      if (f.t === 'and' || f.t === 'or') return { ...f, fs: f.fs.map(another) };
+      // “小安没有提交订单，或小博没有提交订单”：小安那一支不成立，还有另一支，算上刚说的那个也不会自己打自己
+      if (f.t === 'and') return { ...f, fs: f.fs.map(another) };
       const no = f.t === 'all' && f.f.t === 'not' ? f.f.f : f.t === 'num' && f.op === '<=' && f.n === '0' ? f.f : undefined;
       if (no?.t !== 'pred' || (f.t !== 'all' && f.t !== 'num')) return f;
       const same = inside(f, [...pieces(f.when).filter((b) => b.t !== 'true' && !isAuto(b)), no]);

@@ -19,7 +19,7 @@ function createServer(): McpServer {
     async () => text(asset('skills/tractatus/SKILL.md').replace(/^---[\s\S]*?---\n/, '')));
   server.registerTool('check', {
     title: 'Check a text',
-    description: 'Read a Tractatus text. Reports sentences that are not understood or have several readings (listing each reading), rules that contradict each other (with a concrete situation), requirements not met, the answers to its questions, and what is to be done.',
+    description: 'Read a Tractatus text. Reports sentences that are not understood or have several readings (listing each reading), rules that contradict each other (with a concrete situation), requirements not met, what cannot be told because a number is missing (`unsure`), the answers to its questions, and what is to be done. `ruledOut` and `notes` are remarks, not faults.',
     inputSchema: z.object({ text: TEXT }),
     annotations: { readOnlyHint: true },
   }, async (a) => {

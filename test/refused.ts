@@ -87,7 +87,7 @@ export const READINGS: [text: string, readings: string[]][] = [
   ['No order may be damaged and late.', ['No order may be both damaged and late.', 'No order may be damaged or be late.']],
   // “不”管到哪里
   ['O1 must be not damaged and late.', ['O1 must not be damaged and must be late.', 'It must hold that O1 is not damaged or O1 is not late.']],
-  ["If O1's total does not exceed the total of O1 or O2, then O2 is late.", ["If O1's total is at most O1's total or O1's total is at most O2's total, then O2 is late.", "If O1's total is at most O1's total and O1's total is at most O2's total, then O2 is late."]],
+  ["If O1's total does not exceed the total of O1 or O2, then O2 is late.", ["If O1's total is at most O1's total and O1's total is at most O2's total, then O2 is late.", "If O1's total is at most O1's total or O1's total is at most O2's total, then O2 is late."]],
   ["If O1's status is not an order's status, then O2 is late.", ["For every order, if O1's status is not the order's status, then O2 is late.", "If there is no order A such that A is not O1 and O1's status is A's status, then O2 is late.", "If there is no order A such that O1's status is A's status, then O2 is late."]],
   ['如果任何顾客没有提交 O1，则 O2 延误。', ['如果任何顾客都没有提交 O1，则 O2 延误。', '如果某顾客没有提交 O1，则 O2 延误。']],
   ['任何顾客没有提交的每个订单都延误。', ['任何顾客都没有提交的每个订单都延误。', '对于每个顾客和每个订单，如果该顾客没有提交该订单，则该订单延误。']],
@@ -300,6 +300,17 @@ export const READINGS: [text: string, readings: string[]][] = [
 
 /** 看着像歧义，其实只有一种读得通：照常收下。 */
 export const FINE: [text: string, same: string][] = [
+  // “neither … nor”夹在 of 后面，说的还是“都不”
+  ['The status of neither O1 nor O2 is paid.', "O1's status is not paid and O2's status is not paid."],
+  ['The status of neither O1 nor O2 may be paid.', "O1's status must not be paid and O2's status must not be paid."],
+  ['Ann is the buyer of neither O1 nor O2.', "Ann is not O1's buyer and Ann is not O2's buyer."],
+  ['The total of neither O1 nor O2 may exceed 5 SGD.', "O1's total must be at most 5 SGD and O2's total must be at most 5 SGD."],
+  ['If the status of neither O1 nor O2 is paid, then Ann is a member.', "If O1's status is not paid and O2's status is not paid, then Ann is a member."],
+  ['Which customers place both O1 and O2?', 'Which customers place O1 and place O2?'],
+  ['任何顾客都不得（提交 O1 且提交 O2），除非该顾客是会员。', 'No customer may both place O1 and place O2, unless the customer is a member.'],
+  ['有没有订单的总额超过 100 新元？', '有订单的总额超过 100 新元吗？'],
+  ['如果有订单甲使得（小安提交甲且甲是损坏的），则小安是会员。', '如果有一个订单甲使得（小安提交甲且甲是损坏的），则小安是会员。'],
+  ['O1 的账龄超过（O2 的账龄 + 3 天）的 2 倍吗？', 'Is O1\'s age more than 2 × (O2\'s age + 3 days)?'],
   // 单数就没有“每个，还是合起来”“两样都是，还是各有各的”这回事
   ['No customer may place an order with a total of more than 100 SGD.', 'No customer may place an order whose total is more than 100 SGD.'],
   ['All orders with a total of more than 100 SGD are late.', 'Every order whose total is more than 100 SGD is late.'],
@@ -315,7 +326,6 @@ export const FINE: [text: string, same: string][] = [
   ['Every member must place O1, if O2 is late.', 'If O2 is late, then every member must place O1.'],
   ['There must be an order if O1 is late.', 'If O1 is late, then there must be at least 1 order.'],
   ['A gold customer must refer Ann if the customer is a member.', 'For every gold customer, if the customer is a member, then the customer must refer Ann.'],
-  ['O1 is late and damaged if Ann is a member.', 'If Ann is a member, then O1 is late and O1 is damaged.'],
   ['Unless O1 is late, Ann must place O1 and refer Bob.', 'If O1 is not late, then Ann must place O1 and Ann must refer Bob.'],
   // 说了两遍的字母是同一样
   ['If order A is damaged, then refund order A.', 'For every order, if the order is damaged, then refund the order.'],
@@ -521,6 +531,21 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   ['Do not refund a late order or a damaged order, unless O1 is damaged.', 'two-in-one'],
   // “该顾客”只能往前指：后面才说到的顾客，不算
   ['如果某订单的总额超过 O1 的总额，则该顾客是会员，且顾客提交的订单的数量不得超过 5。', 'no-referent'],
+  // 说“不”又带着“或”：两样都不，还是有一样不就行？
+  ['The total of O1 or O2 must not exceed 5 SGD.', 'many-senses'],
+  ['O1 or O2 must not have a total of more than 5 SGD.', 'many-senses'],
+  ['If the total of O1 or O2 is not more than 5 SGD, then Ann is a member.', 'many-senses'],
+  ['O1 或 O2 的总额不得超过 5 新元。', 'many-senses'],
+  // 几个订单的总额：各自的，还是合起来的？
+  ['至少 2 个订单的总额超过 100 新元吗？', 'count-total'],
+  ['小安提交的恰好 2 个订单的总额超过 100 新元吗？', 'count-total'],
+  ['必须有至少 2 个订单的总额超过 100 新元。', 'count-total'],
+  ['If the total of at least 2 orders is more than 100 SGD, then Ann is a member.', 'count-total'],
+  ['If at least 2 orders have a total of more than 100 SGD, then Ann is a member.', 'count-total'],
+  // 问到的那张，可能就是损坏的那张
+  ['哪些订单是损坏的订单的买家提交的？', 'again-a'],
+  ['Which orders does the buyer of a damaged order place?', 'again-a'],
+  ['顾客可以取消某订单的买家。', 'odd-word'],
   // 后一个数的是哪些？
   ['小安提交的订单不得超过 2 个且顾客不得超过 3 个。', 'count-whose'],
   ['如果小安提交的订单超过 2 个且商店超过 3 个，则小安是会员。', 'count-whose'],
@@ -541,6 +566,8 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   ['Ann must place O1, and refer Bob if Ann is a member.', 'if-two'],
   ['Every customer must refer Ann and must refer Bob if the customer is a member.', 'if-two'],
   ['Ann refers Bob and places O1 if Ann is a member.', 'if-two'],
+  ['O1 is late and damaged if Ann is a member.', 'if-two'],
+  ['每个订单都是可退款的且延误的，除非小安是会员。', 'unless-two'],
   ['Ann must refer Bob and must place O1 unless Ann is a member.', 'unless-two'],
   ['每个会员都必须推荐 Bob 且提交 O1，除非 O1 延误。', 'unless-two'],
   // 不像名字的，先问一句：不然一句规则就成了起名字
@@ -892,6 +919,15 @@ export const SAY: [text: string, code: string, hint: string][] = [
   ['B is a customer.', 'no-referent', 'put it in quotes'],
   ['Which orders are paid?', 'say-attr', 'whose status is'],
   ['会员不可以推荐小安。', 'trap', '不得'],
+  ['O1 的总额超过 O2 的总额加 10% 吗？', 'plus-percent', '110%'],
+  ["Is O1's total more than O2's total + 10%?", 'plus-percent', '110% of'],
+  ['O1 的总额超过 O2 的总额 10 新元吗？', 'phrase', '10 新元'],
+  ['如果以下各项都成立：\n- 小安提交 O1 或\n- O1 延误\n则小安是会员。', 'list-join', '末尾不写“或”'],
+  ['If all of these hold:\n- Ann places O1 or\n- O1 is late\nthen Ann is a member.', 'list-join', 'without “or”'],
+  ['What is the total of the late order?', 'the-which', 'late order'],
+  ['Why is O1 not late and damaged?', 'phrase', 'neither late nor damaged'],
+  ['Ann, who is a member, places O1.', 'phrase', 'two sentences'],
+  ['小安或小博必须提交 O1。', 'undefined', '小博是顾客'],
   ['小丽是关员。', 'undefined', '关员是一种事物'],
   ['张三、李四是关员。', 'undefined', '关员是一种事物'],
   ['任何订单的总额都不得超过两万五新元。', 'odd-number', '写成数字'],

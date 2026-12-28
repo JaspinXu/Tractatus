@@ -223,10 +223,10 @@ function outcome(w: World, s: Ask): V[] {
 }
 
 /** open：缺了哪一个数，看不出来；怎么补都有的是哪几个。settled：怎么补都是这个答案。 */
-function reply(w: World, t: Teller, s: Ask, open?: { gap: Gap; sure: V[]; open: V[] }, settled?: V[]): Omit<Answer, 'item'> {
+function reply(w: World, t: Teller, s: Ask, open?: { gaps: Gap[]; sure: V[]; open: V[] }, settled?: V[]): Omit<Answer, 'item'> {
   const none = t.lang === 'en' ? 'None.' : '没有。';
   if (open) {
-    const lost = t.absent(open.gap.f, open.gap.x);
+    const lost = open.gaps.map((g, i) => (i ? t.mid(t.absent(g.f, g.x)) : t.absent(g.f, g.x))).join(t.t(', and ', '，'));
     const dark = t.t(`Cannot be told: ${t.mid(lost)}.`, `看不出来：${lost}。`);
     if (!s.free || s.form === 'howmany') return { open: [], text: dark };
     const few = open.open.length <= 5;

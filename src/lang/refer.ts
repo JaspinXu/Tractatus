@@ -167,6 +167,8 @@ export function twice(ast: RuleAst | AskAst, overlap: (a: Id, b: Id) => boolean)
         const mine = all.filter((x): x is One => x.t === 'new');
         mine.forEach((x, i) => check(x, [...seen, ...mine.slice(0, i).filter((y) => !here.includes(y))], [...here, ...(owner && here.some((y) => y.t === 'gap') ? [owner] : [])]));
         // “每个……”“至少 2 个……”只在这半句里，定语里头再说一个，还是要问
+        // 哪些订单是损坏的订单的买家提交的：问到的那张，可能就是损坏的那张
+        for (const x of all) if (x.t === 'which' || x.t === 'howmany') check(x as unknown as One, mine.filter((y) => !here.includes(y)), here);
         const local = all.filter((x): x is Any => ['each', 'any', 'none', 'notall', 'count', 'which', 'howmany'].includes(x.t));
         const next = mine.reduce((s, x) => (x.rel ? walk(x.rel, x, [...s, ...local]).filter((y) => !local.includes(y)) : s), [...seen, ...mine]);
         for (const x of local) if (x.rel) walk(x.rel, x, [...next, ...local]);

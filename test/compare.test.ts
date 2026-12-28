@@ -51,5 +51,6 @@ for (const lang of ['en', 'zh'] as const) {
     const left = `${total(a)}${whole ? '都' : ''}`;
     return [cell('must', ZH.must(`${left}必须${zh}${right}`)), cell('if', ZH.if(`${left}${zh}${right}`))];
   })));
-  judge(`${lang}：比大小`, cells, MIXED, 0.18);
+  // “O1 或 O2 的总额不得超过……”“至少 2 个订单的总额超过……”都要问，收下的就少一些
+  judge(`${lang}：比大小`, cells, MIXED, 0.16);
 }

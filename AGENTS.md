@@ -32,7 +32,7 @@ WORLDS=500 SEED=1 node --test test/doubt.test.ts   # 缺了数时说得准不准
 MUTATE=20000 SEED=1 node --test test/mutate.test.ts   # 真句子随机换词、拼接
 WORLDS=1500 node --test test/engine.test.ts        # 求值引擎对照一个又慢又笨的
 GARBAGE=20000 node --test test/garbage.test.ts     # 乱写的文字也不能崩
-BRACKETS=1 node --test test/brackets.zh.test.ts test/brackets.en.test.ts test/sums.test.ts   # 八十六万句、八万个算式的每一种断法（平时抽着查；全查一个多小时）
+BRACKETS=1 node --test test/brackets.zh.test.ts test/brackets.en.test.ts test/sums.test.ts   # 九十三万句、八万个算式的每一种断法（平时抽着查；全查一个多小时）
 BRACKETS=zh:1/8 node --test test/brackets.zh.test.ts              # 分给几个进程一起查：中文的第 1 份，共 8 份
 node src/cli/main.ts check examples/refund-draft.tract
 ```

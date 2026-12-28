@@ -250,6 +250,12 @@ const listPlace: Check = (x) => {
 };
 
 const SIGNS = ['+', '-', '*', '/', 'plus', 'minus', 'times', 'divided by', '加', '减', '乘以', '除以'];
+/** - 小安提交 O1 或：一项末尾带着“或”。项与项怎么连，开头已经说了。 */
+const strayJoin: Check = (x) => {
+  const at = x.toks.findIndex((t, i) => ['且', '或', 'and', 'or'].includes(t.s) && x.toks[i + 1]?.k === 'bullet');
+  return at < 0 ? undefined : new Fault('list-join', { word: x.toks[at].raw }, at);
+};
+
 /** 加 1 新元减 2 新元、加 10 新元的 3 倍：先算哪个？ */
 const mixedSum: Check = (x) => {
   const { toks, far } = x;
@@ -467,7 +473,7 @@ function tensed(i: number, { toks, L }: Look): boolean {
 const pluralBefore = (x: Look, i: number) => x.toks.slice(0, i).some((_, k) => x.L.nouns('en', 'pl', x.toks, k).some((h) => h.i === i));
 /** 从头到尾，头一个易歧义的词，或者没定义的词。 */
 /** 没定义的那个词，看它站的位置，猜得出它是什么：一种东西、一样性质、一个动词，还是一个属性。 */
-interface Meant { kind?: true; prop?: Id; noun?: true; verb?: (Id | undefined)[]; attr?: { of: Id; unit?: Id; date?: boolean; kind?: Id } }
+interface Meant { kind?: true; name?: Id; prop?: Id; noun?: true; verb?: (Id | undefined)[]; attr?: { of: Id; unit?: Id; date?: boolean; kind?: Id } }
 /**
  * 第 a 到第 b 个记号是个没定义的词。every old book、该书是旧的 → 书可以是旧的；某顾客审核该订单 → 顾客可以审核某订单；
  * O1 的重量是 5 公斤 → 订单有重量，以公斤计；每个零件 → 零件是一种事物。
@@ -477,6 +483,11 @@ function meant(x: Look, a: number, b: number): Meant {
   const from = toks.slice(0, a).findLastIndex((t) => t.s === ',') + 1;
   const before = () => { for (let i = a; i > from; i--) { const k = x.kindBefore(i); if (k) return k; } return undefined; };
   const skip = (i: number, ...ws: string[]): number => { const w = ws.find((y) => x.has(i, y)); return w ? skip(i + pieces(w).length, ...ws) : i; };
+  // 小安或小博必须提交 O1：和小安并着的，多半也是一位顾客
+  if (['或', '和', '与', '、', ',', 'or', 'and', 'nor'].includes(toks[a - 1]?.s)) {
+    const beside = toks.flatMap((_, k) => (k < a - 1 ? L.nameWords(toks, k).filter((h) => h.i === a - 1) : []))[0];
+    if (beside) return { name: L.names.get(beside.v)!.kind };
+  }
   const attr = (of: Id | undefined): Meant => {
     const end = toks.findIndex((t, k) => k >= b && t.s === ',');
     const at = toks.findIndex((t, k) => k >= b && (end < 0 || k < end) && (t.k === 'num' || t.k === 'date'));
@@ -543,6 +554,9 @@ const wordsEn: Check = (x) => {
     }
     return pred ? new Fault('passive', { word: t.raw, pred }, i) : new Fault('undefined', { word: t.raw, near: x.like(t.raw), ...meant(x, i, i + 1) }, i);
   }
+  // What is the total of the late order? 毛病在 the late order
+  const one = theOne(x);
+  if (one) return one;
   // Who is late? 问的不是人
   return ['who', 'what', 'whom'].includes(toks[0].s) ? new Fault('trap', { word: toks[0].raw, trap: x.trap(0)!.trap }, 0) : undefined;
 };
@@ -742,7 +756,7 @@ const hasOf: Check = (x) => {
 };
 
 /** 按这个次序去找，头一个找到的就是要说的。 */
-const BOTH: Check[] = [oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, mixedSum, sumEvery, sayHas, hasWho, hasOf, idiom, needsMore, commaAnd, listPlace, listHead, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, valueWord, ofWhat];
+const BOTH: Check[] = [strayJoin, oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, mixedSum, sumEvery, sayHas, hasWho, hasOf, idiom, needsMore, commaAnd, listPlace, listHead, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, valueWord, ofWhat];
 const CHECKS: Record<Lang, Check[]> = {
   en: [...BOTH, forEvery, wordsEn, theOne, missing],
   zh: [fixedWords, oddFigure, ...BOTH, otherPrep, wordsZh, objectFirst, byWhom, oneWay, missing, sayIs, unknownZh],

@@ -115,7 +115,7 @@ function turned(form: string, sort: Sort, lang: Lang, lex: Lexicon, before: numb
 /** 这几个名字里，头一个不像名字的。many：英文用的是 are。 */
 export function oddName(names: string[], lang: Lang, lex: Lexicon, many = false): string | undefined {
   if (lang === 'zh') {
-    return names.find((s) => ZH_FIRST.test(s) || ZH_LAST.test(s) || ZH_IN.test(s) || ZH_ROLE.test(s) || (s[0] === '不' && [...lex.names.values()].some((n) => n.forms.zh === s.slice(1))) || (ZH_SORT.test(s) && common(lex, 'zh', s.replace(ZH_SORT, ''))) || Array.from({ length: Math.max(0, s.length - 2) }, (_, i) => s.slice(i + 1)).some((x) => common(lex, 'zh', x) || common(lex, 'zh', x, true)));
+    return names.find((s) => ZH_FIRST.test(s) || ZH_LAST.test(s) || ZH_IN.test(s) || ZH_ROLE.test(s) || (s[0] === '不' && [...lex.names.values(), ...lex.consts.values()].some((n) => n.forms.zh === s.slice(1))) || (ZH_SORT.test(s) && common(lex, 'zh', s.replace(ZH_SORT, ''))) || Array.from({ length: Math.max(0, s.length - 2) }, (_, i) => s.slice(i + 1)).some((x) => common(lex, 'zh', x) || common(lex, 'zh', x, true)));
   }
   // Members are gold customers：一个名字，动词却是复数
   if (many && names.length === 1) return names[0];
@@ -231,6 +231,9 @@ export function vet(d: Draft, lang: Lang, lex: Lexicon, t: Tok[], before = Infin
       // 快递员可以签收包裹和座位：说的是两样都能签收，不是一个要包裹、又要座位的动词。合并订单和订单，两边是一种东西，才是一个
       parts.forEach((x, i) => {
         const [a, b] = [parts[i - 1], parts[i + 1]];
+        // 取消某订单的买家：说的是买家，位置上放的就该是买家那种东西
+        const own = lang === 'zh' && 'lit' in x && a && 'slot' in a && x.lit[0] === '的' ? [...known(lex, 'zh', before)].find((w) => w.sort === 'attr' && x.lit.startsWith(`的${w.word}`)) : undefined;
+        if (own) no(`的${own.word}`);
         if (lang === 'zh' && 'lit' in x && /^(?:[和与及]|以及)$/.test(x.lit) && a && 'slot' in a && b && 'slot' in b && !sameKind(lex, d.places[a.slot].type, d.places[b.slot].type)) no(x.lit);
       });
       // 顾客可以推荐会员：会员是顾客的一种样子，当不了一个位置，也不该悄悄进到动词里

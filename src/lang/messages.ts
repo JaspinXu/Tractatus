@@ -112,9 +112,10 @@ class Show {
     return mine && said ? mine.replace(pangu((this.lang === 'en' ? this.en : this.zh).np(c.np)), said) : mine;
   }
   /** 这个没定义的词，该怎么定义。 */
-  define({ word, kind, prop, noun, verb, attr }: Args): string | undefined {
+  define({ word, kind, name, prop, noun, verb, attr }: Args): string | undefined {
     const en = this.lang === 'en';
     const a = (k: Id): string => cap(this.a({ kind: k }));
+    if (name) return en ? `“${word} is ${this.a({ kind: name })}”` : `“${word}是${this.noun({ kind: name })}。”`;
     if (kind) return en ? `“${cap(article(word))} ${word} is a kind of thing”` : `“${word}是一种事物。”`;
     if (prop) return en ? `“${a(prop)} can be ${word}”` : `“${this.noun({ kind: prop })}可以是${word}${noun ? '' : '的'}。”`;
     if (verb) return en ? `“${a(verb[0]!)} can ${this.base(word)}${verb[1] ? ` ${this.a({ kind: verb[1] })}` : ''}”` : `“${this.noun({ kind: verb[0]! })}可以${word}${verb[1] ? `某${this.noun({ kind: verb[1] })}` : ''}。”`;
@@ -376,6 +377,16 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `This needs a number, not ${s.type(a.type)}.`,
     zh: (a, s) => `这里要的是数，不是${s.type(a.type)}。`,
   },
+  'plus-percent': {
+    ref: '3.24',
+    en: (a) => `${a.word} of what? For that much more than the thing itself, write “${a.more}% of …”; for a share of it, “… + ${a.word} of …”.`,
+    zh: (a) => `${a.word}是谁的 ${a.word}？说比它本身多这么多，写“……的 ${a.more}%”；说别的东西的几成，写“……加……的 ${a.word}”。`,
+  },
+  'list-join': {
+    ref: '3.31',
+    en: (a) => `An item ends without “${a.word}”: the line above the list (“all of these hold”, “any of these holds”) already says how the items are joined.`,
+    zh: (a) => `每一项末尾不写“${a.word}”：项与项怎么连，列表上面那一行（“以下各项都成立”“以下任一项成立”）已经说了。`,
+  },
   'units-differ': {
     ref: '2.0141',
     en: (a, s) => `${cap(s.type(a.a))} and ${s.type(a.b)} do not go together.`,
@@ -582,6 +593,11 @@ const TEXTS: Record<string, Text> = {
     ref: '3.3',
     en: (a, s) => `${q(`the ${s.noun(a.noun)}`)} could be either of two. Call them “${s.noun(a.noun)} A” and “${s.noun(a.noun)} B”.`,
     zh: (a, s) => `“该${s.noun(a.noun)}”可以指两个里的任何一个。把它们叫作“${s.noun(a.noun)}甲”“${s.noun(a.noun)}乙”。`,
+  },
+  'count-total': {
+    ref: '3.24',
+    en: (a, s) => `“The ${s.attr(a.attr)} of ${a.n} ${s.nouns(a.noun)}”: is that what each of them has, or what they have together? For each, write “${a.n} ${s.nouns(a.noun)} whose ${s.attr(a.attr)} is …”; for all together, “the sum of the ${s.attrs(a.attr)} of the ${s.nouns(a.noun)} that …”.`,
+    zh: (a, s) => `“${a.n} 个${s.noun(a.noun)}的${s.attr(a.attr)}”：是每个各自的，还是合起来的？说每个，写“${a.n} 个${s.attr(a.attr)}超过……的${s.noun(a.noun)}”；说合起来，写“……的${s.noun(a.noun)}的${s.attr(a.attr)}之和”。`,
   },
   'count-what': {
     ref: '3.24',

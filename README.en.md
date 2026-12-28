@@ -144,7 +144,7 @@ npm link         # makes the tractatus command available
 - **One meaning, two coats.** English and Chinese have a grammar each and share one logical form. Translation goes from meaning to words.
 - **There is exactly one world.** The rules are stratified Datalog: they always finish, and the answer does not depend on their order.
 - **A clash is only reported after it has happened.** It works backwards to the conditions under which two rules collide, solves the inequalities for concrete numbers, and runs that situation in the engine. Whether several requirements can be met together is solved as inequalities too, and was checked group by group against brute force.
-- **More than ten thousand combinations, checked cell by cell.** Who, does what, to which ones, in which mood: every cell of the table gets its meaning from a small, separately written semantics, and the compiler has to agree. Some 860,000 sentences and 80,000 sums were also built in every way they can be bracketed: if a string can mean two things, it is never accepted.
+- **More than ten thousand combinations, checked cell by cell.** Who, does what, to which ones, in which mood: every cell of the table gets its meaning from a small, separately written semantics, and the compiler has to agree. Some 930,000 sentences and 80,000 sums were also built in every way they can be bracketed: if a string can mean two things, it is never accepted.
 - **No model decides what a text means.** The compiler does. Models help people write, and judge where the text says “You can judge whether …”.
 
 What was chosen, what was not, what it costs, and how it relates to earlier work such as ACE, Logical English and GF: [docs/design.md](docs/design.md) (in Chinese).
