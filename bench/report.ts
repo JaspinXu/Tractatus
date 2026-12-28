@@ -4,6 +4,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { compile } from '../src/index.ts';
 import { SENTENCES } from './sentences.ts';
 
 type Lang = 'en' | 'zh';
@@ -57,6 +58,42 @@ function writing(w: Write) {
   return { pick, whole, done };
 }
 
+/** README 里的小测验：人人都写的三句话，点开看各家模型读成了什么。a 在前，画成绿方块；b 在后，画成橙圆点，和配图一样。 */
+const QUIZ: Record<Lang, { id: string; ask: string; yes: string; no: string; more?: string }[]> = {
+  zh: [
+    { id: 'between', ask: '你的订单正好 200 新元，打折吗？', yes: '打折', no: '不打折' },
+    { id: 'voucher', ask: '小安推荐了小博，小博下了单。券是小安的吗？', yes: '是', no: '不是' },
+    { id: 'deadline', ask: '你 3 月 31 日当天交的，有效吗？', yes: '有效', no: '无效', more: '同一条规则用英文写（{en}），{tally}。' },
+  ],
+  en: [
+    { id: 'biweekly', ask: 'Your last report was 10 days ago. Is this one on time?', yes: 'on time', no: 'late' },
+    { id: 'between', ask: 'Yours comes to exactly 200 SGD. Is it discounted?', yes: 'discounted', no: 'not discounted' },
+    { id: 'deadline', ask: 'You file on 31 March itself. Is it valid?', yes: 'valid', no: 'not valid', more: 'Then the same rule was put to them in Chinese ({zh}): {tally}.' },
+  ],
+};
+/** 两种意思各用 Tractatus 说一遍；中文版由编译器译过去。 */
+const said = (s: (typeof SENTENCES)[number], text: string, lang: Lang): string => {
+  const p = compile(`${s.words}\n${text}`);
+  return p.say(p.items.at(-1)!, lang);
+};
+function quiz(lang: Lang, x: ReturnType<typeof reading>, models: number, times: number): string {
+  return QUIZ[lang].map(({ id, ask, yes, no, more }, i) => {
+    const s = SENTENCES.find((y) => y.id === id)!;
+    const votes = (l: Lang) => [true, false].map((v) => x.of(id, l).filter((y) => y.yes === v).length);
+    const [y, n] = votes(lang);
+    const other = votes(lang === 'zh' ? 'en' : 'zh');
+    // 18 次全说有效；5 次说有效，13 次说无效
+    const tally = ([a, b]: number[]) => (lang === 'zh'
+      ? !b ? `${a} 次全说${yes}` : `${a} 次说${yes}，${b} 次说${no}`
+      : !b ? `all ${a} said ${yes}` : `${a} said ${yes}, ${b} said ${no}`);
+    const count = lang === 'zh' ? `${han(models)}个模型各答${han(times)}遍：${tally([y, n])}。` : `${models} models, asked ${times} times each: ${tally([y, n])}.`;
+    const plus = more ? ` ${more.replace('{en}', s.plain.en).replace('{zh}', s.plain.zh ?? '').replace('{tally}', tally(other))}` : '';
+    const both = lang === 'zh' ? '用 Tractatus 写，就得说定是哪一种：' : 'In Tractatus you have to say which one you mean:';
+    const line = lang === 'zh' ? `${'一二三'[i]}、${s.plain.zh}` : `${i + 1}. ${s.plain.en}`;
+    return `<details>\n<summary><b>${line}</b> ${ask}</summary>\n<br>\n\n${'🟩'.repeat(y)}${'🟠'.repeat(n)}\n\n${count}${lang === 'zh' ? plus.trimStart() : plus}\n\n${both}\n\n- 🟩 ${said(s, s.a, lang)}\n- 🟠 ${said(s, s.b, lang)}\n\n</details>`;
+  }).join('\n\n');
+}
+
 export function fragments(): Record<string, string> {
   const out: Record<string, string> = {};
   const r = load<Read>('bench/results/read.json');
@@ -71,6 +108,8 @@ export function fragments(): Record<string, string> {
       out['cost-en'] = `Vagueness also costs money: the ${x.costs.length} models that report their usage wrote ${lo} to ${hi} times as many tokens per rule on the ordinary wording, all of the difference being hidden thinking.`;
       out['cost-table'] = table(['模型', '平时的写法', 'Tractatus', '倍数'], x.costs.map((c) => [c.name, Math.round(c.plain), Math.round(c.said), (c.plain / c.said).toFixed(1)]));
     }
+    out['quiz-zh'] = quiz('zh', x, n, r.times);
+    out['quiz-en'] = quiz('en', x, n, r.times);
     out['read-table'] = table(
       ['模型', '英文读对', '中文读对', '平时的写法：英文中途变过读法的', '中文中途变过读法的'],
       r.models.map((m) => {

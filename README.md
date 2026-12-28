@@ -1,8 +1,17 @@
-# Tractatus
+<p align="center"><b>中文</b> | <a href="README.en.md">English</a></p>
+
+<p align="center"><img src="docs/media/cover.svg" alt="Tractatus：每句话只有一个意思"></p>
+
+<p align="center">
+<a href="https://github.com/JaspinXu/Tractatus/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/JaspinXu/Tractatus/ci.yml?branch=main&amp;label=%E6%B5%8B%E8%AF%95&amp;style=flat-square" alt="测试"></a>
+<a href="docs/language.md"><img src="https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-%E4%B8%AD%E6%96%87%20%2B%20English-54645e?style=flat-square" alt="中文和英文"></a>
+<a href="package.json"><img src="https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6%E4%BE%9D%E8%B5%96-0-0b7f63?style=flat-square" alt="运行时依赖：0"></a>
+<a href="#装上试试"><img src="https://img.shields.io/badge/Node-%E2%89%A5%2022.18-54645e?logo=nodedotjs&amp;logoColor=white&amp;style=flat-square" alt="Node 22.18 以上"></a>
+<a href="src"><img src="https://img.shields.io/badge/TypeScript-7-54645e?logo=typescript&amp;logoColor=white&amp;style=flat-square" alt="TypeScript 7"></a>
+<a href="#装上试试"><img src="https://img.shields.io/badge/MCP-%E5%8F%AF%E6%8E%A5-c89b3c?logo=modelcontextprotocol&amp;logoColor=white&amp;style=flat-square" alt="可接 MCP"></a>
+</p>
 
 > Cuius rei ideam mirabilem sane detexi. Hanc marginis amplitudo facile capit.
->
-> "I have discovered a truly marvelous idea for this, which this margin is just wide enough to contain."
 >
 > “对此我确信已发现了一个绝妙的想法，幸好这里的空白够大，正好写得下。”
 
@@ -14,21 +23,66 @@
 
 我们想从它停下的地方继续：以 Lojban 式的逻辑为骨，以人们熟悉的语言为表，创造一门写起来像说话、但每句话只有一个意思的新语言。词语先定义，再使用；规则彼此自洽，矛盾当场显现。人写下它，AI 无需猜测便可执行；换一种语言呈现，意思也分毫不变。到那时，不必再雕琢提示词，因为话本身就是准确的；不必再把一个问题改写成许多个，因为它只有一种问法；agent 也不必再层层揣测与补救，因为它从一开始就知道要做什么。 说清楚一件事，就等于做成了一件事，意图识别、翻译、人机交流、编程，连同提示词工程、查询改写与 agent harness 中为歧义而生的一切，都将一并消弭于同一门语言之中。所以我们提出了 Tractatus 项目。
 
-In 1921, Wittgenstein wrote in the Tractatus Logico-Philosophicus: "What can be said at all can be said clearly; and whereof one cannot speak thereof one must be silent." He imagined that language and the world share a single logical structure, so that every sentence pictures one definite state of affairs. Everyday language falls short of this. The same sentence can often mean several things.
-
-For a hundred years, we have been patching the gap. Machines could not grasp what people meant, so we built intent recognition. People could not understand one another's languages, so we built translation. People and machines could not find common ground, so we built human–computer interaction. And people had to learn the machine's language, so we built programming. Large language models did not close the gap; they multiplied the patches. We feared they would misread us, so we invented prompt engineering. We feared they would search for the wrong thing, so we invented query rewriting. We feared they would carry a mistake all the way through, so we built agent harnesses with layer upon layer of clarification, validation and retries. These fields look unrelated, yet they all spring from the same fracture: what we say has never been quite the same as what we mean.
-
-We want to close that fracture at its source, with a new language that has logic for its bones and familiar words for its skin. It reads like speech, but every sentence has exactly one meaning. Words are defined before they are used. Rules stay consistent with one another, and contradictions surface at once. A person writes it, and a machine can execute it without guessing. Render it in another language, and the meaning does not shift.
-
-When that day comes, prompts will no longer need polishing, queries will no longer need rewriting, and agents will no longer need to second-guess and repair. To say a thing clearly will be to get it done. Intent recognition, translation, human–computer interaction and programming, along with every patch the age of large models has made for ambiguity, will dissolve into a single language. That is why we propose Tractatus.
-
 ---
-
-English: [README.en.md](README.en.md)
 
 ![网页版的一段真实操作：选定一句话的意思，了结三处矛盾，再用中文添一条规则](docs/media/demo.webp)
 
 上面是网页版的真实操作：先给一句话选定意思；再把三处互相矛盾的规则逐处定下谁让谁；最后用中文添一条规则，英文同时写好，它和第 2.4 句的矛盾当场连上红线。
+
+## 先猜三题
+
+<p align="center"><img src="docs/media/quiz.webp" alt="六个机器人读同一张告示，三个举方牌，三个举圆牌，互相瞪着" width="100%"></p>
+
+三条规则都很平常。你先答，再点开看六个大模型怎么答。
+
+<!-- quiz-zh -->
+<details>
+<summary><b>一、金额在 100 到 200 新元之间的订单打折。</b> 你的订单正好 200 新元，打折吗？</summary>
+<br>
+
+🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟠🟠🟠🟠🟠🟠
+
+六个模型各答三遍：12 次说打折，6 次说不打折。
+
+用 Tractatus 写，就得说定是哪一种：
+
+- 🟩 如果某订单的总额不低于 100 新元，且该订单的总额不超过 200 新元，则该订单是打折的。
+- 🟠 如果某订单的总额超过 100 新元，且该订单的总额低于 200 新元，则该订单是打折的。
+
+</details>
+
+<details>
+<summary><b>二、顾客推荐了朋友，他下了单，他就得到优惠券。</b> 小安推荐了小博，小博下了单。券是小安的吗？</summary>
+<br>
+
+🟩🟩🟩🟩🟩🟩🟩🟩🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠
+
+六个模型各答三遍：8 次说是，10 次说不是。
+
+用 Tractatus 写，就得说定是哪一种：
+
+- 🟩 如果顾客甲推荐顾客乙，且乙提交某订单，则甲得到优惠券。
+- 🟠 如果顾客甲推荐顾客乙，且乙提交某订单，则乙得到优惠券。
+
+</details>
+
+<details>
+<summary><b>三、2026 年 3 月 31 日前提交的申请有效。</b> 你 3 月 31 日当天交的，有效吗？</summary>
+<br>
+
+🟩🟩🟩🟩🟩🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠🟠
+
+六个模型各答三遍：5 次说有效，13 次说无效。同一条规则用英文写（Claims filed by 31 March 2026 are valid.），18 次全说有效。
+
+用 Tractatus 写，就得说定是哪一种：
+
+- 🟩 如果某申请的提交日期不晚于 2026-03-31，则该申请是有效的。
+- 🟠 如果某申请的提交日期早于 2026-03-31，则该申请是有效的。
+
+</details>
+<!-- / -->
+
+同一句话，读的人分成了两派，连同一个模型多问几遍也会改口。Tractatus 做的事，就是不让这样的句子过关。
 
 ## 它是什么
 
@@ -85,7 +139,21 @@ npm link         # 之后可以直接用 tractatus 命令
 
 ## 能做什么
 
-**说不清的话，当场退回。** 编译器会数出一句话有几种读法。不止一种就不收，把每种读法该怎么写列出来，由你挑。
+<table>
+<tr>
+<td width="20%" align="center" valign="top"><img src="docs/media/icon-readings.svg" width="56" alt=""><br><b>说不清就退回</b><br>读法列给你挑</td>
+<td width="20%" align="center" valign="top"><img src="docs/media/icon-clash.svg" width="56" alt=""><br><b>矛盾提前发现</b><br>上线之前就知道</td>
+<td width="20%" align="center" valign="top"><img src="docs/media/icon-why.svg" width="56" alt=""><br><b>答案有依据</b><br>说得出是第几句</td>
+<td width="20%" align="center" valign="top"><img src="docs/media/icon-run.svg" width="56" alt=""><br><b>接上工具就做</b><br>该问的先问</td>
+<td width="20%" align="center" valign="top"><img src="docs/media/icon-say.svg" width="56" alt=""><br><b>换语言不走样</b><br>译完再读一遍核对</td>
+</tr>
+</table>
+
+### 说不清的话，当场退回
+
+<p align="center"><img src="docs/media/readings.webp" alt="左边三位顾客各抱着自己喜欢的东西，右边三位顾客争着要同一把茶壶" width="100%"></p>
+
+“每个顾客都喜欢某个商品”，是左边这样，还是右边这样？编译器会数出一句话有几种读法。不止一种就不收，把每种读法该怎么写列出来，由你挑。
 
 ```console
 $ tractatus check examples/likes-draft.tract --lang zh
@@ -98,7 +166,11 @@ $ tractatus check examples/likes-draft.tract --lang zh
 …
 ```
 
-**规则互相矛盾，上线之前就知道。** 一笔贷款都还没有，就指出哪几条规则会撞上、什么情形下撞上，定了谁让谁之后该怎么改。
+### 规则互相矛盾，上线之前就知道
+
+<p align="center"><img src="docs/media/clash.webp" alt="两位办事员同时在同一张纸上盖章，一个打勾，一个打叉" width="100%"></p>
+
+一笔贷款都还没有，就指出哪几条规则会撞上、什么情形下撞上，定了谁让谁之后该怎么改。
 
 ```console
 $ tractatus check examples/loan-draft.tract
@@ -113,7 +185,11 @@ $ tractatus check examples/loan-draft.tract
 …
 ```
 
-有的矛盾要几句凑在一起才看得出来。下面四句单看都对，两两看也做得到，稳健的基金却怎么配都配不出来：
+<details>
+<summary><b>再难一点：四句单看都对，两两看也做得到，凑在一起就做不到</b></summary>
+<br>
+
+股票至少六成，债券至少三成，稳健的基金现金至少两成，加起来又得正好是全部。稳健的基金怎么配都配不出来：
 
 ```console
 $ tractatus check examples/fund-draft.tract
@@ -126,7 +202,11 @@ $ tractatus check examples/fund-draft.tract
 …
 ```
 
-**每个答案都说得出依据。** 是哪几句话推出来的，或者还差哪一条。
+</details>
+
+### 每个答案都说得出依据
+
+是哪几句话推出来的，或者还差哪一条。
 
 ```console
 $ tractatus ask examples/refund.tract "为什么 O2 不是可退款的？"
@@ -136,7 +216,11 @@ $ tractatus ask examples/refund.tract "为什么 O2 不是可退款的？"
 · 第 2.3 句还要求：O2 是损坏的。
 ```
 
-**接上工具，照着做。** 文字里写明能查什么、判断什么、做什么。下面这篇管的是代码改动能不能合并：该问的先问，该查的去查，合并一个，另一个去问作者。规则里还有没了结的矛盾，它就不动手。
+### 接上工具，照着做
+
+<p align="center"><img src="docs/media/run.webp" alt="一个小机器人照着纸卷一条条做，做完打勾，拿不准的举手问人" width="100%"></p>
+
+文字里写明能查什么、判断什么、做什么。下面这篇管的是代码改动能不能合并：该问的先问，该查的去查，合并一个，另一个去问作者。规则里还有没了结的矛盾，它就不动手。
 
 ```console
 $ tractatus run examples/release.tract --tools examples/release-tools.mjs --lang zh
@@ -152,7 +236,9 @@ $ tractatus run examples/release.tract --tools examples/release-tools.mjs --lang
 做完了：2 件事，问了 5 个问题
 ```
 
-**换一种语言，意思不变。** 每句话有一枚由意思算出来的指纹，网页中间那些小方格就是。译完会重新读一遍，指纹相同才给出来。中英文也可以混着写在一篇里。
+### 换一种语言，意思不变
+
+每句话有一枚由意思算出来的指纹，网页中间那些小方格就是。译完会重新读一遍，指纹相同才给出来。中英文也可以混着写在一篇里。
 
 ## 用在哪里
 
@@ -191,8 +277,10 @@ $ tractatus run examples/release.tract --tools examples/release-tools.mjs --lang
 
 ## 还做不到什么
 
+> [!IMPORTANT]
+> “每句话只有一个意思”是反复核对和找茬的结果，不是证明。已经找了二十六轮，每换一种找法，一千多句里还会冒出一两处读错。找到的都连同它那一类做进了测试，但剩下的不会是零。
+
 - 读起来容易，写起来要学。目前的试验都是拿模型做的，还没有请真人试写过。
-- “每句话只有一个意思”是反复核对和找茬的结果，不是证明。已经找了二十六轮，每换一种找法，一千多句里还会冒出一两处读错。找到的都连同它那一类做进了测试，但剩下的不会是零。
 - 报出来的矛盾都在引擎里真的撞过；没报出来，不等于没有。
 - 说不了时态和过程、可能性大小、信念和语气；也不能断言“有那么一个”“二者必居其一”。
 - 什么算“损坏”，逻辑管不了，要靠事实和判断。`tractatus words` 把这样的词列成一张表。

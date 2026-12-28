@@ -1,5 +1,7 @@
 /**
- * README 和 docs/evidence.md 的配图，中英各一套：npm run figures
+ * README 和 docs/evidence.md 的配图：npm run figures
+ *   cover     头图，两种语言共用：左边英文，右边中文，中间柱子上是两边共有的指纹（真的，由编译器算出来）。
+ *   icon-*    五样本事，一样一个小图标。
  *   idea      听的一边各自去猜 / 说的一边说清楚一次。指纹是真的，由编译器算出来。
  *   readings  同一条规则，各家模型读成了哪一种。直接画实验结果 bench/results/read.json。
  */
@@ -15,6 +17,8 @@ const SOFT = '#52605a';
 const STEEL = '#54645e';
 const LINE = '#d5dcd9';
 const RUST = '#ab3218';
+const PLASTER = '#eef2ef';
+const BRASS = '#c89b3c';
 /** 两种读法的颜色；形状也不同（方、圆），不靠颜色也分得开。 */
 const FIRST = '#0b7f63';
 const SECOND = '#c07c10';
@@ -40,6 +44,50 @@ function wrap(s: string, max: number): string[] {
   const cuts = words.slice(1).map((_, i) => [words.slice(0, i + 1).join('').trim(), words.slice(i + 1).join('').trim()]);
   return cuts.sort((a, b) => Math.max(...a.map(width)) - Math.max(...b.map(width)))[0] ?? [s];
 }
+
+// ── 头图和图标 ─────────────────────────────────────────────────────────
+
+/** 和网页一个样子：一扇对开的门，左右是同一句话，柱子上是它的指纹。 */
+function cover(): string {
+  const words = 'A customer is a kind of thing. = 顾客是一种事物。\nAn order is a kind of thing. = 订单是一种事物。\nA customer can be a member. = 顾客可以是会员。\nAn order can be damaged. = 订单可以是损坏的。\nAn order can be refundable. = 订单可以是可退款的。\nA customer can place an order. = 顾客可以提交订单。\n';
+  const said: [string, string][] = [
+    ['Every damaged order is refundable.', '每个损坏的订单都是可退款的。'],
+    ['No member may place more than 5 orders.', '任何会员都不得提交超过 5 个订单。'],
+    ['Which orders are refundable?', '哪些订单是可退款的？'],
+  ];
+  const [W, H, L, R, TOP, STEP] = [1200, 404, 550, 650, 178, 72];
+  const id = (x: string) => {
+    const p = compile(words + x);
+    if (p.problems.length) throw new Error(p.problems[0].text);
+    return p.items.at(-1)!.id!;
+  };
+  const rows = said.map(([en, zh], i) => {
+    if (id(en) !== id(zh)) throw new Error(`两边不是一个意思：${en}`);
+    const y = TOP + i * STEP;
+    const card = (x: number, w: number) => `<rect x="${x}" y="${y}" width="${w}" height="52" fill="#fff"/><rect x="${x}" y="${y + 52}" width="${w}" height="4" fill="${STEEL}"/>`;
+    return `${card(48, L - 48)}${card(R, W - 48 - R)}${text(72, y + 33, en, { size: 21 })}${text(R + 28, y + 33, zh, { size: 20 })}${mark(id(en), (L + R) / 2 - 27, y - 1, 54, 'none')}`;
+  }).join('\n');
+  const logo = `<g transform="translate(48 46) scale(3.25)"><path fill="${STEEL}" d="M0 0h16v16H0z"/><path fill="#fff" d="M3 3h4.5v4.5H3zM3 8.5h4.5V13H3zM8.5 8.5H13V13H8.5z"/></g>`;
+  const handle = `<circle cx="578" cy="66" r="13" fill="${BRASS}"/><path d="M578 66H616a7 7 0 0 1 7 7v13" fill="none" stroke="${BRASS}" stroke-width="9" stroke-linecap="round"/>`;
+  return svg(W, H, 'Tractatus: every sentence has exactly one meaning, in English and in Chinese', `<rect width="${W}" height="${H}" fill="${PLASTER}"/><rect x="${L}" width="${R - L}" height="${H}" fill="${STEEL}"/>
+${logo}${text(120, 92, 'Tractatus', { size: 56, weight: 500 })}${text(48, 142, 'Every sentence has exactly one meaning.', { size: 22, fill: SOFT })}
+${text(R + 28, 90, '每句话只有一个意思', { size: 40, weight: 500 })}${text(R + 28, 142, '中文和英文，说的是同一套意思', { size: 21, fill: SOFT })}
+${handle}${rows}`);
+}
+
+const ICONS: Record<string, string> = {
+  // 一句话，两种读法
+  readings: `<path d="M20 32H30M30 32L44 20M30 32L44 44" stroke="${STEEL}"/><circle cx="16" cy="32" r="6" fill="${INK}"/><rect x="42" y="13" width="13" height="13" fill="${FIRST}"/><rect x="42" y="38" width="13" height="13" fill="${SECOND}"/>`,
+  // 两条规则撞在一起
+  clash: `<path d="M8 22H27M37 42H56" stroke="${STEEL}" stroke-width="10"/><path d="M38 8L26 33H38L26 56" stroke="${RUST}" stroke-width="4"/>`,
+  // 一个答案，下面是它的依据
+  why: `<path d="M32 18V30M32 30L15 45M32 30V45M32 30L49 45" stroke="${STEEL}"/><circle cx="32" cy="15" r="7" fill="${FIRST}"/>${[15, 32, 49].map((x) => `<rect x="${x - 6}" y="41" width="12" height="12" fill="${INK}"/>`).join('')}`,
+  // 照着做，做完打勾
+  run: `<rect x="13" y="13" width="38" height="38" stroke="${STEEL}" fill="#fff"/><path d="M21 33L29 41L44 23" stroke="${FIRST}" stroke-width="6"/>`,
+  // 两种语言，一枚指纹
+  say: `<rect x="8" y="16" width="20" height="32" fill="#fff"/><rect x="36" y="16" width="20" height="32" fill="#fff"/><rect x="24" y="8" width="16" height="48" fill="${STEEL}"/><g fill="#fff">${[[28, 20], [33, 25], [28, 30], [33, 35], [28, 40]].map(([x, y]) => `<rect x="${x - 1}" y="${y}" width="5" height="5"/>`).join('')}</g><path d="M11 25H21M11 32H18M43 25H53M43 32H50" stroke="${INK}" stroke-width="2.5"/>`,
+};
+const icon = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke-width="3"><rect width="64" height="64" fill="${PLASTER}"/>${body}</svg>\n`;
 
 // ── 想法 ───────────────────────────────────────────────────────────────
 
@@ -137,6 +185,8 @@ function readings(lang: Lang, r: Results): string {
 }
 
 mkdirSync('docs/media', { recursive: true });
+writeFileSync('docs/media/cover.svg', cover());
+for (const [name, body] of Object.entries(ICONS)) writeFileSync(`docs/media/icon-${name}.svg`, icon(body));
 for (const lang of ['en', 'zh'] as const) {
   writeFileSync(`docs/media/idea.${lang}.svg`, idea(lang));
   if (existsSync('bench/results/read.json')) writeFileSync(`docs/media/readings.${lang}.svg`, readings(lang, JSON.parse(readFileSync('bench/results/read.json', 'utf8'))));
