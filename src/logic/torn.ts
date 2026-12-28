@@ -8,6 +8,7 @@
  * 不等式只取了要求的一部分意思，所以解不出来的一定真的做不到；解得出来，不等于做得到。
  * 这里提出来的每个情形，还要造出来放进引擎里核一遍（conflict.ts）。
  */
+import { NEGATED } from '../lang/build.ts';
 import { and, not } from '../lang/elaborate.ts';
 import { Rat, ZERO } from '../lang/rational.ts';
 import type { Form, Id, Rule, Term } from '../lang/types.ts';
@@ -93,6 +94,8 @@ const put = <T,>(x: T, from: Term, to: Term): T => JSON.parse(JSON.stringify(x).
 /** 哪一种做法都行的，一种一种列出来；每种是几件都要做到的事。 */
 function ways(f: Form): Form[][] {
   if (f.t === 'or') return f.fs.flatMap(ways);
+  // 最大总额不得超过 50：有订单的人，就是至多 50（情形里会添上“有订单”，见 refute 的 some）
+  if (f.t === 'not' && f.f.t === 'cmp' && !f.f.auto) return [[{ ...f.f, op: NEGATED[f.f.op] }]];
   return f.t === 'and' ? product(f.fs.map(ways)).map((xs) => xs.flat()) : [[f]];
 }
 const product = <T,>(xss: T[][]): T[][] => xss.reduce<T[][]>((all, xs) => all.flatMap((a) => xs.map((x) => [...a, x])), [[]]);
@@ -169,7 +172,13 @@ class Finder {
     for (let up = kinds.get(k)?.parent; up; up = kinds.get(k)?.parent) k = up;
     return k;
   }
-  private kindOf(t: Term, s: State): Id | undefined { return t.t === 'var' ? s.kinds.get(t.v) : t.t === 'obj' ? this.q.lex.names.get(t.id)?.kind : undefined; }
+  private kindOf(t: Term, s: State): Id | undefined {
+    if (t.t === 'var') return s.kinds.get(t.v);
+    if (t.t === 'obj') return this.q.lex.names.get(t.id)?.kind;
+    // 该订单的买家：也是一位顾客
+    const type = t.t === 'attr' ? this.q.lex.attrs.get(t.f)!.type : undefined;
+    return type?.k === 'obj' ? type.kind : undefined;
+  }
   private numeric(f: Cmp, s: State): boolean {
     const is = (t: Term) => ['num', 'date'].includes(this.q.type(t, s)?.k ?? '');
     return is(f.a) || is(f.b);

@@ -49,7 +49,7 @@ export function bones(s: Sense, lex: Lexicon): string {
       case 'isa': return `${word(f.kind)}(${term(f.x)})`;
       case 'has': return `∃${word(f.f)}(${term(f.x)})`;
       case 'cmp': return `${term(f.a)} ${OPS[f.op]} ${term(f.b)}`;
-      case 'not': return `¬${group(f.f)}`;
+      case 'not': return f.f.t === 'cmp' ? `¬(${form(f.f)})` : `¬${group(f.f)}`;
       case 'and': return f.fs.map(part).join(' ∧ ') || '⊤';
       case 'or': return f.fs.map(part).join(' ∨ ') || '⊥';
       case 'all': {

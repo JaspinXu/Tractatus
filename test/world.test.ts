@@ -479,3 +479,22 @@ test('字里套着字，在这里却是两个词：提醒一句，连怎么连�
   assert.equal(kinds.length, 1);
   assert.match(kinds[0].text, /An? old customer is not a kind of customer|old customer is not a kind of customer/);
 });
+
+test('一个订单也没有的人，说不上最大总额超过多少：“除非超过”没有成立', () => {
+  const run = (rule: string) => {
+    const p = compile(`A customer is a kind of thing. An order is a kind of thing. A customer can place an order. A customer can refer a customer. A customer can be a member. An order has a total, which is a number.
+Ann and Bob are customers. O1 is an order. Ann places O1. O1's total is 60. Bob refers Ann. Ann refers Bob.
+${rule}
+Which customers are members?`);
+    assert.deepEqual(p.problems.map((x) => x.text), []);
+    const r = judge(p);
+    return [r.broken.map((b) => b.text), r.answers[0].text];
+  };
+  // 小博一个订单也没有
+  assert.deepEqual(run('No customer may refer Ann, unless the largest total of the orders that the customer places is more than 50.')[0], ['Bob refers Ann.']);
+  assert.equal(run('Unless the smallest total of the orders that a customer places is less than 10, the customer is a member.')[1], 'Ann and Bob.');
+  assert.equal(run('Every customer is a member, unless the largest total of the orders that the customer places is more than 50.')[1], 'Bob.');
+  // 说的是“不超过”，就得真有一个数
+  assert.equal(run('If the largest total of the orders that a customer places is at most 70, then the customer is a member.')[1], 'Ann.');
+  assert.deepEqual(run('For every customer, the largest total of the orders that the customer places must be at most 50.')[0], ['The largest total of the orders that Ann places is 60.']);
+});

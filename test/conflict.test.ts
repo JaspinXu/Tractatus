@@ -556,3 +556,18 @@ test('每个订单要几位，和一共许有几位：要的人总归是全部�
   assert.deepEqual(said('Every order must be placed by at least 2 customers. There must be at most 2 customers.'), []);
   assert.deepEqual(said('Every order must be placed by at least 2 customers. There must be at most 1 member.'), []);
 });
+
+test('说的是自己的担保人、那个订单的买家：条件凑得齐，不能说成永远用不上', () => {
+  const said = (rule: string) => {
+    const p = compile(`A customer is a kind of thing. An order is a kind of thing. A customer can place an order. A customer can refer a customer. A customer can be a member.
+A customer has a sponsor, which is a customer. An order has a buyer, which is a customer.
+${rule}`);
+    assert.deepEqual(p.problems.map((x) => x.text), []);
+    return conflicts(p).map((c) => [c.kind, c.text]);
+  };
+  for (const rule of ["Every customer must refer the customer's sponsor.", "If a customer places an order, then the customer must refer the order's buyer.", "If a customer places an order, then the order's buyer must refer the customer.", "If a customer is a member, then the customer refers the customer's sponsor."]) assert.deepEqual(said(rule), [], rule);
+  // 买家也是一位顾客：他必须做，又谁都不许做
+  assert.deepEqual(said("If an order's buyer is a member, then the order's buyer must place the order.\nNo customer may place an order whose buyer is a member.").map(([kind]) => kind), ['torn']);
+  // 这样的规矩之间真撞上了，照样找得到
+  assert.deepEqual(said("If a customer places an order, then the customer must refer the order's buyer.\nNo member may refer a customer.").map(([kind]) => kind), ['torn']);
+});

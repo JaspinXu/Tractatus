@@ -5,7 +5,7 @@
  * 三个地方要用：列出一句话的几种读法、把证明写成话、描述会出矛盾的情形。
  */
 import { NEGATED, root } from './build.ts';
-import { and, isAuto, not } from './elaborate.ts';
+import { and, isAuto, not, empty } from './elaborate.ts';
 import { Unsayable } from './en.ts';
 import type { AskAst, Claim, Cond, Form, Id, Noun, NP, Op, RuleAst, Sense, Term, Var } from './types.ts';
 
@@ -124,7 +124,7 @@ export function toCond(f: Form, names: Names): Cond {
     case 'not': {
       const g = f.f;
       if (g.t === 'pred' || g.t === 'isa' || g.t === 'has') return { ...toCond(g, names), neg: true } as Cond;
-      if (g.t === 'cmp') return toCond({ ...g, op: NEGATED[g.op] }, names);
+      if (g.t === 'cmp' && !empty(g.a) && !empty(g.b)) return toCond({ ...g, op: NEGATED[g.op] }, names);
       return { t: 'nor', xs: g.t === 'or' ? g.fs.map((x) => toCond(x, names)) : [toCond(g, names)] };
     }
     case 'all': {

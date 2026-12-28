@@ -444,7 +444,10 @@ export class World {
   // ── 推 ──
 
   private run(): void {
-    const makers = this.laws.filter(({ rule: { head } }) => head.t !== 'need' && !head.neg);
+    // 写明的先算数，再轮到规则去推：两边不一样时，留着的是写明的那个，和谁写在前面无关
+    const plain = ({ rule }: Law) => rule.body.t === 'true' && !rule.vars.length;
+    const made = this.laws.filter(({ rule: { head } }) => head.t !== 'need' && !head.neg);
+    const makers = [...made.filter(plain), ...made.filter((l) => !plain(l))];
     for (const layer of this.layers(makers)) {
       if (layer.paradox) {
         this.paradoxes.push(layer.paradox);

@@ -202,3 +202,16 @@ ${Array.from({ length: 300 }, (_, i) => `C${i + 1} is a customer.`).join('\n')}
 O1 is an order. C299 is a member. Is O1's buyer a member?`);
   assert.deepEqual(judge(p).answers.map((a) => a.text), ["Cannot be told: O1's buyer is not given."]);
 });
+
+test('只因为“不然就打架了”才推得出的，不当成答案；写明的值不受影响', () => {
+  const run = (text: string) => {
+    const p = compile(`订单是一种事物。顾客是一种事物。新元是一种单位。顾客可以是会员。顾客有余额，以新元计。订单有总额，以新元计。订单有费用，以新元计。
+小安是顾客。单一、单二是订单。
+${text}`);
+    assert.deepEqual(p.problems.map((x) => x.text), []);
+    return judge(p).answers.map((a) => a.text);
+  };
+  assert.deepEqual(run('小安是会员。如果某顾客的余额超过 100 新元，则该顾客不是会员。小安的余额超过 100 新元吗？小安是会员吗？'), ['看不出来：没有给出小安的余额。', '是。']);
+  const fees = '单一的总额是 120 新元。单一的费用是 12 新元。如果某订单的总额不低于每个订单的总额，则该订单的费用是 9 新元。';
+  assert.deepEqual(run(`${fees}单二的总额超过 120 新元吗？哪些订单的总额超过 100 新元？单一的费用是多少？`), ['看不出来：没有给出单二的总额。', '单一。单二看不出来：没有给出单二的总额。', '12 新元。']);
+});

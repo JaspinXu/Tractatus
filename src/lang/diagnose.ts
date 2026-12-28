@@ -90,6 +90,9 @@ const notYours: Check = (x) => {
   // 吩咐从哪里开始：句首，或者“则”“且”后面
   const starts = [0, ...toks.flatMap((_, i) => x.pick(['then', 'and', ','], ['则', '且', ',']).filter((w) => x.has(i, w)).map(() => i + 1))];
   for (const from of starts) {
+    // 不得提交 O1 或推荐小安且提交 O2：前面有“或”，毛病是先算哪个
+    const open = toks.slice(0, from).findLastIndex((t) => [',', '则', 'then'].includes(t.s));
+    if (from && toks[from - 1].s !== ',' && toks.slice(open + 1, from).some((t) => ['或', 'or'].includes(t.s))) return new Fault('and-or-mix', {}, from - 1);
     let at = from;
     for (const w of x.pick(['please', 'do not'], ['请', '不要', '不得', '不可', '禁止'])) at += x.starts(at, w);
     for (const p of x.verbs()) {

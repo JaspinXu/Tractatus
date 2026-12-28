@@ -38,6 +38,9 @@ export function or(...fs: Form[]): Form {
  * 否定，并一直推到最里层。比较的否定就是相反的比较：“不低于”和“不是低于”是一回事
  * （缺了数据时两者都不成立，不会因为不知道就下结论）。
  */
+/** 可能算不出来的：一个也没有时的最大、最小，除数可能是 0 的除法。 */
+export const empty = (t: Term): boolean => (t.t === 'agg' ? t.op === 'max' || t.op === 'min' : t.t === 'calc' ? empty(t.a) || empty(t.b) || (t.op === '/' && t.b.t !== 'val') : t.t === 'attr' && empty(t.x));
+
 export function not(f: Form): Form {
   switch (f.t) {
     case 'not': return f.f;
@@ -49,7 +52,8 @@ export function not(f: Form): Form {
       const g = every(f);
       return g.t === 'and' ? not(g) : { t: 'num', v: f.v, kind: f.kind, when: (g as typeof f).when, f: not((g as typeof f).f), op: '>=', n: '1' };
     }
-    case 'cmp': return f.auto ? { t: 'not', f } : { ...f, op: NEGATED[f.op] };
+    // 除非该顾客提交的订单的最大总额超过 50：一个订单也没有的，说不上超过，也说不上不超过；“除非”没有成立，就只能照原样说“不是超过”
+    case 'cmp': return f.auto || empty(f.a) || empty(f.b) ? { t: 'not', f } : { ...f, op: NEGATED[f.op] };
     case 'or': return and(...f.fs.map(not));
     // “不同的东西”是谈论这几样东西的前提，不跟着一起否定
     case 'and': return f.fs.some(isAuto) ? { t: 'not', f } : or(...f.fs.map(not));
@@ -296,7 +300,7 @@ class Elab {
       case 'new':
         if (np.letter) {
           const old = this.refs.find((r) => r.letter === np.letter);
-          if (old && (np.rel || old.noun.kind !== np.noun.kind || old.noun.prop !== np.noun.prop)) throw new Fault('letter-again', { letter: np.letter });
+          if (old && (np.rel || old.noun.kind !== np.noun.kind || old.noun.prop !== np.noun.prop)) throw new Fault('letter-again', { letter: np.letter, ...(old.noun.kind !== np.noun.kind && { old: old.noun, noun: np.noun }) });
           if (old) return this.refer(undefined, np.letter);
         }
         if (!cx.bind) throw new Fault('cannot-introduce', { noun: np.noun });
@@ -535,7 +539,10 @@ class Elab {
         if (JSON.stringify(a.x) === JSON.stringify(b.x) && /"t":"(role|ref)"/.test(JSON.stringify([c.a, c.b]))) throw new Fault('same-again');
         if (b.q) this.others(b, a, c.op);
         else if (a.q) this.others(a, b, c.op);
-        return and(...a.pre, ...b.pre, this.wrap(a.q, this.wrap(b.q, { t: 'cmp', op: c.op, a: a.x, b: b.x })));
+        // 不是超过、没有超过：最大总额可能没有，就不能翻成“至多”
+        const no = (c.not || c.op === '!=') && (empty(a.x) || empty(b.x));
+        const f: Form = no ? { t: 'not', f: { t: 'cmp', op: NEGATED[c.op], a: a.x, b: b.x } } : { t: 'cmp', op: c.op, a: a.x, b: b.x };
+        return and(...a.pre, ...b.pre, this.wrap(a.q, this.wrap(b.q, f)));
       }
       case 'isa': {
         const a = this.np(c.a, cx);
@@ -548,7 +555,8 @@ class Elab {
       case 'has': {
         const of = this.np(c.of, cx);
         const a = this.lex.attrs.get(c.attr)!;
-        if (!this.isObj(of.type) || !this.lex.isa(of.type.kind, a.of)) throw new Fault('no-attribute', { attr: c.attr, type: of.type });
+        // 某订单的总额超过 100 新元且没有优惠码：没有优惠码的是订单，不是总额
+        if (!this.isObj(of.type) || !this.lex.isa(of.type.kind, a.of)) throw new Fault('no-attribute', { attr: c.attr, type: of.type, ...(c.of.t === 'gap' && cx.gap?.attr && this.lex.isa(this.lex.attrs.get(cx.gap.attr)!.of, a.of) && { said: cx.gap.attr, whose: { kind: this.lex.attrs.get(cx.gap.attr)!.of }, neg: c.neg }) });
         if (a.total) throw new Fault('always-has', { attr: c.attr });
         const f: Form = { t: 'has', f: c.attr, x: of.x };
         return and(...of.pre, this.wrap(of.q, c.neg ? not(f) : f));
@@ -642,7 +650,8 @@ class Elab {
     if (r.if) body.push(this.cond(r.if, cx));
 
     // “则 A，且 B，除非 C”：C 管两个，还是只管后一个？
-    if (r.unless && r.then.length > 1) throw new Fault('unless-two');
+    // “除非 C，否则 A，且 B”：写在最前面，两个都管
+    if (r.unless && r.then.length > 1 && r.last) throw new Fault('unless-two');
     /** 结论里自己说的“每个、任何、没有”。 */
     const late: Var[] = [];
     const lift = (v: string, kind: Id, c: Cond) => { const x = this.lift(v, kind, c); vars.push(x); late.push(x); };
@@ -723,12 +732,52 @@ class Elab {
       return same.length ? { ...f, when: and(f.when, ...same.map((y) => differs(f, y))) } : f;
     };
     if (r.then.length > 1 || concls.length > 1) concls.forEach((c) => { c.f = another(c.f); });
+    for (const c of concls) this.selfBarred(c, [...body, ...(lest ? [lest] : [])], new Map([...front, ...late].map((x) => [x.v, x.kind])), new Map(said.map((y) => [JSON.stringify(y.x), y.kind])));
     if (lest) body.push(lest);
     // “每个顾客都推荐小安且推荐小博”拆开以后是两条，各成一个结论
     const premise = settled(and(...body));
     const sense: Sense = { t: 'rule', vars, body: premise, concls: settled(concls).flatMap((c) => pieces(c.f).map((f) => ({ ...c, f: given(premise, f) }))) };
     this.guards(sense);
     return sense;
+  }
+
+  /**
+   * 如果小安提交某订单，则任何顾客都不得提交任何订单：连小安这一张也算，就自己打自己。
+   * 只有一样是随便哪个的，说的就是别的（inside）；两样都是，说的是别的顾客，还是别的订单，就看不出来了。
+   * 条件里只说了有几个（提交至少 1 个订单），没有哪一个可以除外，也一样。
+   */
+  private selfBarred(c: Claim, body: Form[], free: Map<string, Id>, kinds: Map<string, Id>): void {
+    const conds: Form[] = [...(c.when ? pieces(c.when) : [])];
+    let f = c.f;
+    while (f.t === 'all' || (f.t === 'num' && f.op === '<=' && f.n === '0')) {
+      free = new Map(free).set(f.v, f.kind);
+      conds.push(...pieces(f.when));
+      f = f.t === 'all' ? f.f : not(f.f);
+    }
+    if (f.t !== 'not' || f.f.t !== 'pred') return;
+    const bar = f.f;
+    // 条件里说成了的事；“至少 1 个订单”里头说的也算
+    const facts = body.flatMap(pieces).flatMap((x) => (x.t === 'num' && x.op === '>=' && x.n !== '0' ? (kinds.set(JSON.stringify({ t: 'var', v: x.v }), x.kind), [...pieces(x.when), ...pieces(x.f)]) : [x]));
+    const met = new Set(facts.map((x) => JSON.stringify(x)));
+    for (const x of facts) {
+      if (x.t !== 'pred' || x.p !== bar.p || !!x.done !== !!bar.done) continue;
+      const as = new Map<string, Term>();
+      const fits = bar.xs.every((a, i) => {
+        const b = x.xs[i];
+        const kind = a.t === 'var' ? free.get(a.v) : undefined;
+        if (!kind || a.t !== 'var') return JSON.stringify(a) === JSON.stringify(b);
+        const old = as.get(a.v);
+        const got = kinds.get(JSON.stringify(b));
+        if (old ? JSON.stringify(old) !== JSON.stringify(b) : !got || !this.lex.isa(got, kind)) return false;
+        as.set(a.v, b);
+        return true;
+      });
+      if (!fits || [...as].every(([v, t]) => t.t === 'var' && t.v === v)) continue;
+      const put = (y: unknown) => [...as].reduce((s, [v, t]) => s.replaceAll(JSON.stringify({ t: 'var', v }), JSON.stringify(t)), JSON.stringify(y));
+      const about = [...body.flatMap(pieces), ...conds].filter((y) => [...as.keys()].some((v) => JSON.stringify(y).includes(`"v":"${v}"`)));
+      const barred = about.every((y) => (y.t === 'cmp' && isAuto(y) ? put(y.a) !== put(y.b) : y.t === 'true' || met.has(put(y))));
+      if (barred) throw new Fault('bars-itself', { nouns: [...as.keys()].map((v) => ({ kind: free.get(v)! })) });
+    }
   }
 
   /** 被提到句首的“每个……”，后面的 unless 还能指回它。 */

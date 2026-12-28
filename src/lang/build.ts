@@ -125,6 +125,11 @@ export const anyOf = (x: NP): NP => {
   return r.t === 'count' && r.op === '>=' && r.n === '1' ? reroot(x, { t: 'any', noun: r.noun, ...(r.rel && { rel: r.rel }) }) : x;
 };
 
+/** 可能算不出来的数：一个也没有时的最大、最小，除数可能是 0 的除法。 */
+const hollow = (x: NP): boolean => (x.t === 'agg' ? x.op === 'max' || x.op === 'min' : x.t === 'calc' ? (x.op === '/' && x.xs.slice(1).some((y) => y.t !== 'lit')) || x.xs.some(hollow) : (x.t === 'attr' || x.t === 'part') && hollow(x.of));
+/** “没有超过最大总额”不能说成“至多是最大总额”：一个也没有时，前一句成立，后一句不成立。 */
+export const unturned = (c: Cond): boolean => c.t === 'cmp' && !!c.not && c.op !== '!=' && (hollow(c.a) || hollow(c.b));
+
 /** 否定一个简单谓语；并列的谓语不能直接加“不”。 */
 export function negate(c: Cond): Cond | null {
   switch (c.t) {
@@ -136,12 +141,12 @@ export function negate(c: Cond): Cond | null {
     }
     // “不比任何订单多”就是“至多和每个订单一样多”
     case 'cmp': {
-      const { flipped, ...rest } = c;
+      const { flipped, not, ...rest } = c;
       const r = root(c.b);
       const op = NEGATED[c.op];
       // “不超过 O1 或 O2 的总额”：“不”只管“超过”，还是整个都管？只指着一样东西时，两种说法一样
       const deep = ['count', 'each', 'none', 'notall'].includes(r.t) || (r.t === 'new' && !r.letter) || (r.t === 'list' && op !== '!=');
-      return { ...rest, op, b: every(c.b), ...(!flipped && deep && { flipped: true }) };
+      return { ...rest, op, b: every(c.b), ...(!not && { not: true }), ...(!flipped && deep && { flipped: true }) };
     }
     case 'there': {
       const np = c.own ? without(c.np) : null;

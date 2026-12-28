@@ -115,7 +115,8 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
 
   // 一共没有几种补法，就都试；太多，先试大家一起小、一起大、一起落在规则说到的那个数上，再是各补各的。事实越多，试得越少
   const most = Math.max(6, Math.min(400, Math.floor(60000 / (size + 1))));
-  const plans = new Map<string, { every: boolean; all: Trial[] }>();
+  /** odd：补成这样，就和文字自己说的打架。 */
+  const plans = new Map<string, { every: boolean; all: Trial[]; odd: Trial[] }>();
   const plan = (mine: number[]) => {
     const key = mine.join();
     const old = plans.get(key);
@@ -134,7 +135,9 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
       for (let seed = 1; picks.length < most; ) picks.push(slots.map((_, i) => (mine.includes(i) ? (seed = (seed * 48271) % 2147483647) % wide(i) : 0)));
     }
     const fits = (s: Seen) => [...s.marks].every(([key, m]) => m.t !== 'clash' || base.marks.has(key));
-    const now = { every: whole, all: picks.map((pick) => ({ pick, seen: at(pick) })).filter((x) => fits(x.seen)) };
+    const trials = picks.map((pick) => ({ pick, seen: at(pick) }));
+    const all = trials.filter((x) => fits(x.seen));
+    const now = { every: whole, all, odd: trials.filter((x) => !all.includes(x)) };
     plans.set(key, now);
     return now;
   };
@@ -184,11 +187,15 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
   for (const [item, xs] of base.answers) {
     const mine = about.get(`? ${item}`)!;
     if (!mine.length) continue;
-    const { every, all } = plan(mine);
+    const { every, all, odd } = plan(mine);
     if (!all.length) continue;
+    // 小安是会员；余额超过 100 的不是会员。余额没给，“她的余额超过 100 吗”：只因为超过了就和文字打架，才推得出“不是”。
+    // 没有哪句话说过她有多少，还是说看不出来。引擎不靠这个数就推得出的（xs），不受影响
     const of = (s: Seen) => [...s.answers.get(item)!].sort().join('\n');
-    const gap = differ(all, of, mine);
-    const lists = more(all).map((x) => x.seen.answers.get(item)!);
+    const known = (s: Seen) => [...s.answers.get(item)!].filter((x) => !xs.includes(x)).sort().join('\n');
+    const apart = odd.find((x) => known(x.seen) !== known(all[0].seen));
+    const gap = differ(all, of, mine) ?? (apart && differ([all[0], apart], known, mine));
+    const lists = [...more(all).map((x) => x.seen.answers.get(item)!), ...(apart ? odd.map((x) => [...new Set([...x.seen.answers.get(item)!, ...xs])]) : [])];
     if (!gap) {
       // 只试了一部分，就还不能说怎么补都是它
       if (of(base) !== of(all[0].seen)) every ? out.settled.set(item, lists[0]) : out.answers.set(item, { gaps: [slots[mine[0]].g], sure: [], open: [...new Set([...xs, ...lists[0]])] });

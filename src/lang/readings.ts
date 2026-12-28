@@ -477,7 +477,8 @@ class Expand {
     // 不得超过至少 2 个订单的总额
     if (c.t === 'cmp' && c.flipped) {
       const { flipped: _, ...x } = c;
-      const back: Cond = { ...x, op: NEGATED[c.op] };
+      const { not: _n, ...yes } = x;
+      const back: Cond = { ...yes, op: NEGATED[c.op] };
       // 主语先说，“不”管不到它
       const not: Cond = opens(c.a) ? { t: 'apply', subj: c.a, body: { t: 'nor', xs: [{ ...back, a: { t: 'gap' } }] }, made: true } : { t: 'nor', xs: [back], made: true };
       return again(kindOf(c.b) === 'count' ? 'not-count' : 'not-far', x, not);
@@ -664,6 +665,8 @@ class Expand {
       if (!no) throw new Fault('list-mixed');
       return this.cond(no, pos);
     }
+    // less than 3 SGD or 10 SGD：低于 3 的本来就低于 10，写着的 3 不起作用；听的人会想，是不是“低于 3，或者正好 10”
+    if (c.t === 'cmp' && op === 'or' && c.op !== '=' && c.op !== '!=' && names.every((x) => x.t === 'lit' || x.t === 'const')) throw new Fault('idle-number');
     // O1 的状态是草稿和已付款、小安和小博是 O1 的买家：一样东西不会同时是两样
     const lone = c.t === 'cmp' && (c.op === '=' || c.op === '!=') && names.every(fixed) && xs[1 - at].t !== 'list';
     if (lone && c.op === '=' && op === 'and') throw new Fault('one-thing');
@@ -1125,12 +1128,14 @@ function whoseCount(ast: RuleAst | AskAst): void {
  * 数的是“某顾客提交的订单”，后面又指回那位顾客，就只剩“每位顾客都得有”一种搭得起来；听的人多半只想到提交过订单的那些。
  */
 function countPer(c: Cond): void {
-  for (const x of c.t === 'apply' ? [c.subj, ...(c.body.t === 'and' || c.body.t === 'or' ? c.body.xs : [c.body]).flatMap(fields)] : fields(c)) {
-    const r = root(x);
-    if (r.t !== 'count' || !r.rel || !['>=', '>', '='].includes(r.op)) continue;
+  // 按说出来的先后：后面指回来的才算，前面说过的“该订单”是另一张
+  const said: unknown[] = c.t === 'apply' ? [c.subj, c.body] : c.t === 'pred' && c.order ? c.order.map((i) => c.args[i]) : fields(c);
+  said.forEach((x, i) => {
+    const r = root(x as NP);
+    if (r.t !== 'count' || !r.rel || !['>=', '>', '='].includes(r.op)) return;
     const who = (r.rel.t === 'and' ? r.rel.xs : [r.rel]).flatMap(fields).map(root).find((y): y is Extract<NP, { t: 'new' }> => y.t === 'new' && !y.letter);
-    if (who && JSON.stringify(c).replace(JSON.stringify(r.rel), '').includes(`{"t":"ref","noun":${JSON.stringify(who.noun)}}`)) throw new Fault('count-per', { noun: who.noun, of: r.noun, n: r.n });
-  }
+    if (who && JSON.stringify(said.slice(i + 1)).includes(`{"t":"ref","noun":${JSON.stringify(who.noun)}}`)) throw new Fault('count-per', { noun: who.noun, of: r.noun, n: r.n });
+  });
 }
 
 /** 一句话的所有读法。只有一种时就是它自己。 */
@@ -1206,13 +1211,19 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
   /**
    * “则该顾客是会员，且顾客提交的订单的数量不得超过 5”：后一个结论里的“顾客”读成“每一位”时要托到前面去，
    * 可是前一个结论里的“该顾客”说在它前头，指不到它。这样读不通，不算一种读法。
+   * 同一个结论里也一样：“该订单的买家必须推荐至少 1 个提交某订单的会员”，“该订单”说在前面，指不到后面才有的那张。
    */
+  const early = (c: Cond, letter: string, same: (y: { noun?: Noun }) => boolean): boolean => {
+    const said: unknown[] = c.t === 'apply' ? [c.subj, c.body] : c.t === 'pred' && c.order ? c.order.map((i) => c.args[i]) : c.t === 'and' || c.t === 'or' ? c.xs : fields(c);
+    const at = said.findIndex((y) => holds(y, (z) => z.letter === letter));
+    return at > 0 && said.slice(0, at).some((y) => holds(y, (z) => z.t === 'ref' && !z.letter && same(z)));
+  };
   const holds = (x: unknown, is: (y: { t?: string; letter?: string; noun?: Noun }) => boolean): boolean => !!x && typeof x === 'object' && (is(x) || Object.values(x).some((y) => holds(y, is)));
   const backward = (items: Item[], ahead: Cond[] = []): boolean => ahead.some((c) => {
     const np = c.t === 'there' && c.np.t === 'new' ? c.np : undefined;
     const at = np?.letter ? items.findIndex((x) => holds(x.c, (y) => y.letter === np.letter)) : -1;
     const same = (y: { noun?: Noun }) => !!y.noun && lex.overlap(y.noun.kind, np!.noun.kind);
-    return at > 0 && items.slice(0, at).some((x) => holds(x.c, (y) => y.t === 'ref' && !y.letter && same(y)))
+    return at >= 0 && (items.slice(0, at).some((x) => holds(x.c, (y) => y.t === 'ref' && !y.letter && same(y))) || (items[at].k === 'then' && early(items[at].c, np!.letter!, same)))
       && !holds([ast.all, ast.after, items.slice(0, at).map((x) => x.c)], (y) => y.t === 'new' && same(y));
   });
   return out.filter((x) => !backward(x.v, x.ahead)).map(({ v, code, ahead, after, heads, front, done }) => {

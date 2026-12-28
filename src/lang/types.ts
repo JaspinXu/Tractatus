@@ -82,7 +82,7 @@ export type Cond = (
    * flipped：由“不……”翻过来的比较。“不得超过至少 2 个订单的总额”，否定管不管得到后面的个数，有两说。
    * literal：“总额不低于 O1 的总额的订单”，已经说定了 O1 自己也算（读法展开时用）。
    */
-  | { t: 'cmp'; op: Op; a: NP; b: NP; flipped?: true; literal?: true }
+  | { t: 'cmp'; op: Op; a: NP; b: NP; flipped?: true; literal?: true; /** is not more than、没有超过、不得超过：是说“不”说出来的，已经翻成了“至多”。一个也没有时（最大总额），两种说法不一样。 */ not?: true }
   /**
    * rel：“O1 是损坏的订单”“the buyer is a customer who refers Ann”。读法展开时拆成两句：是订单（soft），而且损坏。
    * soft：本来就是这一种，就等于没说；不当作废话来报。

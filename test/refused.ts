@@ -143,8 +143,6 @@ export const READINGS: [text: string, readings: string[]][] = [
   ["O1's total must be more than the total of an order.", ["O1's total must be more than every order's total.", "O1's total must be more than the total of at least 1 order."]],
   ['Ann must refer the buyer of an order that is late.', ['Ann must refer the buyer of every order that is late.', 'Ann must refer the buyer of at least 1 order that is late.']],
   // “且”和“或”混着列数
-  ["O1's total must be at least 5 SGD and at most 10 SGD or 20 SGD.", ["O1's total must be at least 5 SGD and it must hold that any of these holds:\n- O1's total is at most 10 SGD\n- O1's total is at most 20 SGD.", "It must hold that any of these holds:\n- O1's total is at least 5 SGD and O1's total is at most 10 SGD\n- O1's total is 20 SGD.", "O1's total must be at least 5 SGD and it must hold that any of these holds:\n- O1's total is at most 10 SGD\n- O1's total is 20 SGD."]],
-  ['The number of orders that Ann places must be at least 2 and at most 5 or 10.', ['The number of orders that Ann places must be at least 2 and it must hold that any of these holds:\n- the number of orders that Ann places is at most 5\n- the number of orders that Ann places is at most 10.', 'It must hold that any of these holds:\n- the number of orders that Ann places is at least 2 and the number of orders that Ann places is at most 5\n- the number of orders that Ann places is 10.', 'The number of orders that Ann places must be at least 2 and it must hold that any of these holds:\n- the number of orders that Ann places is at most 5\n- the number of orders that Ann places is 10.']],
   // “都不成立”管着的“小安和 Bob”：两个都不，还是不全？
   ['如果以下各项都不成立：\n- 小安和 Bob 是会员\n则为 O1 退款。', ['如果以下各项都不成立：\n- 小安是会员，且 Bob 是会员\n则为 O1 退款。', '如果以下各项都不成立：\n- 小安是会员，或 Bob 是会员\n则为 O1 退款。']],
   ['If none of these holds:\n- Ann places O1 and O2\nthen refund O1.', ['If none of these holds:\n- Ann places O1 and Ann places O2\nthen refund O1.', 'If none of these holds:\n- Ann places O1 or Ann places O2\nthen refund O1.']],
@@ -302,6 +300,11 @@ export const READINGS: [text: string, readings: string[]][] = [
 
 /** 看着像歧义，其实只有一种读得通：照常收下。 */
 export const FINE: [text: string, same: string][] = [
+  // “除非”说在两个结论前面，两个都管
+  ['如果某订单延误，除非该订单是损坏的，则该订单是可退款的，且为该订单退款。', '如果某订单延误，且该订单不是损坏的，则该订单是可退款的，且为该订单退款。'],
+  ['Unless Ann is a member, Ann must not place O1 and Bob must not refer Ann.', 'If Ann is not a member, then Ann must not place O1 and Bob must not refer Ann.'],
+  ['除非小安是会员，否则小安不得提交 O1，且 Bob 不得推荐小安。', '如果小安不是会员，则小安不得提交 O1，且 Bob 不得推荐小安。'],
+  ['如果小安提交某订单，则任何不是小安的顾客都不得提交任何订单。', 'If Ann places an order, then no customer who is not Ann may place an order.'],
   // 只有一样东西当得了省掉的主语，就是它；名字当宾语，后半句说的还是原来那位
   ['如果某顾客提交某订单且延误且是会员，则为该订单退款。', 'If a customer places an order and the order is late and the customer is a member, then refund the order.'],
   ['如果小安推荐 Bob 且是会员，则为 O1 退款。', 'If Ann refers Bob and Ann is a member, then refund O1.'],
@@ -557,9 +560,23 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   // “No … may”里的宾语和“must not”里的一样，该问的都得问
   ['No customer may refer the customers who refer Bob.', 'many-senses'],
   ['No customer may refer the buyers of the late orders.', 'many-senses'],
-  ["No order's total may be more than 5 SGD or 10 SGD.", 'many-senses'],
+  ["No order's total may be more than O1's total or O2's total.", 'many-senses'],
   ["No order's total may be more than the total of an order that Ann places.", 'many-senses'],
-  ["No order's total may be more than 5 SGD or 10 SGD if the order is late.", 'many-senses'],
+  ["No order's total may be more than O1's total or O2's total if the order is late.", 'many-senses'],
+  // 过得了严的那个，就过得了另一个
+  ["No order's total may be more than 5 SGD or 10 SGD.", 'idle-number'],
+  ["O1's total must be at least 5 SGD and at most 10 SGD or 20 SGD.", 'many-senses'],
+  ['The number of orders that Ann places must be at least 2 and at most 5 or 10.', 'many-senses'],
+  ['如果 O1 的总额超过 5 新元或 10 新元，则 O1 是损坏的。', 'idle-number'],
+  // 连条件里的那一件也不许了：说的是别的顾客，还是别的订单？
+  ['If Ann places an order, then no customer may place an order.', 'bars-itself'],
+  ['If a customer refers a customer, then no customer may refer a customer.', 'bars-itself'],
+  ['If a shop sends O1 to Home, then no shop may send an order to Home.', 'bars-itself'],
+  ['If a customer places more than 5 orders, then the customer must not place an order.', 'bars-itself'],
+  ['No customer may place an order if Ann places an order.', 'bars-itself'],
+  ['如果小安提交某订单，则任何顾客都不得提交任何订单。', 'bars-itself'],
+  // 指代不能指到后面才说的
+  ["If a customer places at least 2 orders, then the order's buyer must refer at least 1 member who places an order that is not damaged.", 'out-of-reach'],
   ['Do not send the receipt of O1 to the sponsor of Ann or Bob.', 'many-senses'],
   ['No order may be refundable and damaged if the order is late.', 'if-two'],
   // 省了主语的后半句，前面不管怎么说到的另一位，都可能是它的主语
@@ -929,7 +946,6 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   ['小安都是会员。', 'one-all', '都'],
   ['如果某订单都延误，则为 O1 退款。', 'one-all', '都'],
   ['为小安提交的订单退款。', 'bare-noun', '小安提交的订单'],
-  ['如果某订单延误，除非该订单是损坏的，则该订单是可退款的，且为该订单退款。', 'unless-two'],
   // 说了多少，没说哪几个
   ['No customer places more than 2 orders.', 'bound-count'],
   ['没有顾客提交超过 2 个订单。', 'bound-count'],
@@ -970,6 +986,11 @@ export const SAY: [text: string, code: string, hint: string][] = [
   ["If an order's buyer is any member, then the order is refundable.", 'phrase', 'is a member'],
   ['如果小安推荐至少 1 个顾客且是会员，则 Bob 是会员。', 'who-half', '说到的顾客'],
   ['O1 的总额超过 O2 的总额加 10% 吗？', 'plus-percent', '110%'],
+  ['如果顾客甲提交订单甲，则顾客甲是会员。', 'letter-again', '不能再叫一个订单'],
+  ['如果某订单的总额超过 100 新元且没有优惠码，则该订单延误。', 'no-attribute', '且该订单没有优惠码'],
+  ["If an order's total is more than 100 SGD and has no coupon, then the order is late.", 'no-attribute', 'the order has no coupon'],
+  ['每个会员都不得提交 O1 或推荐小安且提交 O2。', 'and-or-mix', '哪个先算'],
+  ['If a customer refers Ann, then the customer is a member and must refer Bob.', 'who-must', 'and the customer must'],
   ['任何订单的总额都不得低于 O1 的总额减 40%。', 'plus-percent', '少这么多，写“……的 60%”'],
   ['Marina must offer Ann O1.', 'dative', 'offer O1 to Ann'],
   ['If Marina offers Ann an order that is late, then Ann is a member.', 'dative', 'offers an order that is late to Ann'],

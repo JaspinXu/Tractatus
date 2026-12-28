@@ -227,7 +227,8 @@ export class Search {
         return this.go([...extra, ...rest], u, done);
       });
       case 'cmp': {
-        if (g.auto) {
+        // 每个顾客都推荐该顾客的担保人：得有这么一位担保人，才说得上他不是该顾客自己
+        if (g.auto && g.a.t !== 'attr' && g.b.t !== 'attr') {
           const [a, b] = [this.root(g.a, s), this.root(g.b, s)];
           if (JSON.stringify(a) === JSON.stringify(b)) return false;
           const t = clone(s);

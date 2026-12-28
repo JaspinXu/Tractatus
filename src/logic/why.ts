@@ -351,7 +351,8 @@ export class Teller {
         const x = w.each(f.v, f.kind, [f.when], env).find((y) => !w.holds(f.f, new Map([...env, [f.v, y]])));
         return x === undefined ? '' : this.state(f.f, new Map([...env, [f.v, x]]));
       }
-      case 'not': return this.phrase(f.f, env);
+      // 最大总额不得超过 50，却是 80：说出是多少
+      case 'not': return f.f.t === 'cmp' ? this.stated(f.f, env) : this.phrase(f.f, env);
       default: return this.phrase({ t: 'not', f }, env);
     }
   }

@@ -1,5 +1,5 @@
 /** 中文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { anyOf, ban, beyond, bullets, chain, definite, every, fill, hang, isNeg, mention, names, negate, negative, openGap, ownIn, pointing, reroot, root, sameScope, scoped, signed, some1, spread, SYMBOLS, tangled, unlessFirst, whoAsks, without } from './build.ts';
+import { anyOf, ban, beyond, bullets, chain, definite, every, fill, hang, isNeg, mention, names, negate, NEGATED, negative, openGap, ownIn, pointing, reroot, root, sameScope, scoped, signed, some1, spread, SYMBOLS, tangled, unlessFirst, unturned, whoAsks, without } from './build.ts';
 import { Unsayable } from './en.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type Hit, type P } from './grammar.ts';
@@ -402,14 +402,16 @@ const howMany = (n: NounPhrase, all: unknown, c: Cond): Cond => attach({ t: 'agg
 /** 小安提交的订单不得超过 2 个订单：后面再说一遍是什么，还是一回事。 */
 const tallied = <T>(p: P<Cond>, f: (n: NounPhrase, all: unknown, c: Cond) => T): P<T> =>
   map(only(seq([Ns, opt(ALL), p, opt(noun)], (n, a, c, again) => ({ n, a, c, again })), (x) => !x.again || (x.again.kind === x.n.noun.kind && x.again.prop === x.n.noun.prop)), (x) => f(x.n, x.a, x.c));
+/** 没有超过、未达到：是说“不”；“不超过”是一个词，说的是“至多”。 */
+const denying = (w: string): { not?: true } => (/^[没未]/.test(w) ? { not: true } : {});
 const copula: P<Cond> = alt<Cond>(
   // “不超过任何订单的总额”：否定里的“任何”，就是每一个
   // 超过 O1 的总额或 O2 的总额
-  ...COMPARE.map(([w, op]) => seq([kw(w), names(np1, SEP, 'and')], (_, b): Cond => ({ t: 'cmp', op, a: gap, b, ...(notWord(w) && { flipped: true }) }))),
+  ...COMPARE.map(([w, op]) => seq([kw(w), names(np1, SEP, 'and')], (_, b): Cond => ({ t: 'cmp', op, a: gap, b, ...(notWord(w) && { flipped: true }), ...denying(w) }))),
   ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => {
     const no = notWord(w);
     // 不超过 O1 或 O2 的总额：两个都不超过，还是不超过其中一个就行？
-    return { t: 'cmp', op, a: gap, b: no ? every(b) : b, ...(no && root(b).t === 'list' && { flipped: true }) };
+    return { t: 'cmp', op, a: gap, b: no ? every(b) : b, ...(no && root(b).t === 'list' && { flipped: true }), ...denying(w) };
   })),
   // 订单的数量超过 5 个
   tally,
@@ -1229,7 +1231,13 @@ export class SayZh {
         if (order.slice(1, order.indexOf(none)).some((i) => scoped(c.args[i]))) throw new Unsayable();
         return this.no(v) + this.pattern(v.parts, denied(c, 1));
       }
-      case 'cmp': return glue(this.isDate(c.a) || this.isDate(c.b) ? DATES[c.op] : OPS[c.op], this.np(c.b));
+      case 'cmp': {
+        const words = this.isDate(c.a) || this.isDate(c.b) ? DATES : OPS;
+        if (!unturned(c)) return glue(words[c.op], this.np(c.b));
+        // 没有超过、没有低于；“没有不低于”不是人话，换别的说法
+        if (c.op !== '<=' && c.op !== '>=') throw new Unsayable();
+        return glue(`没有${words[NEGATED[c.op]]}`, this.np(c.b));
+      }
       case 'isa': return `${c.neg ? '不是' : '是'}${this.noun({ kind: c.kind })}`;
       case 'has': return `${c.neg ? '没有' : '有'}${this.attr(c.attr)}`;
       case 'and':
@@ -1344,9 +1352,9 @@ export class SayZh {
     const barred = (x: Cond): x is Extract<Cond, { t: 'pred' }> => x.t === 'pred' && !x.neg && x.args.some((a, i) => i > 0 && a.t === 'none');
     const bar = (x: Extract<Cond, { t: 'pred' }>) => `不得${this.pattern(this.lex.verb(this.lex.preds.get(x.pred)!, 'zh').parts, denied(x, 1))}`;
     // 必须提交 O1 且不得推荐小安：“不”只管自己那一项
-    const duty = (x: Cond) => (isNeg(x) ? `不得${this.vp(negate(x)!)}` : barred(x) ? bar(x) : `必须${this.vp(x)}`);
-    if (body.t === 'and' && body.xs.some((x) => isNeg(x) || barred(x))) return glue(this.np(body.xs.every((x) => nay(x) || barred(x)) ? anyone(s) : s), `${all}${body.xs.map(duty).join('且')}`);
-    const neg = 'neg' in body && body.neg;
+    const duty = (x: Cond) => (isNeg(x) || unturned(x) ? `不得${this.vp(negate(x)!)}` : barred(x) ? bar(x) : `必须${this.vp(x)}`);
+    if (body.t === 'and' && body.xs.some((x) => isNeg(x) || unturned(x) || barred(x))) return glue(this.np(body.xs.every((x) => nay(x) || barred(x)) ? anyone(s) : s), `${all}${body.xs.map(duty).join('且')}`);
+    const neg = ('neg' in body && body.neg) || unturned(body);
     if (barred(body)) return glue(this.np(anyone(s)), `${all}${bar(body)}`);
     return glue(this.np(neg ? anyone(s) : s), `${all}${neg ? '不得' : '必须'}${this.vp(neg ? negate(body)! : body)}`);
   }

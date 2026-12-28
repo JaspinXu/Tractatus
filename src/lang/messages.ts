@@ -3,7 +3,7 @@
  * ref 是《逻辑哲学论》里对应的命题。
  */
 import type { Fault } from './fault.ts';
-import { sameType, type Lexicon } from './lexicon.ts';
+import { DAY, sameType, type Lexicon } from './lexicon.ts';
 import { TRAPS, type Trap } from './traps.ts';
 import { all, reroot, root } from './build.ts';
 import { article, third } from './forms.ts';
@@ -43,6 +43,8 @@ class Show {
       if (!t.dim) return this.lang === 'en' ? 'a plain number' : '不带单位的数';
       const u = this.lex.noun(this.lex.units.get(t.dim)!, this.lang);
       const per = t.per ? this.lex.noun(this.lex.units.get(t.per)!, this.lang).sg : '';
+      // 写的是 8 小时，说“以天计的数”就不像在说它
+      if (t.dim === DAY && !per) return this.lang === 'en' ? 'a length of time' : '一段时间';
       return this.lang === 'en' ? `a number of ${u.pl ?? u.sg}${per && ` per ${per}`}` : `以${per && `每${per}多少`}${u.sg}计的数`;
     }
     return this.lang === 'en' ? { text: 'a text', date: 'a date' }[t.k] : { text: '文本', date: '日期' }[t.k];
@@ -359,8 +361,8 @@ const TEXTS: Record<string, Text> = {
   },
   'no-attribute': {
     ref: '2.0141',
-    en: (a, s) => `${cap(s.type(a.type))} has no ${s.attr(a.attr)}.`,
-    zh: (a, s) => `${s.type(a.type)}没有“${s.attr(a.attr)}”这个属性。`,
+    en: (a, s) => (a.said ? `This half is still about the ${s.attr(a.said)}. If it is the ${s.noun(a.whose)} that ${a.neg ? 'has no' : 'has a'} ${s.attr(a.attr)}, say so: “… and the ${s.noun(a.whose)} ${a.neg ? 'has no' : 'has a'} ${s.attr(a.attr)}”.` : `${cap(s.type(a.type))} has no ${s.attr(a.attr)}.`),
+    zh: (a, s) => (a.said ? `后半句说的还是${s.attr(a.said)}。${a.neg ? '没有' : '有'}${s.attr(a.attr)}的是${s.noun(a.whose)}，就写明：“……且该${s.noun(a.whose)}${a.neg ? '没有' : '有'}${s.attr(a.attr)}”。` : `${s.type(a.type)}没有“${s.attr(a.attr)}”这个属性。`),
   },
   'value-as-thing': {
     ref: '2.0141',
@@ -507,6 +509,16 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `The part after “and” has no subject of its own. Is it about the first one named, or about ${a.attr ? `the ${s.attr(a.attr)}` : `the ${s.noun(a.noun)}`} just mentioned? Write the subject.`,
     zh: (a, s) => `“且”后面省了主语：说的是前面那位，还是刚说到的${a.attr ? s.attr(a.attr) : s.noun(a.noun)}？把主语写出来。`,
   },
+  'idle-number': {
+    ref: '3.24',
+    en: () => 'One of these numbers does nothing here: whatever passes the stricter one passes the other. Give the one limit that is meant; for “less than 3, or exactly 10”, say both in full: “… is less than 3 SGD or … is 10 SGD”.',
+    zh: () => '这几个数里总有一个不起作用：过得了严的那个，就过得了另一个。只写要的那一个界限；说的是“低于 3，或者正好 10”，就把两样都写全：“……低于 3 新元，或……是 10 新元”。',
+  },
+  'bars-itself': {
+    ref: '4.3',
+    en: (a, s) => `As it stands, this forbids the very thing it starts from. Which others are meant? Leave the one out in words, for example “… ${s.noun(a.nouns[0])} who is not …”; to limit how many, write “at most …”.`.replace(/who is not/, s.lex.animate(a.nouns[0].kind) ? 'who is not' : 'that is not'),
+    zh: (a, s) => `照这样说，连条件里说的那一件也不许了。不许的是别的哪些？把除外的写出来，例如“任何不是……的${s.noun(a.nouns[0])}”；要限的是个数，就写“至多……”。`,
+  },
   'or-noun': {
     ref: '3.25',
     en: (a, s) => `Is ${s.a(a.noun)} meant as well, or only what ${s.a(a.noun)} brings in? Say the two apart, each in full.`,
@@ -529,7 +541,7 @@ const TEXTS: Record<string, Text> = {
   },
   'who-must': {
     ref: '4.032',
-    en: (a) => `Who must? ${a.you ? 'Write “You must …”, or give the order plainly: “Refund …”.' : 'Name it first: “… must …”.'}`,
+    en: (a) => `Who must? ${a.you ? 'Write “You must …”, or give the order plainly: “Refund …”.' : 'Name it again right before “must”: “… and the customer must …”.'}`,
     zh: (a) => `谁${a.word}？${a.you ? `写“你${a.word}……”，或者直接吩咐。` : `前面要写明：“……${a.word}……”。`}`,
   },
   'every-letter': {
@@ -646,8 +658,8 @@ const TEXTS: Record<string, Text> = {
   },
   'letter-again': {
     ref: '3.325',
-    en: (a) => `${a.letter} has already been introduced; it cannot be described a second time.`,
-    zh: (a) => `${a.letter} 前面已经引出来了，不能再加定语。`,
+    en: (a, s) => (a.old ? `${a.letter} already stands for ${s.a(a.old)}; it cannot stand for ${s.a(a.noun)} as well. Use another letter.` : `${a.letter} has already been introduced; it cannot be described a second time.`),
+    zh: (a, s) => { const it = '甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter; return a.old ? `“${it}”已经叫了一个${s.noun(a.old)}，不能再叫一个${s.noun(a.noun)}。换一个字，例如“${s.noun(a.noun)}${'甲乙丙丁戊'[('甲乙丙丁戊'.indexOf(it) + 1) % 5]}”。` : `“${it}”前面已经引出来了，不能再加定语。`; },
   },
   'letter-once': {
     ref: '3.203',

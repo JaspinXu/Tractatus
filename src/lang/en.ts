@@ -1,5 +1,5 @@
 /** 英文表层：文法（文字 → AST）、定义句、呈现（AST → 文字）。 */
-import { ahead, anyOf, ban, beyond, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, negative, openGap, pointed, pointing, reroot, root, sameScope, signed, some1, spread, SYMBOLS, tangled, unlessFirst, whoAsks, without } from './build.ts';
+import { ahead, anyOf, ban, beyond, bullets, chain, definite, fill, hang, isNeg, mention, names, negate, NEGATED, negative, openGap, pointed, pointing, reroot, root, sameScope, signed, some1, spread, SYMBOLS, tangled, unlessFirst, unturned, whoAsks, without } from './build.ts';
 import { Fault } from './fault.ts';
 import { alt, bind, Ctx, eachPred, kw, many, map, match, only, opt, rule, seq, tok, whole, words, type P } from './grammar.ts';
 import { THING, YOU, type Draft, type Lexicon, type NounForm, type Part, type Pred, type VerbForm } from './lexicon.ts';
@@ -1139,7 +1139,9 @@ export class Say {
       case 'cmp': {
         if (be === null) throw new Unsayable();
         const date = this.isDate(c.b) || this.isDate(c.a);
-        return [be, (date ? DATES : OPS)[c.op], this.np(denies ? anyOf(c.b) : c.b)].filter(Boolean).join(' ');
+        const no = unturned(c);
+        const is = !no ? [be] : form === 'base' || form === 'bases' ? ['not', be] : [be, 'not'];
+        return [...is, (date ? DATES : OPS)[no ? NEGATED[c.op] : c.op], this.np(denies ? anyOf(c.b) : c.b)].filter(Boolean).join(' ');
       }
       case 'isa': {
         if (be === null) throw new Unsayable();
