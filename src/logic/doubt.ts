@@ -47,20 +47,55 @@ const idsIn = (x: unknown): Id[] => [...JSON.stringify(x).matchAll(/"[pf]":"([^"
  * look：把补的这几个数告诉引擎，看世界是什么样。base：什么都不补的时候。size：有多少件事实。
  * 一个问题、一条要求只和一部分没给的数有关系，各自只试那几个，就试得全。
  */
+/** 从这几个词出发，顺着规则往回找，会用到哪些词。 */
+function reaching(laws: Law[]): (from: Id[]) => Set<Id> {
+  const makers = new Map<Id, Id[]>();
+  for (const l of laws) { const id = headOf(l); if (id) makers.set(id, [...(makers.get(id) ?? []), ...idsIn([l.rule.body, l.rule.head])]); }
+  return (from) => {
+    const seen = new Set<Id>();
+    const go = (id: Id): void => { if (!seen.has(id)) seen.add(id), makers.get(id)?.forEach(go); };
+    from.forEach(go);
+    return seen;
+  };
+}
+
+/**
+ * 补上这几个数，世界是什么样。费用这样有规则可算的，先让规则去算（补了总额，费用就有了）；算不出来的，才用补的；
+ * 总额补成这样、费用反倒没有着落的，也得有个数。先算的先补，后面的才算得出来。
+ */
+export function filling(p: Program, laws: Law[], guess: (g: Gap) => V[], world: (told: Told[]) => World): (told: Told[]) => World {
+  const reach = reaching(laws);
+  const worked = [...new Set(laws.flatMap((l) => (l.rule.head.t === 'attr' && !l.rule.head.neg && (l.rule.vars.length || l.rule.body.t !== 'true') && p.lex.attrs.get(l.rule.head.f)!.total && p.lex.attrs.get(l.rule.head.f)!.looked === undefined ? [l.rule.head.f] : [])))];
+  const order: Id[] = [];
+  while (order.length < worked.length) {
+    const left = worked.filter((f) => !order.includes(f));
+    order.push(left.find((f) => left.every((g) => g === f || !reach([f]).has(g))) ?? left[0]);
+  }
+  return (told) => {
+    const slots = told.flatMap((t) => ('f' in t ? [t] : []));
+    let mine: Told[] = slots.filter((t) => !worked.includes(t.f));
+    let w = world(mine);
+    let mix = [...slots.map((t) => t.val).join()].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1000003, 7);
+    for (const f of order) {
+      const more = w.of(p.lex.attrs.get(f)!.of).filter((x) => !w.slot(f, x)).flatMap((x): Told[] => {
+        const own = slots.find((t) => t.f === f && t.x === x);
+        const vals = own ? [] : guess({ f, x });
+        const val = own?.val ?? vals[mix++ % (vals.length || 1)];
+        return val === undefined ? [] : [{ f, x, val }];
+      });
+      if (more.length) w = world((mine = [...mine, ...more]));
+    }
+    return w;
+  };
+}
+
 export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V[], look: (told: Told[]) => Seen, base: Seen, size: number): Doubts {
   const out: Doubts = { answers: new Map(), settled: new Map(), marks: new Map() };
   const slots = gaps.map((g) => ({ g, vals: guess(g) })).filter((s) => s.vals.length > 1);
   if (!slots.length) return out;
 
-  /** 从这几个词出发，顺着规则往回找，会用到哪些没给的数。 */
-  const makers = new Map<Id, Id[]>();
-  for (const l of laws) { const id = headOf(l); if (id) makers.set(id, [...(makers.get(id) ?? []), ...idsIn([l.rule.body, l.rule.head])]); }
-  const reach = (from: Id[]): number[] => {
-    const seen = new Set<Id>();
-    const go = (id: Id): void => { if (!seen.has(id)) seen.add(id), makers.get(id)?.forEach(go); };
-    from.forEach(go);
-    return slots.flatMap((s, i) => (seen.has(s.g.f) ? [i] : []));
-  };
+  const from0 = reaching(laws);
+  const reach = (ids: Id[]): number[] => { const seen = from0(ids); return slots.flatMap((s, i) => (seen.has(s.g.f) ? [i] : [])); };
 
   const known = new Map<string, Seen>();
   const told = (pick: number[], only: (i: number) => boolean = () => true) => slots.flatMap(({ g, vals }, i) => (only(i) ? [{ ...g, val: vals[pick[i]] }] : []));
@@ -78,12 +113,15 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
     const key = mine.join();
     const old = plans.get(key);
     if (old) return old;
-    const every = mine.reduce((n, i) => n * slots[i].vals.length, 1) <= most;
+    // 只牵涉到一两个，倒推出来的数也都试得过来；三个以上，每个先挑要紧的那几种
+    const each = Math.max(5, Math.floor(most ** (1 / mine.length)));
+    const wide = (i: number) => Math.min(slots[i].vals.length, mine.length > 2 ? Math.max(each, 12) : each);
+    const every = mine.reduce((n, i) => n * wide(i), 1) <= most;
     let picks: number[][] = [slots.map(() => 0)];
-    if (every) for (const i of mine) picks = picks.flatMap((x) => slots[i].vals.map((_, k) => x.with(i, k)));
+    if (every) for (const i of mine) picks = picks.flatMap((x) => Array.from({ length: wide(i) }, (_, k) => x.with(i, k)));
     else {
-      picks = Array.from({ length: Math.min(most >> 1, Math.max(...mine.map((i) => slots[i].vals.length))) }, (_, k) => slots.map((s, i) => (mine.includes(i) ? k % s.vals.length : 0)));
-      for (let seed = 1; picks.length < most; ) picks.push(slots.map((s, i) => (mine.includes(i) ? (seed = (seed * 48271) % 2147483647) % s.vals.length : 0)));
+      picks = Array.from({ length: Math.min(most >> 1, Math.max(...mine.map(wide))) }, (_, k) => slots.map((_, i) => (mine.includes(i) ? k % wide(i) : 0)));
+      for (let seed = 1; picks.length < most; ) picks.push(slots.map((_, i) => (mine.includes(i) ? (seed = (seed * 48271) % 2147483647) % wide(i) : 0)));
     }
     const fits = (s: Seen) => [...s.marks].every(([key, m]) => m.t !== 'clash' || base.marks.has(key));
     const now = { every, all: picks.map((pick) => ({ pick, seen: at(pick) })).filter((x) => fits(x.seen)) };
@@ -159,38 +197,45 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
 }
 
 /**
- * 没给的可能是什么。数：规则里说到的那几个和紧挨着的，很小的，很大的，和别人一样的；日期也一样。
- * 东西：同一种的每一样，先挑说到过的；文本：说到过的，和一个没说到过的。
+ * 没给的可能是什么。数：规则和问题里说到的那几个和紧挨着的，很小的（负的也算：温度、余额都会是负的），很大的，和别人一样的；
+ * “花费 + 5 是 37”“2 × 花费不低于 100”，得倒推回来，所以把这些数两两加减乘除一遍。日期也一样，前后差几天。
+ * 东西：同一种的每一样，先挑说到过的；文本：说到过的，和一个没说到过的。先列要紧的，太多了就只取前面的。
  */
 export function guesses(p: Program, laws: Law[], things: Thing[], asks: Form[], known: World['facts']['slots']): (g: Gap) => V[] {
   const said = [...laws.map((l) => l.rule), ...asks].map((x) => JSON.stringify(x));
   const cache = new Map<Id, V[]>();
-  const lits = (f: Id): Lit[] => {
-    const near = said.filter((s) => s.includes(`"f":${JSON.stringify(f)}`));
-    const found = near.flatMap((s) => [
+  const lits = (near: (s: string) => boolean): Lit[] => {
+    const found = said.filter(near).flatMap((s) => [
       ...[...s.matchAll(/"t":"val","v":(\{[^{}]*\})/g)].map((m) => JSON.parse(m[1]) as Lit),
       ...[...s.matchAll(/"t":"const","id":("[^"]*")/g)].map((m) => p.lex.consts.get(JSON.parse(m[1]))!.v),
     ]);
-    return [...new Map(found.map((v) => [JSON.stringify(v), v])).values()].slice(0, 6);
+    return [...new Map(found.map((v) => [JSON.stringify(v), v])).values()];
   };
+  const nums = (vs: Lit[]) => vs.flatMap((v) => (v.t === 'num' ? [p.lex.base(v)] : []));
+  const seen = (k: 'num' | 'date') => known.filter((s) => p.lex.attrs.get(s.f)!.type.k === k).map((s) => s.val);
   return ({ f }) => {
     const old = cache.get(f);
     if (old) return old;
     const { type } = p.lex.attrs.get(f)!;
-    const near = lits(f);
+    const mentions = (s: string) => s.includes(`"f":${JSON.stringify(f)}`);
+    const [near, far] = [lits(mentions).slice(0, 6), lits((s) => !mentions(s)).slice(0, 6)];
     // 别的东西给出的，挑最小和最大的那两个：比大小、并列第一，看的是它们
     const others = type.k === 'num' || type.k === 'date' ? known.filter((s) => s.f === f).map((s) => s.val) : [];
     const size = (v: V) => (type.k === 'num' ? Rat.of(v.slice(1)).toNumber() : Number(v.slice(1)));
     const ends = others.length ? [others.reduce((a, b) => (size(b) < size(a) ? b : a)), others.reduce((a, b) => (size(b) > size(a) ? b : a))] : [];
     let out: V[] = [];
     if (type.k === 'num') {
-      const ns = near.flatMap((v) => (v.t === 'num' ? [p.lex.base(v)] : []));
-      const below = ns.some((n) => n.sign < 0);
+      const ns = nums(near);
       const big = ns.reduce((m, n) => (n.cmp(m) > 0 ? n : m), Rat.of(1)).mul(Rat.of(1000000));
-      out = [Rat.of(0), big, ...(below ? [big.neg()] : []), ...corners(ns)].filter((n) => below || n.sign >= 0).map((n) => `#${n}`);
+      const more = [...ns, ...nums(far), ...[...new Set(seen('num'))].slice(0, 8).map((v) => Rat.of(v.slice(1)))];
+      const back = more.flatMap((a) => more.flatMap((b) => [a.sub(b), a.add(b), ...(b.sign ? [a.div(b), a.mul(b)] : [])]));
+      out = [...[Rat.of(0), big, big.neg(), ...corners(ns)].map((n) => `#${n}`), ...ends, ...corners(nums(far)).map((n) => `#${n}`), ...back.map((n) => `#${n}`)];
     } else if (type.k === 'date') {
-      const ds = near.flatMap((v) => (v.t === 'date' ? [dayOf(v.d)] : []));
-      out = [0, 60000, ...ds.flatMap((d) => [d, d - 1, d + 1])].map((d) => `@${d}`);
+      const ds = [...near, ...far].flatMap((v) => (v.t === 'date' ? [dayOf(v.d)] : []));
+      const base = [20000, ...ds, ...[...new Set(seen('date'))].slice(0, 6).map((v) => Number(v.slice(1)))];
+      const spans = nums([...near, ...far]).filter((n) => n.isInt).map((n) => n.toNumber()).filter((n) => Math.abs(n) < 40000);
+      out = [0, 60000, ...ds.flatMap((d) => [d, d - 1, d + 1]), ...base, ...base.flatMap((d) => spans.flatMap((n) => [d + n, d - n, d + n + 1, d - n - 1]))].map((d) => `@${d}`);
+      out.splice(2, 0, ...ends);
     } else if (type.k === 'text') {
       out = [...near.flatMap((v) => (v.t === 'text' ? [`=${v.s}`] : [])), '=…'];
     } else {
@@ -198,7 +243,7 @@ export function guesses(p: Program, laws: Law[], things: Thing[], asks: Form[], 
       const spoken = mine.filter((v) => said.some((s) => s.includes(`"id":${JSON.stringify(v)}`)));
       out = [...new Set([...spoken.slice(0, 6), ...mine.slice(0, 4)])];
     }
-    cache.set(f, (out = [...new Set([...out, ...ends])]));
+    cache.set(f, (out = [...new Set(out)]));
     return out;
   };
 }

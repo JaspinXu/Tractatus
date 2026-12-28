@@ -10,7 +10,7 @@
 import { Ctx } from '../lang/grammar.ts';
 import { literal as enLiteral } from '../lang/en.ts';
 import { literal as zhLiteral } from '../lang/zh.ts';
-import type { Program } from '../lang/compile.ts';
+import { realDay, type Program } from '../lang/compile.ts';
 import type { Attr, Pred } from '../lang/lexicon.ts';
 import { Rat } from '../lang/rational.ts';
 import { SURFACES } from '../lang/surfaces.ts';
@@ -110,7 +110,7 @@ export class Toolbox {
     if (a.type.k === 'text') return `=${String(raw)}`;
     if (raw instanceof Date) raw = raw.toISOString().slice(0, 10);
     if (a.type.k === 'date') {
-      if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw bad();
+      if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || !realDay(raw)) throw bad();
       return `@${dayOf(raw)}`;
     }
     if (a.type.k === 'obj') {

@@ -72,6 +72,14 @@ export interface State {
 /** 目标可以指定由哪条规则推出（via），或者要求别的规则都推不出（bar）；used：到这里为止，总得用过一条规则。 */
 export type Goal = Form | (Extract<Form, { t: 'pred' }> & { via: Law }) | { t: 'bar'; g: Extract<Form, { t: 'pred' }>; but: Law } | { t: 'used' };
 
+/**
+ * 情形里给的数自己就已经违反了这一句：“每个项目的预算都必须超过 10 万”，情形却说 X1 的预算正好是 10 万。
+ * 那是 X1 的毛病，不是两句话打架。还没去做的事（没有人批准）、一共有几个，不算。
+ */
+const settledBy = (w: World, { law: { rule: { head } }, env }: World['broken'][number]): boolean => {
+  const f = head.t === 'need' ? head.f : undefined;
+  return f?.t === 'cmp' ? !JSON.stringify(f).includes('"t":"agg"') && w.term(f.a, env) !== undefined && w.term(f.b, env) !== undefined : f?.t === 'not';
+};
 /** 没理清就不能动手的那些。 */
 export const stops = (c: Conflict): boolean => c.kind !== 'never' && c.kind !== 'ruled';
 /** 数是多少、谁对谁做了什么：换个数、不去做，要求就做到了。是损坏的、是大额的，躲不开。 */
@@ -165,12 +173,13 @@ export class Search {
       case 'all': return this.go(rest, s, done);
       case 'not': return g.f.t === 'pred' ? this.deny(this.by(g.f.p, !!g.f.done), g.f, rest, s, done) : this.go(rest, s, done);
       case 'isa': {
-        const x = this.root(g.x, s);
-        if (x.t === 'obj') return this.lex.isa(this.lex.names.get(x.id)!.kind, g.kind) && this.go(rest, s, done);
-        if (x.t !== 'var') return this.go(rest, s, done);
-        const k = s.kinds.get(x.v)!;
-        if (!this.lex.overlap(k, g.kind)) return false;
         const t = clone(s);
+        // 某车的司机是经理：说的是那位司机
+        const x = g.x.t === 'attr' ? this.valueOf(g.x, t) : this.root(g.x, t);
+        if (x.t === 'obj') return this.lex.isa(this.lex.names.get(x.id)!.kind, g.kind) && this.go(rest, t, done);
+        if (x.t !== 'var') return this.go(rest, t, done);
+        const k = t.kinds.get(x.v)!;
+        if (!this.lex.overlap(k, g.kind)) return false;
         t.kinds.set(x.v, this.lex.isa(k, g.kind) ? k : g.kind);
         return this.go(rest, t, done);
       }
@@ -708,7 +717,7 @@ export function conflicts(p: Program, tongue?: Lang): Conflict[] {
       q.n = source.n;
       t.kinds.forEach((kind, v) => kinds.set(v, kind));
       return t.goals;
-    }, (w, env) => (t.given.every((f) => w.holds(f, env)) ? {
+    }, (w, env) => (t.given.every((f) => w.holds(f, env)) && !w.broken.some((b) => t.laws.includes(b.law) && settledBy(w, b)) ? {
       ...(rest.length === 1 ? { yes: first.law.item } : { any: true }),
       text: (x) => x.unmet([first, ...rest], env),
       without: t.given.flatMap(flat).filter((f) => f.t === 'not').map((f) => ({ f, env })),
@@ -836,6 +845,12 @@ function describe(p: Program, w: World, b: { things: Thing[]; told: Told[] }, la
   const told = b.told.filter((x) => !('f' in x && roles.get(x.val) === x));
   const say = (x: Told) => ('p' in x ? t.tupleText({ node: x.done ? `✓${x.p}` : x.p, xs: x.xs, why: { env: new Map() } }) : t.slotText({ f: x.f, x: x.x, val: x.val, why: { env: new Map() } }));
   const facts = told.filter((x) => !isDone(x)).map(say);
+  // 某车的司机是经理：叫“该车的司机”的那位，得是经理才行
+  for (const x of made) {
+    const role = roles.get(x.v);
+    const type = role && p.lex.attrs.get(role.f)!.type;
+    if (type?.k === 'obj' && type.kind !== x.kind) facts.push(t.clause({ t: 'isa', a: alias(x.v)!, kind: x.kind }));
+  }
   // 没说就是不是；可两边的条件里要是问到了，就得把“不”也说出来，不然看不出那条规则管得着
   const absent = new Set<string>();
   for (const { f, env } of without) {

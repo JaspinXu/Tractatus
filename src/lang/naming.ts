@@ -27,6 +27,11 @@ const ZH_LAST = new RegExp(`(?:${any(
 )})$`);
 /** 放在新词里哪个地方都不对。所有权、所有人、二次抵押是词。 */
 const ZH_IN = /每个|任何|所有(?![权人者制])|凡是|一律|通常|目前|已经|仍然|只有|没有|必须|应该|至多|最多|至少|最少|随时|多数|[一两三四五六七八九十几多]次(?![性元方])/;
+/** 几样并在一起的，不是一个词：快递员或代收人、全职和兼职快递员。公司或有负债是个词。 */
+const EITHER = /(?<=.)(?:或(?![然许有])|以及)(?=.)/;
+/** 在观众请假时签收、经观众同意签收：什么时候、要谁点头，是条件。按时、及时、临时、计时是词。 */
+const when = (lit: string, first: boolean): string | undefined => (/(?<![及按临定同随实平准即当小计限超何有])时(?=.)|(?:之后|之前|以后|以前|期间|的情况下)(?=.)/.exec(lit)
+  ?? (first ? /^在.+[前后](?=.)/ : /^(?:书面)?(?:同意|批准|许可|审批|允许)后?(?=.)/).exec(lit))?.[0];
 /** 顾客可以被允许取消订单：把许可写进了动词里。文件可以是禁止提交的，是一种样子。 */
 const ZH_MAY = /^被?(?:允许|要求|禁止)(?=.)|每[天日周月年次人]/;
 /** 过期和损坏：是两个词。和解、饱和、参与、及时、涉及，都是一个。 */
@@ -70,15 +75,15 @@ function common(lex: Lexicon, lang: Lang, word: string, other = false): boolean 
 
 type Sort = 'kind' | 'attr' | 'be' | 'verb';
 /** 定义过的词，掐掉“是……的”、be a：可退款、member、取消。 */
-function* known(lex: Lexicon, lang: Lang, before = Infinity): Generator<{ word: string; sort: Sort }> {
-  for (const [sort, m] of [['kind', lex.kinds], ['attr', lex.attrs]] as const) for (const x of m.values()) {
+function* known(lex: Lexicon, lang: Lang, before = Infinity): Generator<{ word: string; sort: Sort; lone?: boolean }> {
+  for (const [sort, m] of [['kind', lex.kinds], ['kind', lex.units], ['attr', lex.attrs]] as const) for (const x of m.values()) {
     const f = x.forms[lang];
     if (f && x.at < before) yield { word: f.sg, sort };
   }
   for (const p of lex.preds.values()) {
     if (p.at >= before) continue;
     const { parts } = lex.verb(p, lang);
-    if ('lit' in parts[0]) yield { word: bare(parts[0].lit, lang), sort: isBe(parts, lang) ? 'be' : 'verb' };
+    if ('lit' in parts[0]) yield { word: bare(parts[0].lit, lang), sort: isBe(parts, lang) ? 'be' : 'verb', lone: p.places.length === 1 };
   }
 }
 const bare = (lit: string, lang: Lang): string => (lang === 'zh' ? lit.replace(/^是(.+?)的?$/, '$1') : lit.replace(/^be (?:an? )?(?=.)/, ''));
@@ -110,7 +115,7 @@ function turned(form: string, sort: Sort, lang: Lang, lex: Lexicon, before: numb
 /** 这几个名字里，头一个不像名字的。many：英文用的是 are。 */
 export function oddName(names: string[], lang: Lang, lex: Lexicon, many = false): string | undefined {
   if (lang === 'zh') {
-    return names.find((s) => ZH_FIRST.test(s) || ZH_LAST.test(s) || ZH_IN.test(s) || ZH_ROLE.test(s) || (ZH_SORT.test(s) && common(lex, 'zh', s.replace(ZH_SORT, ''))) || Array.from({ length: Math.max(0, s.length - 2) }, (_, i) => s.slice(i + 1)).some((x) => common(lex, 'zh', x) || common(lex, 'zh', x, true)));
+    return names.find((s) => ZH_FIRST.test(s) || ZH_LAST.test(s) || ZH_IN.test(s) || ZH_ROLE.test(s) || (s[0] === '不' && [...lex.names.values()].some((n) => n.forms.zh === s.slice(1))) || (ZH_SORT.test(s) && common(lex, 'zh', s.replace(ZH_SORT, ''))) || Array.from({ length: Math.max(0, s.length - 2) }, (_, i) => s.slice(i + 1)).some((x) => common(lex, 'zh', x) || common(lex, 'zh', x, true)));
   }
   // Members are gold customers：一个名字，动词却是复数
   if (many && names.length === 1) return names[0];
@@ -149,6 +154,10 @@ export function oddWord(word: string, lang: Lang, as: 'kind' | 'attr' | 'verb'):
     const inner = word.slice(1).replace(/的$/, '');
     return (ZH_LEAD.exec(inner) ?? ZH_IN.exec(inner) ?? ZH_LAST.exec(inner) ?? AND.exec(inner))?.[0];
   }
+  if (as !== 'verb') {
+    const two = EITHER.exec(word) ?? AND.exec(word);
+    if (two) return two[0];
+  }
   return (ZH_LEAD.exec(word) ?? (as === 'verb' ? ZH_MAY.exec(word) ?? /^一般|其[他它余]|自己|本人|他们?|她们?|它们?/.exec(word) ?? /(?<=^的.{1,6})[都也均不只仅]/.exec(word) : null) ?? ZH_IN.exec(word) ?? (as === 'verb' ? null : ZH_LAST.exec(word)))?.[0];
 }
 
@@ -162,10 +171,14 @@ export function oddVerb(lit: string, lang: Lang, lex: Lexicon, at: { first: bool
   const more = /或(?!许)|且|以及|(?<![合吞兼归一])并(?![购入列发行网轨存])/.exec(lit)
     ?? (at.next ? /(?:每个?|全部|其[他它]|部分|一般|可能|[只仅都均也不])$/.exec(lit) : null)
     ?? ((at.first && at.many) || !at.first ? /^(?:不|没|未)/.exec(lit) : null);
-  if (more) return more[0];
-  // 取消延误的〔订单〕、取消本店的〔订单〕、取消其〔订单〕：哪些订单，写到规则里去
-  if (!at.next || !/.[的其]$/.test(lit)) return undefined;
+  const time = more?.[0] ?? when(lit, at.first);
+  if (time) return time;
+  // 取消延误的〔订单〕、飞国际〔航班〕、取消本店的〔订单〕、取消其〔订单〕：哪些订单，写到规则里去
+  if (!at.next) return undefined;
   const words = [...known(lex, 'zh')].map((x) => x.word);
+  const plain = [...known(lex, 'zh')].find((x) => x.lone && x.word.length > 1 && lit.endsWith(x.word) && x.word.length < lit.length);
+  if (plain) return plain.word;
+  if (!/.[的其]$/.test(lit)) return undefined;
   const verb = words.filter((w) => lit.startsWith(w) && w.length < lit.length).sort((a, b) => b.length - a.length)[0];
   const prop = words.map((w) => `${w}的`).find((x) => lit.endsWith(x) && x.length < lit.length);
   return prop ?? (verb ? lit.slice(verb.length) : lit);
@@ -215,10 +228,23 @@ export function vet(d: Draft, lang: Lang, lex: Lexicon, t: Tok[], before = Infin
       const { parts } = d.form;
       if ('lit' in parts[0]) twin(parts[0].lit, isBe(parts, lang) ? 'be' : 'verb');
       parts.forEach((x, i) => { if ('lit' in x) no(oddVerb(x.lit, lang, lex, { first: !i, next: i + 1 < parts.length, many: parts.length > 1 })); });
+      // 快递员可以签收包裹和座位：说的是两样都能签收，不是一个要包裹、又要座位的动词。合并订单和订单，两边是一种东西，才是一个
+      parts.forEach((x, i) => {
+        const [a, b] = [parts[i - 1], parts[i + 1]];
+        if (lang === 'zh' && 'lit' in x && /^(?:[和与及]|以及)$/.test(x.lit) && a && 'slot' in a && b && 'slot' in b && !sameKind(lex, d.places[a.slot].type, d.places[b.slot].type)) no(x.lit);
+      });
       // 顾客可以推荐会员：会员是顾客的一种样子，当不了一个位置，也不该悄悄进到动词里
       if (lang === 'zh') for (const x of parts) if ('lit' in x && !x.lit.startsWith('是')) {
         const prop = [...lex.preds.values()].map((p) => lex.verb(p, 'zh').noun?.sg).find((s) => s && s.length > 1 && x.lit.includes(s));
         if (prop) throw new Fault('prop-as-kind', { word: prop }, at(prop));
+      }
+      // 已经有了“破损的”，又来一个“严重破损的”：不许破损的，管不管得到严重破损的？
+      if (isBe(parts, lang) && parts.length === 1 && !d.form.noun) for (const p of lex.preds.values()) {
+        const other = p.forms[lang];
+        if (p.at >= before || !other || other.noun || other.parts.length > 1 || !isBe(other.parts, lang) || !sameKind(lex, p.places[0], d.places[0].type)) continue;
+        const [a, b] = [called(other.parts, lang), called(parts, lang)];
+        const wraps = (small: string, big: string) => (lang === 'zh' ? small.length > 1 && big !== small && big.endsWith(small) : big !== small && ` ${big} `.includes(` ${small} `));
+        if (wraps(a, b) || wraps(b, a)) throw new Fault('word-inside', { word: wraps(a, b) ? b : a, base: wraps(a, b) ? a : b }, at(b));
       }
       // 已经有了“取消”，又来一个“免费取消”“取消当天”：是另一回事，还是在说取消的一种？
       if (!isBe(parts, lang)) for (const p of lex.preds.values()) {

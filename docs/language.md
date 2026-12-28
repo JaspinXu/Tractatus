@@ -16,8 +16,8 @@ A text is made of sentences, each ending in a full stop or a question mark. `#` 
 **1.11** 句子按标题编号：第 2 节第 3 句是 2.3。证明和报错都用这个号码。
 Sentences are numbered by heading: the third sentence of section 2 is 2.3. Proofs and messages cite these numbers.
 
-**1.12** 说出的和推得出的，是事实；此外都不是。没有“不知道”，只有“没说过”。回答“不是”时，会说明是有话明说了不是，还是没有哪句话能推出它。
-What is said, and what follows from it, is the case; nothing else is. There is no “unknown”, only “not said”. A “no” tells you whether a sentence rules it out or nothing makes it so.
+**1.12** 说出的和推得出的，是事实；此外都不是。没有“不知道”，只有“没说过”。回答“不是”时，会说明是有话明说了不是，还是没有哪句话能推出它。只有一样例外：人人都有、却没有给出的数，靠它才定得下来的事，看不出来（5.21）。
+What is said, and what follows from it, is the case; nothing else is. There is no “unknown”, only “not said”. A “no” tells you whether a sentence rules it out or nothing makes it so. The one exception is a number that everyone has and nobody gave: what turns on it cannot be told (5.21).
 
 **1.2** 每句话只能用它前面定义过的词，所以后面再加定义，前面句子的意思也不会变。
 A sentence uses only words defined before it, so a later definition never changes the meaning of an earlier sentence.
@@ -44,6 +44,9 @@ O1, O2 and O3 are orders.
 
 什么字都可以当名字，所以看着不像名字的先问一句：“会员都是黄金顾客”“Most customers are gold customers”多半是在说一类人，不是给“会员都”起名字。真是名字，括起来就行。
 Any words can be a name, so whatever does not look like one is asked about first: “Most customers are gold customers” is more likely about customers than about something called *Most customers*. If it is a name, put it in quotes.
+
+后面带着种类的也问：“海外订单是订单”，多半是说海外订单是一种订单，那就写“是一种”；真有一张订单叫这个名字，就括起来。
+So is a Chinese name that ends in the kind itself (海外订单是订单): a kind of order, or one order by that name?
 
 ```tractatus
 「老顾客」是顾客。
@@ -77,6 +80,17 @@ A customer can send an order to a customer. = 顾客可以把订单寄给某顾�
 
 定义只说这个词连接哪些东西。限制、次数、哪一种，写到规则里去：“顾客可以取消每个订单”“An order can be refunded only once”不收，不然限制就进了新词里，再也找不到。
 A definition only says which things the word connects. Limits, how often, and which ones belong in a rule: “An order can be refunded only once” is refused, or the limit would vanish into the new word.
+
+定义过的词，不要换个样子再定义一遍。“订单可以是不可退款的”只是把“可退款”反过来说，“顾客可以免费提交订单”里面套着“提交”。当成两个词，它们就互不相干：又是又不是也看不出来，不许提交也管不到免费提交。所以先问一句；真要另立一个词，就括起来，再写一条规则说清两个词的关系。
+A word that is already defined should not come back in disguise. *Non-refundable* is only *refundable* turned round, and “place an order for free” has “place” inside it. As two words they would have nothing to do with each other: a thing could be both, and a rule about placing would say nothing about placing for free. So these are asked about. If you do want a word of its own, put it in quotes, and say in a rule how the two are related.
+
+```tractatus
+A customer can "place by post" an order.
+If a customer places by post an order, then the customer places the order.
+```
+
+“黄金会员”和“会员”、“把文件发给顾客”和“发文件”也一样，字里套着字，在这里却是两个词。这样的不拦，可是没有规则把它们连起来的时候，检查时会提醒，连规则怎么写都写好。
+*Gold member* and *member* are two words as well. That is accepted, but as long as no rule links them the check points it out, and writes the rule for you.
 
 中文里没有冠词：两个字以上的已知名词就是空位；一个字的名词，写成“某人”或者前面有“把”“给”这类字，才算空位；用「」括起来的一定是动词的一部分。
 Chinese has no articles: a known noun of two or more characters is a place, a one-character noun needs 某 (or 把, 给 and the like) in front, and anything in 「」 belongs to the verb.
@@ -145,8 +159,8 @@ If a customer places an order and the order's status is paid, then the customer 
 If an order's buyer is a member and the buyer refers Ann, then thank the buyer. = 如果某订单的买家是会员，且该买家推荐小安，则感谢该买家。
 ```
 
-字母是留着指回来用的，代表随便哪一个。只说了一次的（“小安必须提交订单甲”），想说的多半是叫这个名字的那一个，不收：先给它起名字。
-A letter stands for any one of them, so that the sentence can point back to it. One that comes up only once (“Ann must place order A”) was probably meant as a name, and is refused: give the thing its name first.
+字母是留着指回来用的，代表随便哪一个。只说了一次的（“小安必须提交订单甲”），想说的多半是叫这个名字的那一个，不收：先给它起名字。反过来，“甲”已经是一位顾客的名字，就不能再当字母。
+A letter stands for any one of them, so that the sentence can point back to it. One that comes up only once (“Ann must place order A”) was probably meant as a name, and is refused: give the thing its name first. A letter that is already somebody's name is refused as well.
 
 **3.11** 同一句话里引出的几样东西是不同的东西；同一个关系里，不同的记号也指不同的东西（5.53）。所以“顾客甲推荐顾客乙”不会是自己推荐自己，“小安没有推荐的顾客”也不把小安算进去。
 Things introduced in one sentence are different things, and within one relation different signs stand for different things (5.53). “Customer A refers customer B” is never someone referring themselves, and “a customer that Ann does not refer” is never Ann.
@@ -250,10 +264,13 @@ Every member must send at least 1 order to every customer.
 No order may be damaged and refundable.
 Every order that Ann places and Bob places is refundable.
 每个总额不低于 O1 的总额的订单都是可退款的。
+No customer may place orders with a total of more than 100 SGD.
+No customer may place damaged and refundable orders.
+每个总额超过 100 新元且损坏或可退款的订单都是可退款的。
 ```
 
-依次是：正好 1 个还是至少 1 个；每人 2 个还是一共 2 个；每位顾客各数各的，还是只数人人都提交过的；两张订单各自的总额，还是加在一起；没提交的人不得推荐，还是“没有哪个提交了的人不得推荐”；一位顾客提交就算，还是要人人都提交过；每张订单的总额，还是这位顾客的合计；是它的 50%，还是比它多 50%；同一位顾客提交了全部，还是每张都有顾客提交；同样的两位，还是每张订单各有两位；寄给大家的是同一张，还是各有各的；两样都不许，还是不许两样都有；两人都有份的，还是有一人就算；O1 自己算不算在内。
-In order: exactly 1 or at least 1; 2 orders each, or 2 between them; each customer's own count, or only the orders they all share; each order's total, or the two added up; whoever has not placed O1 must not refer Ann, or nobody who has placed it is barred from doing so; an order that one customer places, or one that every customer places; the total of each order, or of all of that customer's; 50% of it, or 50% above it; one customer who places them all, or someone or other for each order; the same two people for both, or two for each; one order that goes to everybody, or one for each of them; neither of the two, or not both at once; orders they share, or his and hers; whether O1 itself counts.
+依次是：正好 1 个还是至少 1 个；每人 2 个还是一共 2 个；每位顾客各数各的，还是只数人人都提交过的；两张订单各自的总额，还是加在一起；没提交的人不得推荐，还是“没有哪个提交了的人不得推荐”；一位顾客提交就算，还是要人人都提交过；每张订单的总额，还是这位顾客的合计；是它的 50%，还是比它多 50%；同一位顾客提交了全部，还是每张都有顾客提交；同样的两位，还是每张订单各有两位；寄给大家的是同一张，还是各有各的；两样都不许，还是不许两样都有；两人都有份的，还是有一人就算；O1 自己算不算在内；每张都超过 100，还是合起来超过 100；两样都是的，还是损坏的和可退款的都不许；“且”和“或”哪个先算。
+In order: exactly 1 or at least 1; 2 orders each, or 2 between them; each customer's own count, or only the orders they all share; each order's total, or the two added up; whoever has not placed O1 must not refer Ann, or nobody who has placed it is barred from doing so; an order that one customer places, or one that every customer places; the total of each order, or of all of that customer's; 50% of it, or 50% above it; one customer who places them all, or someone or other for each order; the same two people for both, or two for each; one order that goes to everybody, or one for each of them; neither of the two, or not both at once; orders they share, or his and hers; whether O1 itself counts; each order over 100, or all of them together; orders that are both, or the one kind as well as the other; which goes first, “and” or “or”.
 
 **3.3** 条件用 `and` / `且` 或 `or` / `或` 连接；`or` 包括两样都有。两种混用时，用括号或逐条列出。英文里每个 `that`、`who`、`whose` 自成一段，段里的 `or` 不会管到段外，可以直接写。
 Conditions are joined by `and` or `or` (which includes both). To mix them, use brackets or a list. In a relative clause, each `that`, `who` or `whose` makes a group of its own, so an `or` inside it stays inside.
@@ -464,6 +481,9 @@ Sometimes it takes several sentences to see it: Ann must approve, Bob must appro
 
 **5.112** 情形照着文字说过的来。文字写明 O1 的总额是 50 新元，就不会拿“O1 的总额是 200 新元”来报。
 A situation keeps to what the text has said. If the text says that O1's total is 50 SGD, nothing is reported for the case in which it is 200.
+
+**5.113** 规则和要求合起来，不许有某种情形，不一定是矛盾。“年龄不到 6000 天的是未成年人”“提交订单的顾客不得是未成年人”，合起来就是不许未成年人下单，多半正是作者的意思。这样的只问一句，不拦。情形里要是没有别的可改，只有“延误的”“损坏的”这样躲不开的，才当矛盾报。
+A rule and a requirement that together rule something out need not be at odds. “Whoever is under 6000 days old is a minor” and “whoever places an order must not be a minor” simply keep minors from ordering, which is probably the point. That is put as a question and stops nothing. It is reported as a clash only when the situation leaves nothing to change.
 
 **5.12** 属性的值不能由它自己来定（3.333）：“如果某订单的费用超过 10 新元，则该订单的费用是 10 新元”不收。从算出费用的那些数说起，每种情形写一条。
 An attribute cannot settle itself (3.333): “If an order's fee is more than 10 SGD, then the order's fee is 10 SGD” is refused. Start from what the fee is worked out from, and write one rule for each case.

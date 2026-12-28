@@ -534,3 +534,15 @@ test('两句说的可以是同一对东西：每位会员的会费都要高过�
 Every member's fee must be more than every book's price.
 Every book's price must be more than every member's fee.`).map((c) => [c.kind, c.scene]), [['torn', 'There is a member, and there is a book.']]);
 });
+
+test('条件里说的是某样东西的某个属性是哪一种，也找得到情形：司机是经理的车', () => {
+  const words = 'A person is a kind of thing. A manager is a kind of person. A car is a kind of thing. A car has a driver, which is a person. A car can be insured.\n';
+  assert.deepEqual(clash(`${words}Every car whose driver is a manager must be insured. No car whose driver is a manager may be insured.`).map((c) => [c.kind, c.scene]), [['torn', "A car's driver is a manager."]]);
+  assert.deepEqual(clash(`${words}Every car whose driver is a manager must be insured.`), []);
+});
+
+test('情形里给的数自己就违反了一句，那是它的毛病，不是两句话打架', () => {
+  const words = '项目是一种事物。元是一种单位。项目有预算，以元计。X1 是项目。\n每个项目的预算都必须超过 100000 元。\n';
+  assert.deepEqual(clash(`${words}任何项目的预算都不得超过 X1 的预算。`), []);
+  assert.deepEqual(clash(`${words}任何项目的预算都不得超过 90000 元。`).map((c) => c.kind), ['torn']);
+});

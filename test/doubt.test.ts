@@ -5,6 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compile, judge } from '../src/index.ts';
+import { lawsOf, thingsOf } from '../src/logic/judge.ts';
+import { World, type Told } from '../src/logic/world.ts';
 import { pick as choose, random } from './random.ts';
 
 const WORDS = `A customer is a kind of thing. An order is a kind of thing. SGD is a unit.
@@ -15,7 +17,8 @@ You can refund an order. You can thank a customer.
 Ann, Bob and Cat are customers. O1, O2 and O3 are orders.`;
 const C = ['Ann', 'Bob', 'Cat'];
 const O = ['O1', 'O2', 'O3'];
-const TOTALS = ['0', '5', '9', '10', '11', '29', '30', '31', '49', '50', '51', '80', '1000000000'].map((n) => `#${n}`);
+const FEES = ['-1000000000', '0', '1', '2', '3', '4', '1000000000'].map((n) => `#${n}`);
+const TOTALS = ['-1000000000', '0', '5', '9', '10', '11', '29', '30', '31', '49', '50', '51', '80', '1000000000'].map((n) => `#${n}`);
 
 function text(rnd: () => number): { facts: string[]; rules: string[]; asks: string[] } {
   const pick = <T>(xs: T[]) => choose(rnd, xs);
@@ -65,10 +68,18 @@ test(`${runs} 篇漏了数的文字：说得准的怎么补都一样，说看不
     const p = compile(src);
     if (p.problems.length) assert.fail(`${p.problems[0].text}\n${p.items[p.problems[0].item].text}`);
     const r = judge(p);
-    const gaps = r.missing.filter((m) => !m.f.endsWith('.fee'));
-    if (!gaps.length || gaps.reduce((n, g) => n * (g.f.endsWith('.total') ? TOTALS.length : C.length), 1) > 200) continue;
+    // 费用有规则可算，总额补上以后还算不出来的，才轮到补它
+    const gaps = r.missing;
+    const [first, fees] = [gaps.filter((m) => !m.f.endsWith('.fee')), src.includes('fee is')];
+    if (!gaps.length || first.reduce((n, g) => n * (g.f.endsWith('.total') ? TOTALS.length : C.length), 1) > 200) continue;
+    const spread = (all: Told[][], f: string, x: string, vals: string[]) => all.flatMap((w) => vals.map((val) => [...w, { f, x, val }]));
+    let ways = first.reduce<Told[][]>((all, g) => spread(all, g.f, g.x, g.f.endsWith('.total') ? TOTALS : C.map((c) => `n:${c}`)), [[]]);
+    if (fees) ways = ways.flatMap((told) => {
+      const w = new World(p.lex, lawsOf(p), thingsOf(p), told);
+      return O.map((o) => `n:${o}`).filter((o) => !w.slot('a:order.fee', o)).reduce<Told[][]>((all, o) => spread(all, 'a:order.fee', o, FEES), [told]);
+    });
+    if (ways.length > 400) continue;
     tried++;
-    const ways = gaps.reduce<{ f: string; x: string; val: string }[][]>((all, g) => all.flatMap((w) => (g.f.endsWith('.total') ? TOTALS : C.map((c) => `n:${c}`)).map((val) => [...w, { f: g.f, x: g.x, val }])), [[]]);
     const all = ways.map((told) => judge(p, { told }));
     const say = (what: string) => `${what}\n${src.split('\n').slice(7).join('\n')}\n缺：${gaps.map((g) => g.text).join(' ')}`;
 
@@ -138,4 +149,18 @@ S1 的逾期是 14 天。每个逾期超过 7 天的申请都是迟到的。S1 �
 
 test('“为什么”照旧说清差在哪里', () => {
   assert.match(said('每个月薪超过 4000 元的员工都是实习生。为什么李四不是实习生？').answers[0], /没有给出李四的月薪/);
+});
+
+test('规则管不到、又没有给出的，也是缺；倒推才碰得上的数、负数，都试过', () => {
+  const words = `项目是一种事物。元是一种单位。度是一种单位。项目有预算，以元计。项目有资助额，以元计。项目可以是超标的。项目有温度，以度计。
+X1、X2 是项目。X1 的预算是 200000 元。X2 的预算是 80000 元。
+如果某项目的预算不超过 100000 元，则该项目的资助额是该项目的预算。
+`;
+  const ask = (q: string) => { const p = compile(words + q); assert.deepEqual(p.problems.map((x) => x.text), []); const r = judge(p); return [r.answers.map((a) => a.text), r.unsure.length, r.broken.length]; };
+  const dark = '看不出来：没有给出 X1 的资助额。';
+  assert.deepEqual(ask('X1 的资助额超过 400000 元吗？X2 的资助额超过 400000 元吗？'), [[dark, '不是。'], 0, 0]);
+  assert.deepEqual(ask('如果某项目的资助额超过 400000 元，则该项目是超标的。X1 是超标的吗？'), [[dark], 0, 0]);
+  assert.deepEqual(ask('每个项目的资助额都必须不超过 400000 元。'), [[], 1, 0]);
+  assert.deepEqual(ask('X1 的资助额 + 5 元是 37 元吗？2 × X1 的资助额是 100 元吗？'), [[dark, dark], 0, 0]);
+  assert.deepEqual(ask('X2 的温度是 4 度。项目的温度之和超过 1 度吗？'), [['看不出来：没有给出 X1 的温度。'], 0, 0]);
 });

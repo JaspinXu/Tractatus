@@ -71,8 +71,8 @@ export type NP =
   | { t: 'calc'; op: '+' | '-' | '*' | '/'; xs: NP[] }
   /** 10% of … / ……的 10%。by：“超过它 50%”没说清是它的 50%，还是比它多（+）、少（-）50%。 */
   | { t: 'part'; n: string; of: NP; by?: '+' | '-' }
-  /** such 和 letter：定语放不下时，“使得（……）的订单甲的数量”。per：“每个顾客提交的订单的数量都……”，每位顾客各算各的。 */
-  | { t: 'agg'; op: 'number' | 'sum' | 'max' | 'min'; attr?: Id; noun: Noun; rel?: Cond; letter?: string; such?: Cond; per?: true };
+  /** such 和 letter：定语放不下时，“使得（……）的订单甲的数量”。per：“每个顾客提交的订单的数量都……”，每位顾客各算各的。bare：“乘务员不得超过 1 个”，没说是哪些。 */
+  | { t: 'agg'; op: 'number' | 'sum' | 'max' | 'min'; attr?: Id; noun: Noun; rel?: Cond; letter?: string; such?: Cond; per?: true; bare?: true };
 
 /** 条件，或者一句话的主干。 */
 export type Cond = (

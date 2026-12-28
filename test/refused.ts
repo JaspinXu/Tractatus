@@ -4,6 +4,9 @@
 export const READINGS: [text: string, readings: string[]][] = [
   // 条件写在句尾，它没有指回来的“an order”还是有一个就行，不是每一个
   ['Every member must place an order if O1 is late.', ['If O1 is late, then every member must place at least 1 order.', 'If O1 is late, then there must be an order that every customer who is a member places.']],
+  // 禁止的对象、“对于每个……”，自己的定语也要查
+  ['No customer may place an order that is not damaged or late.', ['For every order and every customer, if the order is not damaged or the order is late, then the customer must not place the order.', 'For every order and every customer, if the order is not damaged and the order is not late, then the customer must not place the order.']],
+  ["For every order that is not damaged or late, the order's total must be at most 5 SGD.", ["For every order that is not damaged or that is late, the order's total must be at most 5 SGD.", "For every order that is not damaged and that is not late, the order's total must be at most 5 SGD."]],
   // 定语里“且”“或”混着用：先算哪个？
   ['每个总额超过 100 新元且损坏或延误的订单都是可退款的。', ['对于每个订单，如果以下任一项成立：\n- 该订单的总额超过 100 新元，且该订单是损坏的\n- 该订单延误\n则该订单是可退款的。', '对于每个订单，如果以下各项都成立：\n- 该订单的总额超过 100 新元\n- 该订单是损坏的，或该订单延误\n则该订单是可退款的。']],
   ['如果某订单是损坏且延误或可退款的，则小安是会员。', ['对于每个订单，如果以下任一项成立：\n- 该订单是损坏的，且该订单延误\n- 该订单是可退款的\n则小安是会员。', '对于每个订单，如果以下各项都成立：\n- 该订单是损坏的\n- 该订单延误，或该订单是可退款的\n则小安是会员。']],
@@ -498,11 +501,33 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   ...['An order can be refunded only once.', 'A customer can always cancel an order.', 'A customer can cancel an order twice.', 'An order can be cancelled by its buyer.', 'A customer can also cancel an order.',
     '顾客可以取消每个订单。', '顾客可以取消延误的订单。', '顾客可以取消订单两次。', '顾客可以随时取消订单。', '顾客可以取消或退回订单。', '顾客可以取消订单并退回订单。', '你可以只为延误的订单退款。', 'VIP 也是一种顾客。', '订单有总额通常，以新元计。', '快递通常是一种订单。', 'An order can usually be insured.', 'An order has an always fee in SGD.', 'A parcel most is a kind of order.',
     'A customer can cancel one order per day.', 'A customer can borrow one order.', 'A customer can rent an order for three weeks.', 'A customer can cancel an order subject to approval.', 'A customer can cancel an order without paying.', 'A customer can cancel nothing.', 'A customer can be allowed to cancel an order.', 'A customer can have one order.',
+    '快递员可以签收包裹和座位。'.replace('快递员', '顾客').replace('包裹', '订单').replace('座位', '商店'), '顾客可以在商店延误时取消订单。', '顾客可以经商店同意取消订单。', '你可以飞延误订单。', '顾客或商店是一种商店。', '老客和新客是一种顾客。', '损坏或丢失的件是一种订单。',
     '顾客可以取消自己的订单。', '顾客可以取消他的订单。', '顾客可以取消其订单。', '顾客可以取消本店的订单。', '顾客可以取消当天的订单。', '顾客可以取消其他订单。', '顾客可以推荐自己。', '顾客可以每天取消订单。', '顾客可以被允许取消订单。', '订单可以是过期的和损坏的。', '订单可以是过期和损坏的。'].map((x): [string, string] => [x, 'odd-word']),
   // 把定义过的词反过来，当成另一个词：又是又不是，也看不出来
   ...['订单可以是不可退款的。', '订单可以是未延误的。', '非黄金顾客是一种顾客。', '顾客可以不提交订单。', '顾客可以是非会员。', 'An order can be non-refundable.', 'An order can be undamaged.'].map((x): [string, string] => [x, 'turned-word']),
   // 里面套着定义过的词：不许提交，管不管得到免费提交？
   ...['顾客可以免费提交订单。', '顾客可以提交当天订单。', '顾客可以付款后提交订单。', '顾客可以重新提交订单。', 'A customer can place an order for free.', 'A customer can quickly place an order.'].map((x): [string, string] => [x, 'word-inside']),
+  ['订单可以是严重损坏的。', 'word-inside'],
+  ['An order can be badly damaged.', 'word-inside'],
+  // 属性至多一个值
+  ['订单有两个收件人，是顾客。', 'many-values'],
+  ['订单可以有多个收件人，是顾客。', 'many-values'],
+  // 是在问，还是在说
+  ['小安是不是会员。', 'phrase', '是不是'],
+  ['小安是不是会员吗？', 'phrase', '是不是'],
+  ['如果 O1 是不是损坏的订单，则小安是会员。', 'phrase', '是不是'],
+  // 两条规则，后面跟不跟“除非”都是两条
+  ['Do not refund a late order or a damaged order.', 'two-in-one'],
+  ['Do not refund a late order or a damaged order, unless O1 is damaged.', 'two-in-one'],
+  // “该顾客”只能往前指：后面才说到的顾客，不算
+  ['如果某订单的总额超过 O1 的总额，则该顾客是会员，且顾客提交的订单的数量不得超过 5。', 'no-referent'],
+  // 后一个数的是哪些？
+  ['小安提交的订单不得超过 2 个且顾客不得超过 3 个。', 'count-whose'],
+  ['如果小安提交的订单超过 2 个且商店超过 3 个，则小安是会员。', 'count-whose'],
+  // 没有这一天
+  ['The refund date is 2026-02-30.', 'no-such-day', '2026-02-30'],
+  ['退款日是 2026-13-01。', 'no-such-day', '2026-13-01'],
+  ['A material is one of: paper and cardboard, lost or stolen.', 'odd-word'],
   ['A customer can cancel the order.', 'slot-article'],
   ['A customer can cancel orders.', 'slot-article'],
   ['顾客可以取消会员。', 'prop-as-kind'],
@@ -866,6 +891,14 @@ export const SAY: [text: string, code: string, hint: string][] = [
   ['甲是订单。', 'no-referent', '“「甲」是……”'],
   ['B is a customer.', 'no-referent', 'put it in quotes'],
   ['Which orders are paid?', 'say-attr', 'whose status is'],
+  ['会员不可以推荐小安。', 'trap', '不得'],
+  ['小丽是关员。', 'undefined', '关员是一种事物'],
+  ['张三、李四是关员。', 'undefined', '关员是一种事物'],
+  ['任何订单的总额都不得超过两万五新元。', 'odd-number', '写成数字'],
+  ['任何订单的总额都必须在 5 万新元以内。', 'trap', '不超过'],
+  ["O1's total is 10 000 SGD.", 'odd-number', '10000'],
+  ["If O1's total is more than O2's total by 10%, then O1 is late.", 'phrase', 'at least 5 SGD more than'],
+  ['If a customer places at least 1 order, then refund the order.', 'out-of-reach', 'only counted'],
   ['No customer may place orders with a total of more than 100 SGD.', 'each-or-total', 'the sum of the'],
   ['Every order must have a weight of at most 100 SGD.', 'undefined', '“An order has a weight in SGD”'],
   ['If O1 is late then refund O1 and if O2 is late then refund O2.', 'phrase', 'a second sentence'],

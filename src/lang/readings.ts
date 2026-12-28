@@ -232,7 +232,7 @@ class Expand {
     return [...(all ? [] : [from({ ...shared, joint: true })]), mine()].flatMap((x) => this.cond(x, pos).map((y) => ({ ...y, ...(!all && { code: 'each-own' }) })));
   }
 
-  private np(x: NP, pos: Pos): V<NP>[] {
+  np(x: NP, pos: Pos): V<NP>[] {
     if (x.t === 'attr' || x.t === 'part') return each(this.np(x.of, pos), (of) => ({ ...x, of }));
     if (x.t === 'calc') return each(product(x.xs.map((y) => this.np(y, pos))), (xs) => ({ ...x, xs }));
     if (x.t === 'agg' && x.such) return each(this.cond(x.such, 'fixed'), (such) => ({ ...x, such }));
@@ -373,7 +373,11 @@ class Expand {
     // 提交 3 个订单：正好 3 个，还是至少 3 个？
     const some = xs.findIndex(bare);
     if (some >= 0) return again('how-many', ...exactly(root(xs[some])).map((x) => put(some, x)));
-    if (c.t === 'there') return each(this.np(c.np, pos), (np) => ({ ...c, np }));
+    if (c.t === 'there') {
+      // 有至少 2 个每个顾客提交的订单：大家共同的，还是各有各的？
+      const own = apiece(c.np);
+      return own ? this.apart(own, (y) => ({ ...c, np: swap(c.np, own, y) }), pos) : each(this.np(c.np, pos), (np) => ({ ...c, np }));
+    }
     // 一个订单的总额加 5 新元必须……：每一个，还是有一个？算式里说不开，先把它引出来
     const loose = pos === 'concl' ? xs.map(inSum).find(Boolean) : undefined;
     if (loose) throw new Fault('quantified-sum', { noun: (loose as Full).noun });
@@ -1028,6 +1032,18 @@ function heaped(ast: RuleAst | AskAst): void {
   });
 }
 
+/** 执飞该航班的机长不得超过 2 个且乘务员不得超过 1 个：后一个数的是执飞它的乘务员，还是所有的？一句话只说这一件事，就没有这个问题。 */
+function whoseCount(ast: RuleAst | AskAst): void {
+  let bare: Noun | undefined;
+  let others = 0;
+  JSON.stringify(ast, (_, x) => {
+    if (x?.t === 'agg' && x.bare) bare ??= x.noun as Noun;
+    else if (x?.t === 'pred' || x?.t === 'there' || (x?.t === 'agg' && !x.bare)) others++;
+    return x;
+  });
+  if (bare && (others || (ast.t === 'rule' && (ast.all || ast.if || ast.after)))) throw new Fault('count-whose', { noun: bare });
+}
+
 /** 一句话的所有读法。只有一种时就是它自己。 */
 export function readings(raw: Ast, lex: Words): Reading[] {
   if (raw.t !== 'rule' && raw.t !== 'ask') return [{ ast: raw }];
@@ -1047,6 +1063,7 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
   const ast = recall(raw);
   onceOnly(ast, lex);
   heaped(ast);
+  whoseCount(ast);
   twice(ast, (a, b) => lex.overlap(a, b));
   const e = new Expand(ast, lex);
   // O1 和 O2 的总额是多少？一次只能问一个数
@@ -1076,8 +1093,15 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
       .map((y) => (xs.length > 1 ? { ...y, code: xs[0].not ? 'not-count' : 'any' } : y)))),
     ...(ast.unless ? [each(e.cond(ast.unless, 'intro'), (c): Item => ({ k: 'unless', c }))] : []),
   ];
-  const fronts = e.heads(ast.all ?? []);
-  const out = fronts.length > 1 ? fronts.flatMap((f) => product(items).map((x) => ({ ...x, code: 'each-own', heads: f }))) : product(items);
+  // 句首的“对于每个……”和从禁止的话里提出来的“不是损坏的或延误的订单”，自己的定语也可能有两说
+  const own = (xs: NP[]): V<NP[]>[] => product(xs.map((x) => e.np(x, 'intro')));
+  const split0 = e.heads(ast.all ?? []);
+  const fronts = split0.flatMap((f) => own(f).map((x) => ({ ...x, code: split0.length > 1 ? 'each-own' : x.code })));
+  const lifts = own(front);
+  // 在你为某个不是损坏的或延误的订单退款之后。只看定语：为 O1 和 O2 退款之后，那是另一回事（list-apart）
+  const step = (c: Cond): V<Cond>[] => (c.t === 'and' || c.t === 'or' ? each(product(c.xs.map(step)), (xs) => ({ ...c, xs })) : c.t !== 'pred' ? [{ v: c }] : c.args.some(apiece) ? e.cond(c, 'intro') : each(product(c.args.map((x) => e.np(x, 'intro'))), (args) => ({ ...c, args })));
+  const steps = ast.after ? product(ast.after.map(step)) : [{ v: undefined }];
+  const out = fronts.flatMap((f) => lifts.flatMap((l) => steps.flatMap((s: V<Cond[] | undefined>) => product(items).map((x) => ({ ...x, code: f.code ?? l.code ?? s.code ?? x.code, heads: f.v, front: l.v, done: s.v })))));
   // 条件之外的“某”：心里有数的那一个，还是随便哪个都行？
   if (alone(out)) for (const x of ast.then) if (x.mode === 'must') unnamed(x.c);
   /** 小安必须提交 O1 和 O2，除非……：本来就是一个结论，不拆成两个，“除非”两个都管。 */
@@ -1088,9 +1112,21 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
     const same = who && rest.every((x) => JSON.stringify(x) === JSON.stringify(who));
     return [same ? { t: 'apply', subj: who, body: { t: 'and', xs: c.xs.map((x) => refill(x, fields(x).map((y, i) => (i ? y : { t: 'gap' })))) } } : { t: 'and', xs: c.xs }];
   };
-  return (out as (V<Item[]> & { heads?: NP[] })[]).map(({ v, code, ahead, after, heads = ast.all }) => {
+  /**
+   * “则该顾客是会员，且顾客提交的订单的数量不得超过 5”：后一个结论里的“顾客”读成“每一位”时要托到前面去，
+   * 可是前一个结论里的“该顾客”说在它前头，指不到它。这样读不通，不算一种读法。
+   */
+  const holds = (x: unknown, is: (y: { t?: string; letter?: string; noun?: Noun }) => boolean): boolean => !!x && typeof x === 'object' && (is(x) || Object.values(x).some((y) => holds(y, is)));
+  const backward = (items: Item[], ahead: Cond[] = []): boolean => ahead.some((c) => {
+    const np = c.t === 'there' && c.np.t === 'new' ? c.np : undefined;
+    const at = np?.letter ? items.findIndex((x) => holds(x.c, (y) => y.letter === np.letter)) : -1;
+    const same = (y: { noun?: Noun }) => !!y.noun && lex.overlap(y.noun.kind, np!.noun.kind);
+    return at > 0 && items.slice(0, at).some((x) => holds(x.c, (y) => y.t === 'ref' && !y.letter && same(y)))
+      && !holds([ast.all, ast.after, items.slice(0, at).map((x) => x.c)], (y) => y.t === 'new' && same(y));
+  });
+  return out.filter((x) => !backward(x.v, x.ahead)).map(({ v, code, ahead, after, heads, front, done }) => {
     const { if: _, unless: __, ...rest } = ast;
-    const rule: RuleAst = { ...rest, ...((heads || front.length) && { all: [...(heads ?? []), ...front] }), then: v.flatMap((x) => (x.k === 'then' ? split(x.c).map((c) => ({ mode: x.mode, c })) : [])) };
+    const rule: RuleAst = { ...rest, ...((ast.all || front.length) && { all: [...heads, ...front] }), ...(done && { after: done }), then: v.flatMap((x) => (x.k === 'then' ? split(x.c).map((c) => ({ mode: x.mode, c })) : [])) };
     for (const x of v) if (x.k !== 'then') rule[x.k] = x.c;
     // 结论里托出来的，放到条件的最后引入
     if (ahead?.length) rule.if = all(rule.if, ...ahead, ...(after ?? []));

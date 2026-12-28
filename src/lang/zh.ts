@@ -398,7 +398,7 @@ const tally: P<Cond> = alt<Cond>(
   seq([(c: Ctx, i: number) => ADVERB(c, i), kw('有'), number, CL], (op, _, n): Cond => ({ t: 'cmp', op, a: gap, b: { t: 'lit', v: { t: 'num', n: exact(n) } } })),
 );
 /** 小安提交的订单超过 5 个：说的是它们的数量。都：各人各算各的。 */
-const howMany = (n: NounPhrase, all: unknown, c: Cond): Cond => attach({ t: 'agg', op: 'number', ...n }, c, !!all);
+const howMany = (n: NounPhrase, all: unknown, c: Cond): Cond => attach({ t: 'agg', op: 'number', ...n, ...(!n.rel && { bare: true }) }, c, !!all);
 /** 小安提交的订单不得超过 2 个订单：后面再说一遍是什么，还是一回事。 */
 const tallied = <T>(p: P<Cond>, f: (n: NounPhrase, all: unknown, c: Cond) => T): P<T> =>
   map(only(seq([Ns, opt(ALL), p, opt(noun)], (n, a, c, again) => ({ n, a, c, again })), (x) => !x.again || (x.again.kind === x.n.noun.kind && x.again.prop === x.n.noun.prop)), (x) => f(x.n, x.a, x.c));
@@ -836,7 +836,11 @@ const answer: P<AnswerAst> = alt<AnswerAst>(
   map(many((c, i) => c.lex.nameWords(c.toks, i), words(',', '和')), (ids) => ({ t: 'answer', a: { t: 'names', ids } })),
 );
 
+/** 老周是不是请假的机长：是在问。当成说话来读，就成了“老周是（不是请假的）机长”。 */
+const whetherAt = (t: Tok[]): number => t.findIndex((x, i) => x.s === '是' && t[i + 1]?.s === '不' && t[i + 2]?.s === '是');
+
 export function parse(c: Ctx, end: '.' | '?', afterAsk: boolean): Ast[] {
+  if (whetherAt(c.toks) >= 0 && (end !== '?' || c.toks.at(-1)?.s === '吗')) return [];
   if (end === '?') return (c.yours = true), whole(question, c);
   return [...(afterAsk ? whole(answer, c) : []), ...whole(statement, c)];
 }
@@ -872,8 +876,13 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   const split = (from: number, to: number, seps: string[]): string[] => {
     const out: string[] = [];
     let a = from;
+    // 销售、研发和测试、行政：前后都有顿号的，中间的“和”是那一项自己的
+    const last = t.findLastIndex((x, i) => i < to && x.s === ',' && x.k !== 'text');
+    const joins = (x: Tok) => x.k !== 'text' && x.s !== ',' && seps.includes(x.s);
+    const tail = t.findIndex((x, i) => i > last && i < to && joins(x));
+    if (tail > last + 1 && t.some((x, i) => i >= from && i < last && joins(x))) throw new Fault('odd-word', { word: t[tail].raw }, tail);
     for (let i = from; i <= to; i++) {
-      if (i < to && !(seps.includes(t[i].s) && t[i].k !== 'text')) continue;
+      if (i < to && !(seps.includes(t[i].s) && t[i].k !== 'text' && (t[i].s === ',' || i > last))) continue;
       if (i > a) out.push(fresh(a, i));
       a = i + 1;
     }
@@ -901,10 +910,11 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   };
   const stem = (x?: Tok) => (x ? (x.k === 'han' && STEMS.includes(x.s) ? 'ABCDEFGHIJ'[STEMS.indexOf(x.s)] : x.k === 'word' && /^[A-Z]$/.test(x.raw) ? x.raw : undefined) : undefined);
 
+  if (whetherAt(t) >= 0) return null;
   const kindOf = find('是一种');
   if (kindOf > 0) {
     const form = { sg: fresh(0, kindOf) };
-    if (is(kindOf + 3, '单位') && kindOf + 5 === t.length) return { d: 'unit', form };
+    if (is(kindOf + 3, '单位') && kindOf + 5 === t.length && !kindAt(kindOf + 3)) return { d: 'unit', form };
     // 延误的订单是一种订单：本来就说得出，再定义一遍，同一个说法就有两种意思了
     if (!linked && !t.slice(0, kindOf).some((x) => x.k === 'text') && N(new Ctx(t.slice(0, kindOf), lex), 0).some((h) => h.i === kindOf && h.v.rel)) throw new Fault('sayable', { word: form.sg }, 0);
     return { d: 'kind', form, parent: kindTo(kindOf + 3, t.length) };
@@ -942,6 +952,8 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   }
 
   const canAt = find('可以');
+  // 机长不可以执飞 F1：禁止用“不得”
+  if (canAt > 0 && t[canAt - 1].s === '不') return null;
   if (canAt > 0) {
     // “如果某顾客可以……”不是定义，留给后面去说“可以”的问题
     if (['如果', '若', '每', '任何', '该', '某', '对于', '在你', '不是', '没有', '所有', '只有'].some((w) => is(0, w))) return null;
@@ -952,6 +964,10 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
     if (is(canAt + 2, '有')) return attrDraft(canAt + 3, kind, false);
     return verbDraft(canAt + 2, { k: 'obj', kind }, false, mark);
   }
+  // 小丽是关员：两边都没有定义过，多半是在给小丽起名字，缺的是“关员”这种东西
+  const isAt = t.findIndex((x) => x.s === '是' && x.k === 'han');
+  const strange = (from: number, to: number) => to > from && t.slice(from, to).every((x, k) => (x.k === 'han' || x.k === 'word') && !['的', '不', '都', '也', '每', '某', '该', '任'].includes(x.s) && !lex.nouns('zh', 'sg', t, from + k).length && !lex.nameWords(t, from + k).length);
+  if (!linked && isAt > 0 && t.length - isAt > 2 && t.length - isAt < 8 && t.slice(0, isAt).every((x) => x.k !== 'text') && strange(isAt + 1, t.length) && t.slice(0, isAt).every((x, k) => x.s === ',' || strange(k, k + 1)) && !literal(new Ctx(t, lex), isAt + 1).some((h) => h.i === t.length)) throw new Fault('undefined', { word: join(t.slice(isAt + 1)), kind: true }, isAt + 1);
   const subject = kindAt(0);
   if (subject && is(subject.i, '有')) return attrDraft(subject.i + 1, subject.v.kind, true);
 
@@ -978,6 +994,10 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
   return null;
 
   function attrDraft(i: number, of: Id, total: boolean): Draft {
+    // 包裹有一个寄件人：属性本来就只有一个值，“一个”不是名字的一部分；有两个收件人，就不是属性了
+    const many = /^(?:([两二三四五六七八九十几多]|\d+|若干)[个名位条张份]?|多[个名位条张份])(?=.)/.exec(join(t.slice(i)));
+    if (many && t[i].k !== 'text' && /[个名位条张份]$/.test(many[0])) throw new Fault('many-values', { word: many[0] }, i);
+    if (t[i].k !== 'text' && t[i].s === '一' && ['个', '名', '位'].includes(t[i + 1]?.s)) i += 2;
     let end = t.findIndex((x, k) => k >= i && x.s === ',');
     if (end < 0) end = t.length;
     const word = join(t.slice(i, end));
@@ -1406,7 +1426,7 @@ export class SayZh {
     const own = (w: string, x: { at: number }, as: 'kind' | 'unit' | 'attr') => (plain({ d: as, form: { sg: w } } as Draft, 'zh', L, x.at) ? w : `「${w}」`);
     switch (d.d) {
       case 'kind': return `${own(kindWord(d.id), L.kinds.get(d.id)!, 'kind')}是一种${kindWord(L.kinds.get(d.id)!.parent ?? THING)}`;
-      case 'enum': return `${kindWord(d.id)}是以下之一：${L.kinds.get(d.id)!.values!.map((id) => this.np({ t: 'name', id })).join('、')}`;
+      case 'enum': return `${kindWord(d.id)}是以下之一：${L.kinds.get(d.id)!.values!.map((id) => this.np({ t: 'name', id })).map((n) => (/[和或、]/.test(n) ? `「${n}」` : n)).join('、')}`;
       case 'unit': {
         const u = L.units.get(d.id)!;
         const w = L.noun(u, 'zh').sg;

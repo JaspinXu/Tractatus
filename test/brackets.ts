@@ -158,13 +158,20 @@ const ZH = (() => {
   ]);
   const how = memo((n: number): How[] => [
     ...(n === 0 ? ([['ready', '就绪'], ['busy', '忙碌']] as const).flatMap(([p, z]): How[] => [{ s: [`是${z}的`, '', ''], is: has(p) }, { s: [`不是${z}的`, '', ''], is: (w, v) => !w[p].has(v.x) }]) : []),
-    ...(n === 1 ? [{ s: ['是就绪的或忙碌的', '', ''], is: either(has('ready'), has('busy')) }] as How[] : []),
+    ...(n === 1 ? [{ s: ['是就绪的或忙碌的', '', ''], is: either(has('ready'), has('busy')) }, { s: ['是就绪或忙碌的', '', ''], is: either(has('ready'), has('busy')) }, { s: ['是就绪且忙碌的', '', ''], is: both(has('ready'), has('busy')) }] as How[] : []),
     ...who(n).map((y): How => ({ s: [`帮助${y.s}`, '', ''], is: (w, v) => y.q(w, (z) => help(w, v, z)) })),
     ...pairs(n, how, how, (a, b): How[] => [{ s: [`${a.s[0]}且${b.s[0]}`, '', ''], is: both(a.is, b.is) }, { s: [`${a.s[0]}或${b.s[0]}`, '', ''], is: either(a.is, b.is) }]),
   ]);
   const de = (s: string) => (s.endsWith('的') ? s : `${s}的`);
+  // 定语里性质不带“是”：就绪的、就绪或忙碌的、帮助小安且就绪或忙碌的
+  const near = memo((n: number): How[] => [
+    ...(n === 0 ? ([['ready', '就绪'], ['busy', '忙碌']] as const).map(([p, z]): How => ({ s: [z, '', ''], is: has(p) })) : []),
+    ...how(n),
+    ...pairs(n, near, near, (a, b): How[] => [{ s: [`${a.s[0]}且${b.s[0]}`, '', ''], is: both(a.is, b.is) }, { s: [`${a.s[0]}或${b.s[0]}`, '', ''], is: either(a.is, b.is) }]),
+  ]);
   const rel = memo((n: number): Rel[] => [
-    ...how(n).flatMap((v): Rel[] => [{ s: [de(v.s[0]), ''], is: v.is }, { s: [`上级${de(v.s[0])}`, ''], is: (w, x) => v.is(w, boss(w, x)) }]),
+    ...near(n).map((v): Rel => ({ s: [de(v.s[0]), ''], is: v.is })),
+    ...how(n).flatMap((v): Rel[] => [{ s: [`上级${de(v.s[0])}`, ''], is: (w, x) => v.is(w, boss(w, x)) }]),
     ...who(n).map((y): Rel => ({ s: [`${y.s}帮助的`, ''], is: (w, v) => y.q(w, (z) => help(w, z, v)) })),
     // 主管或小安帮助的
     ...(n > 0 ? who(n - 1).filter((y) => y.one).map((y): Rel => ({ s: [`主管或${y.s}帮助的`, ''], is: (w, v) => or(some(has('manager'), w).some((z) => help(w, z, v) === true), y.q(w, (z) => help(w, z, v))) })) : []),
@@ -212,10 +219,11 @@ export function brackets(lang: Lang): void {
     const some = sample(plain);
     const kept = taken(some);
     const q = compile(`${WORDS}\n${kept.map(([s]) => s).join('\n')}`);
-    kept.forEach(([s, m], i) => {
+    const wrong = kept.flatMap(([s, m], i) => {
       const { sense, logic } = q.items[from + i];
-      assert.equal(WORLDS.map((w) => (holds(sense!, w, /^(If|如果)/.test(s)) ? '1' : '0')).join(''), [...m][0], `${s} ⟹ ${logic}`);
+      return WORLDS.map((w) => (holds(sense!, w, /^(If|如果)/.test(s)) ? '1' : '0')).join('') === [...m][0] ? [] : [`${s} ⟹ ${logic}`];
     });
+    assert.deepEqual(wrong.slice(0, 20), [], `一共 ${wrong.length} 句对不上`);
     assert.ok(kept.length > some.length / 10, `只收了 ${kept.length} 句`);
   });
 }

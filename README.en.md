@@ -75,6 +75,8 @@ $ tractatus run examples/release.tract --tools examples/release-tools.mjs
 Done: 2 things, 5 questions asked
 ```
 
+**What is missing is named.** The rules say that nobody may approve a request unless its amount is at most 1000, and one request has no amount. Whoever approved it is neither accused nor cleared: the answer is “cannot be told”, and it names the missing number.
+
 **In another language, the meaning does not move.** Every sentence has a fingerprint computed from its meaning: the small squares down the middle of the page. A translation is read back, and only given out if the fingerprint is the same.
 
 ```tractatus new
@@ -154,7 +156,6 @@ What was chosen, what was not, what it costs, and how it relates to earlier work
 - It does not say tense and process, likelihood, belief or tone, and it cannot assert that “there is one” or that “one of the two is so”.
 - Logic cannot settle the most basic words, such as what counts as *damaged*. Facts and judgement have to. `tractatus words` lists them: whatever vagueness is left is on that list, not in the sentences.
 - Every clash it reports is real; silence does not prove there is none.
-- A few roundabout sentences are accepted and carried out correctly but cannot be said again in the other language. These and the other faults we know of and have not fixed are listed in section 7 of [docs/design.md](docs/design.md) (in Chinese).
 - English and Chinese only. Each further language needs a grammar of its own.
 
 中文：[README.md](README.md)

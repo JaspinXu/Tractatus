@@ -830,9 +830,15 @@ function define(t: Tok[], lex: Lexicon, linked = false): Draft | null {
     const from = oneOf + 3 + (t[oneOf + 3]?.s === ':' ? 1 : 0);
     const values: string[] = [];
     let a = from;
+    // sales, research and development, admin：前后都有逗号的，中间的 and 是那一项自己的
+    const last = t.findLastIndex((x) => x.s === ',' && x.k === 'punct');
+    // paper and cardboard, lost or stolen：前面一项里带着 and，最后这个 or 就也可能是那一项自己的
+    const inner = t.findIndex((x, i) => i >= from && i < last && (x.s === 'and' || x.s === 'or'));
+    const tail = t.findIndex((x, i) => i > last && (x.s === 'and' || x.s === 'or'));
+    if (inner >= 0 && tail > last + 1) throw new Fault('odd-word', { word: t[tail].raw }, tail);
     for (let i = from; i <= t.length; i++) {
-      if (i < t.length && t[i].s !== ',' && t[i].s !== 'and' && t[i].s !== 'or') continue;
-      if (i > a) values.push(fresh(a, i));
+      if (i < t.length && t[i].s !== ',' && ((t[i].s !== 'and' && t[i].s !== 'or') || i < last)) continue;
+      if (i > a) values.push(i <= last && !(i === a + 1 && t[a].k === 'text') ? raw(a, i) : fresh(a, i));
       a = i + 1;
     }
     return { d: 'enum', form: nounForm(1, oneOf), values };
@@ -1297,7 +1303,7 @@ export class Say {
       }
       case 'enum': {
         const k = L.kinds.get(d.id)!;
-        return `${withArt(L.noun(k, 'en').sg)} is one of: ${k.values!.map((id) => this.np({ t: 'name', id })).join(', ')}`;
+        return `${withArt(L.noun(k, 'en').sg)} is one of: ${k.values!.map((id) => this.np({ t: 'name', id })).map((n) => (/\b(?:and|or)\b|,/.test(n) ? `"${n}"` : n)).join(', ')}`;
       }
       case 'unit': {
         const u = L.units.get(d.id)!;

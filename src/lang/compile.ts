@@ -117,6 +117,8 @@ function unsaid(ast: Ast, lex: Lexicon): Weak | undefined {
  */
 const DOUBT = new Set(['two-referents', 'unless-and', 'not-and', 'count-what', 'and-also', 'who-does', 'or-noun', 'one-of-both', 'has-whose', 'list-mixed', 'two-in-one', 'and-or-mix', 'letter-taken']);
 const MISFIT = new Set(['wrong-kind', 'no-attribute', 'not-comparable', 'say-attr', 'never-kind', 'not-itself', 'same-again', 'not-a-number', 'and-unlike', 'whose']);
+/** 2026-02-30 写得像个日期，却没有这一天。 */
+export const realDay = (s: string): boolean => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
 const hasHan = (toks: Tok[]) => toks.some((t) => t.k === 'han');
 export class Program {
   readonly src: string;
@@ -212,6 +214,8 @@ export class Program {
 
   /** 读一句话：恰好一个意思才返回，否则抛 Fault。at 是它在 items 里的下标，lang 是先当哪种语言读。 */
   private read(toks: Tok[], end: '.' | '?', at: number, lang: Lang): Read {
+    const day = toks.findIndex((t) => t.k === 'date' && !realDay(t.s));
+    if (day >= 0) throw new Fault('no-such-day', { word: toks[day].raw }, day);
     const order: Lang[] = lang === 'zh' ? ['zh', 'en'] : ['en', 'zh'];
     let first: Fault | undefined;
     // 问题没读懂，后面的“2。”就没有可对的，不必再怪它一次

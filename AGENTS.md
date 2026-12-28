@@ -27,11 +27,13 @@ npm run build                    # dist/cli.js、dist/index.js、dist/tractatus.
 npm run figures                  # 重画 docs/media/*.svg
 npm run evidence                 # 把 bench/results/ 的数字写进文档
 FUZZ=60000 node --test test/roundtrip.test.ts      # 随机造句的互译，跑久一点
-WORLDS=20000 node --test test/exhaustive.test.ts   # 矛盾查找器对照穷举
+WORLDS=20000 SEED=1 node --test test/exhaustive.test.ts   # 矛盾查找器对照穷举；换 SEED 就换一批，可以几个进程一起跑
+WORLDS=500 SEED=1 node --test test/doubt.test.ts   # 缺了数时说得准不准，对照每一种补法
+MUTATE=20000 SEED=1 node --test test/mutate.test.ts   # 真句子随机换词、拼接
 WORLDS=1500 node --test test/engine.test.ts        # 求值引擎对照一个又慢又笨的
 GARBAGE=20000 node --test test/garbage.test.ts     # 乱写的文字也不能崩
-BRACKETS=1 node --test test/brackets.test.ts test/sums.test.ts   # 八十六万句、八万个算式的每一种断法（平时抽着查；全查一个多小时）
-BRACKETS=zh:1/8 node --test test/brackets.test.ts                 # 分给几个进程一起查：中文的第 1 份，共 8 份
+BRACKETS=1 node --test test/brackets.zh.test.ts test/brackets.en.test.ts test/sums.test.ts   # 八十六万句、八万个算式的每一种断法（平时抽着查；全查一个多小时）
+BRACKETS=zh:1/8 node --test test/brackets.zh.test.ts              # 分给几个进程一起查：中文的第 1 份，共 8 份
 node src/cli/main.ts check examples/refund-draft.tract
 ```
 
@@ -44,6 +46,7 @@ src/lang/   语言（只有 compile.ts 用到 logic/rules.ts）
   text.ts        切词、断句；汉字一字一个记号
   grammar.ts     “全部读法”组合子：返回所有结果，绝不取第一个；支持左递归
   lexicon.ts     词典：定义、词形、跨语言对照（=）；没有对照的词怎么借过去
+  naming.ts      新词站不站得住：名字像不像名字，定义里有没有混进限制、反过来说的词、套着的词；写回去时用不用括
   forms.ts       英文的词形变化
   numerals.ts    用字写的数：twelve、三十、5 万
   types.ts       AST 和逻辑式的类型
@@ -64,7 +67,9 @@ src/logic/
   world.ts       求值：分层 Datalog、半朴素迭代
   why.ts         证明、反证、把世界里的事说成话
   judge.ts       核一篇文字：矛盾、要求、问答、待办
-  conflict.ts    规则之间的潜在矛盾，和两条没法同时做到的要求；linear.ts 解不等式；settle.ts 怎么了结
+  doubt.ts       缺了数：补上几种各算一遍，结果不同就是看不出来，再找出缺的是哪一个
+  notes.ts       不算毛病的提醒：“每个都”对一个也没有的也成立；字里套着字，却是两个词
+  conflict.ts    规则之间的潜在矛盾；torn.ts 几条要求凑在一起做不做得到；linear.ts 解不等式；settle.ts 怎么了结
   run.ts         接上工具去做
 src/cli/  命令行      src/mcp/  MCP 服务      site/  网页版      skills/  给 agent 的技能
 bench/    模型实验：材料、跑法、结果、报告     scripts/  构建和配图     examples/  例子，-draft 是没理清的草稿
@@ -73,9 +78,10 @@ bench/    模型实验：材料、跑法、结果、报告     scripts/  构建�
 要改什么去哪里：
 - 加一种说法 → `en.ts` 和 `zh.ts` 同时改（文法和呈现都要），再往 `test/pairs.ts` 加一对，`docs/language.md` 加一句。
 - 加一种结构歧义 → `readings.ts` + `test/refuse.test.ts`。另一种读法用“有……使得……”搭（`such`），放在哪里都放得下。
-- 加一种句式，或者改了量词、否定、并列 → 先在 `test/grid.test.ts` / `compare.test.ts` / `span.test.ts` 的大表里加上它，再改实现。裁判是 `test/judge.ts` 里另写的小语义，和编译器互不相干；它比人找茬管用得多。
-- 改了“和、或、且”、定语接在哪里、算式怎么写 → 先在 `test/brackets.test.ts`、`test/sums.test.ts` 的小文法里加上这种接法，再改实现，最后用 `BRACKETS=1` 全查一遍。
+- 加一种句式，或者改了量词、否定、并列 → 先在 `test/grid.ts` / `compare.test.ts` / `span.test.ts` 的大表里加上它，再改实现。裁判是 `test/judge.ts` 里另写的小语义，和编译器互不相干；它比人找茬管用得多。
+- 改了“和、或、且”、定语接在哪里、算式怎么写 → 先在 `test/brackets.ts`、`test/sums.test.ts` 的小文法里加上这种接法，再改实现，最后用 `BRACKETS=1` 全查一遍。
 - 加一个易歧义的词 → `traps.ts`；改诊断文字 → `messages.ts`。
+- 定义里又有什么字悄悄进了新词 → `naming.ts` 的词表，再往 `test/refused.ts`（该退回的）和 `test/vocabulary.test.ts`（正经的词，不能误伤）各加一句。
 
 ## 4. 约定
 

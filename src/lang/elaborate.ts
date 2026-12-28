@@ -81,6 +81,8 @@ function every(all: Extract<Form, { t: 'all' }>): Form {
   const free = others(all.f);
   if (free) return every({ ...all, f: free });
   const { v, kind, when, f } = all;
+  const spare = spared(f, v);
+  if (spare && !JSON.stringify(when).includes(JSON.stringify(spare))) return { ...all, when: and(when, spare) };
   const parts = f.t === 'and' ? f.fs : [f];
   const autos = parts.filter((x) => isAuto(x) && JSON.stringify(x).includes(`{"t":"var","v":"${v}"}`));
   if (!autos.length) return all;
@@ -91,6 +93,18 @@ function every(all: Extract<Form, { t: 'all' }>): Form {
     groups.set(key, { own, fs: [...(groups.get(key)?.fs ?? []), x] });
   }
   return and(...[...groups.values()].map(({ own, fs }): Form => ({ t: 'all', v, kind, when: and(when, ...own), f: and(...fs) })));
+}
+
+/**
+ * 每个员工都帮助小安的上级，或帮助小博：小博要是正好就是小安的上级，哪一支说的都是他自己，这句话就没有说到他，不能怪他两样都没做到。
+ * 两支说的是不同的名字，总有一支说得到，就不用提。
+ */
+function spared(f: Form, v: string): Form | undefined {
+  if (f.t !== 'or') return undefined;
+  const own = f.fs.map((x) => pieces(x).filter((y): y is Extract<Form, { t: 'cmp' }> => isAuto(y) && JSON.stringify(y).includes(`{"t":"var","v":"${v}"}`)));
+  if (own.some((x) => !x.length)) return undefined;
+  const named = new Set(own.flatMap((x) => (x.length === 1 ? [x[0].a, x[0].b].flatMap((y) => (y.t === 'obj' ? [y.id] : [])) : [])));
+  return named.size > 1 ? undefined : or(...own.map((x) => and(...x)));
 }
 
 /**
@@ -616,6 +630,8 @@ class Elab {
       // “每个顾客都是会员，且每个订单都延误”是两条规则，不能共用一个前提；不得推荐任何会员且不得推荐小博，且 O2 延误，也是
       const own = mode === 'must' && f.t === 'and' && f.fs.some((x) => (x.t === 'all' || x.t === 'num') && x.when.t !== 'true');
       if (r.then.length > 1 && (own || vars.length > from)) throw new Fault('two-in-one');
+      // 不要为延误的订单或损坏的订单退款，除非……：也是两条规则。有“除非”跟着，前面就没有拆成两个结论
+      if (mode === 'do' && f.t === 'and' && f.fs.some((x) => x.t === 'all' || x.t === 'num')) throw new Fault('two-in-one');
       const parts = pieces(f).flatMap((x) => pieces(others(x) ?? x));
       const said = parts.filter((x) => !isAuto(x)).map((x) => (parts.length > 1 ? swept(x) : x));
       const apart = said.map((): Form[] => []);
@@ -626,6 +642,7 @@ class Elab {
         else if (r.then.length > 1) apart.forEach((x) => x.push(y));
         else body.push(y);
       }
+      said.forEach((x, i) => { for (const y of vars) { const spare = spared(x, y.v); if (spare) apart[i].push(spare); } });
       return said.map((x, i) => claim(mode, x, apart[i]));
     });
     // “小安不得推荐某会员，且 O2 延误”：会员提到了句首，O2 延误就平白多了个“如果有会员”。没说到他的那个结论是另一条规则

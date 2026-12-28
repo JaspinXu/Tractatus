@@ -2,7 +2,7 @@
 import { compile, type Program, type Problem } from '../lang/compile.ts';
 import { Fault } from '../lang/fault.ts';
 import type { Form, Id, Lang, Sense } from '../lang/types.ts';
-import { closed, doubt, guesses, markOf, type Gap, type Mark, type Seen } from './doubt.ts';
+import { closed, doubt, filling, guesses, markOf, type Gap, type Mark, type Seen } from './doubt.ts';
 import { count, notes } from './notes.ts';
 import { Teller } from './why.ts';
 import { World, type Env, type Law, type Need, type Thing, type Told, type V } from './world.ts';
@@ -98,7 +98,7 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
     }
   }
 
-  // 没给的数补上不同的，结果会不会不同。规则推得出来的那些（费用按总额算）不去补：补了总额，它自己就有了
+  // 没给的数补上不同的，结果会不会不同
   const asks = p.items.flatMap((x, item) => (x.sense?.t === 'ask' && x.sense.form !== 'why' ? [{ item, s: x.sense }] : []));
   const look = (w: World): Seen => ({
     answers: new Map(asks.map(({ item, s }) => [item, outcome(w, s)])),
@@ -108,10 +108,10 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
       ...doing(w).map(({ id, t }): [string, Mark] => [markOf.todo(id, t.xs), { t: 'todo', item: t.why.law!.item, act: id, about: t.xs }]),
     ]),
   });
-  const worked = new Set(laws.flatMap(({ rule: { head, vars, body } }) => (head.t === 'attr' && !head.neg && (vars.length || body.t !== 'true') ? [head.f] : [])));
-  const gaps = missing.filter((m) => !worked.has(m.f)).map(({ f, x }): Gap => ({ f, x }));
+  const gaps = missing.map(({ f, x }): Gap => ({ f, x }));
   const guess = guesses(p, laws, things, asks.flatMap(({ s }) => (s.f ? [s.f] : [])), world.facts.slots);
-  const unknown = gaps.length ? doubt(p, laws, gaps, guess, (told) => look(new World(p.lex, laws, things, [...(opts.told ?? []), ...told], opts.no)), look(world), world.facts.tuples.length + world.facts.slots.length) : undefined;
+  const fill = filling(p, laws, guess, (told) => new World(p.lex, laws, things, [...(opts.told ?? []), ...told], opts.no));
+  const unknown = gaps.length ? doubt(p, laws, gaps, guess, (told) => look(fill(told)), look(world), world.facts.tuples.length + world.facts.slots.length) : undefined;
   const sureOf = (key: string) => !unknown?.marks.has(key);
   const met2 = new Set<string>();
   const unsure = [...(unknown?.marks.values() ?? [])].flatMap(({ mark, gap }): (Finding & { t: Mark['t'] })[] => {
@@ -148,7 +148,10 @@ export function judge(p: Program, opts: JudgeOptions = {}): Report {
   const broken = once.map(({ law, env }): Finding => {
     const { head } = law.rule;
     const t = at(law.item);
-    return { text: `${head.t === 'need' ? t.state(head.f, env) : ''}${t.stop}`, items: [law.item] };
+    const f = head.t === 'need' ? head.f : undefined;
+    // 缺了一个数，可是补什么都做不到：前面那几个加起来就已经超了
+    const lost = f?.t === 'cmp' ? t.lacks(f.a, env) ?? t.lacks(f.b, env) : undefined;
+    return { text: lost && unknown ? t.t(`${lost}, but whatever it is, this is not met.`, `${lost}，可是不管是多少，都没有做到。`) : `${f ? t.state(f, env) : ''}${t.stop}`, items: [law.item] };
   });
 
   const answers: Answer[] = [];

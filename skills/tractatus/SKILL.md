@@ -15,6 +15,8 @@ Text that reads like English (or Chinese) and means exactly one thing. The compi
    - **Two readings:** never pick one yourself if the person's words do not settle it. Show them the listed readings and ask which they mean.
    - **A clash:** show the person the situation (`When …`) and ask which rule should win. The report gives the changed sentence for either answer.
    - **An undefined word:** define it, or ask what it means.
+   - **Cannot be told:** a number everyone has was not given, and the outcome turns on it. Ask for it; never fill one in.
+   - **“Together rule this out”** (`ruledOut` in the JSON) is a question, not a fault. Leave it if that is what the person means.
 4. Ask questions with `tractatus ask policy.tract "Which orders are refundable?"`, or carry it out with `tractatus run policy.tract --tools tools.mjs`.
 
 If `tractatus` is not on the PATH, use `node <repo>/dist/cli.js` or `node <repo>/src/cli/main.ts`.
@@ -113,6 +115,9 @@ Why is O1 refundable?
 | a customer's orders | the relation in words: `the orders that the customer places` |
 | a ward has at most 2 patients | the relation again: `Every ward must have at most 2 patients who stay in the ward.` |
 | the fee is 5% of the total, at least 10 SGD | two rules: `If 5% of an order's total is less than 10 SGD, then the order's fee is 10 SGD.` and one for the other case |
+| orders with a total of more than 100 SGD | each one: `an order whose total is more than 100 SGD`; all together: `the sum of the totals of the orders that …` |
+| An order can be non-refundable | nothing: define `refundable` once and write `is not refundable` |
+| A customer can place an order for free | the plain verb, and `free` as a property; for a word of its own, quotes: `can "place for free" an order` |
 | the total weight of a courier's parcels | `the sum of the weights of the parcels that the courier carries` |
 | Every nurse gives a dose to every patient | one for each: `For every patient, there must be at least 1 dose that …`; one for all: `There must be a dose that … to every patient` |
 | the number of orders every customer places | `For every customer, the number of orders that the customer places must be …` |

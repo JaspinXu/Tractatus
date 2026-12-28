@@ -196,6 +196,21 @@ test('正经的词不用括：own a file、be subject to a fee、还款日、或
   ]) assert.deepEqual(compile(words + text).problems.map((x) => x.text), [], text);
 });
 
+test('“施工单位是一种单位”：单位自己是一种事物时，说的是种类；列举里带着“和”的一项，还是一项', () => {
+  const p = compile('单位是一种事物。许可证是一种事物。施工单位是一种单位。施工单位可以申请许可证。甲公司是施工单位。');
+  assert.deepEqual(p.problems.map((x) => x.text), []);
+  const values = (text: string) => { const q = compile(text); assert.deepEqual(q.problems.map((x) => x.text), [], text); return [...q.lex.names.values()].map((x) => x.forms.en ?? x.forms.zh); };
+  assert.deepEqual(values('A team is one of: sales, research and development, admin.'), ['sales', 'research and development', 'admin']);
+  assert.deepEqual(values('A team is one of: sales, admin and support.'), ['sales', 'admin', 'support']);
+  assert.deepEqual(values('部门是以下之一：销售、研发和测试、行政。'), ['销售', '研发和测试', '行政']);
+  // 写回去时括起来，再读还是那几项
+  for (const text of ['A team is one of: sales, research and development, admin.', '部门是以下之一：销售、研发和测试、行政。']) {
+    const q = compile(text);
+    assert.deepEqual(compile(render(q, q.items[0].lang)).lex.names.size, 3);
+  }
+  assert.deepEqual(compile(`${SHOP}订单有一个收件人，是顾客。小安是顾客。O1 是订单。O1 的收件人是小安。`).problems.map((x) => x.text), []);
+});
+
 test('“甲”是一位顾客的名字，就不能再当字母，指随便哪一位', () => {
   const code = (text: string) => compile(text).problems.map((x) => x.code);
   assert.deepEqual(code(`${SHOP}甲、乙是顾客。如果顾客甲推荐某顾客，则甲是会员。`), ['letter-taken']);

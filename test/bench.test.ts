@@ -43,6 +43,7 @@ test('实验里模型写的每份草稿，现在的编译器还是一样的判�
     const p = compile(`${t.words}\n${x.draft}`);
     const said = [...p.problems.map((y) => `${p.items[y.item].text} → ${y.text}`), ...conflicts(p).map((c) => `${c.scene} ${c.text}`)];
     assert.equal(said.length > 0, x.left.length > 0, `${x.model} ${x.task}\n${said.join('\n')}`);
-    if (x.answers) assert.deepEqual(judge(compile(`${t.words}\n${x.draft}\n${t.cases}\n${t.questions.join(' ')}`)).answers.map((a) => a.yes ?? null), x.answers, `${x.model} ${x.task}`);
+    // 草稿里没有给出、也推不出的数，做实验那时答的是“不是”，现在答“看不出来”
+    if (x.answers) assert.deepEqual(judge(compile(`${t.words}\n${x.draft}\n${t.cases}\n${t.questions.join(' ')}`)).answers.map((a) => (a.open ? false : a.yes ?? null)), x.answers, `${x.model} ${x.task}`);
   }
 });

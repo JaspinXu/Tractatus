@@ -12,7 +12,7 @@ import type { Lexicon, Pred } from './lexicon.ts';
 import { Look } from './look.ts';
 import { numberEn, numberZh } from './numerals.ts';
 import { join, lex as lexWords, ODD, pieces, type Tok } from './text.ts';
-import { IDIOMS, TRAPS, type Trap } from './traps.ts';
+import { IDIOMS, TRAPS, WHETHER, type Trap } from './traps.ts';
 import type { Id, Lang, Noun, NP, Op } from './types.ts';
 import { pangu } from './zh.ts';
 
@@ -30,6 +30,9 @@ const oddNumber: Check = (x) => {
     while (toks[j + 1]?.raw === mark && toks[j + 1].a === toks[j].b && toks[j + 2]?.k === 'num' && toks[j + 2].a === toks[j + 1].b) j += 2;
     if (j > i) return new Fault(mark === '/' ? 'odd-date' : 'odd-number', { word: x.text(i, j + 1) }, i);
   }
+  // 10 000：有些国家用空格分千位
+  const gap = toks.findIndex((t, i) => t.k === 'num' && /^\d{1,3}$/.test(t.raw) && toks[i + 1]?.k === 'num' && /^\d{3}$/.test(toks[i + 1].raw) && toks[i + 1].a === t.b + 1);
+  if (gap >= 0) return new Fault('odd-number', { word: x.text(gap, gap + 2), space: true }, gap);
   const odd = toks.findIndex((t) => ODD.test(t.raw));
   return odd < 0 ? undefined : new Fault('odd-number', { word: toks[odd].raw, dot: true }, odd);
 };
@@ -361,7 +364,9 @@ function object(x: Look, i: number, toks: Tok[]): number | undefined {
     if (!('lit' in verb) || !slot || !('slot' in slot) || !at.has(i - pieces(verb.lit).length, verb.lit)) continue;
     const want = p.places[slot.slot];
     // 推荐不是会员的顾客：“会员”后面还有“的”，要的是顾客
-    const find = (last: boolean) => toks.findIndex((_, k) => k >= i && k < i + 12 && want.k === 'obj' && at.nouns(k).some((h) => x.L.isa(h.v.kind, want.kind) && (!last || toks[h.i]?.s !== '的')));
+    // 执飞航班的机长都必须签收该航班：要的是“执飞”后面那个，不是句子后半截的
+    const stop = toks.findIndex((t, k) => k > i && (t.s === ',' || at.has(k, '必须', '不得', '都', '则')));
+    const find = (last: boolean) => toks.findIndex((_, k) => k >= i && k < (stop < 0 ? i + 12 : Math.min(stop, i + 12)) && want.k === 'obj' && at.nouns(k).some((h) => x.L.isa(h.v.kind, want.kind) && (!last || toks[h.i]?.s !== '的')));
     const k = find(true) >= 0 ? find(true) : find(false);
     if (k >= 0) return k;
   }
@@ -462,7 +467,7 @@ function tensed(i: number, { toks, L }: Look): boolean {
 const pluralBefore = (x: Look, i: number) => x.toks.slice(0, i).some((_, k) => x.L.nouns('en', 'pl', x.toks, k).some((h) => h.i === i));
 /** 从头到尾，头一个易歧义的词，或者没定义的词。 */
 /** 没定义的那个词，看它站的位置，猜得出它是什么：一种东西、一样性质、一个动词，还是一个属性。 */
-interface Meant { kind?: true; prop?: Id; verb?: (Id | undefined)[]; attr?: { of: Id; unit?: Id; date?: boolean; kind?: Id } }
+interface Meant { kind?: true; prop?: Id; noun?: true; verb?: (Id | undefined)[]; attr?: { of: Id; unit?: Id; date?: boolean; kind?: Id } }
 /**
  * 第 a 到第 b 个记号是个没定义的词。every old book、该书是旧的 → 书可以是旧的；某顾客审核该订单 → 顾客可以审核某订单；
  * O1 的重量是 5 公斤 → 订单有重量，以公斤计；每个零件 → 零件是一种事物。
@@ -501,7 +506,7 @@ function meant(x: Look, a: number, b: number): Meant {
   // 来自小安的订单 → 订单可以来自某顾客
   const end = x.kindAt(b) && then > b ? then : -1;
   if (end > 0 && x.kindBefore(end) === x.kindAt(b) && x.nouns(end + 1).length && !x.kindBefore(a)) return { verb: [x.nouns(end + 1)[0].v.kind, x.kindAt(b)] };
-  if (x.has(a - 1, '是') && de) return { prop: before() };
+  if (x.has(a - 1, '是')) { const of = before(); if (of) return { prop: of, ...(!de && { noun: true }) }; }
   if (x.has(a - 1, '的') && x.kindBefore(a - 1) && !de) return attr(x.kindBefore(a - 1));
   const next = x.nouns(b + de)[0]?.v.kind;
   if (next && !x.kindBefore(a) && !['必须', '不得', '没有', '可以'].some((w) => x.has(a - 2, w)) && !x.has(a - 1, '都')) return { prop: next };
@@ -524,7 +529,7 @@ const wordsEn: Check = (x) => {
     // every order that Ann places 里的 that 连着前面的名词；refund that order 才是在指
     // placed by Ann 里的 by 说的是谁做的；by 2026-03-31 才说不清那天算不算
     // users who … 里的 who 也一样
-    const plain = (t.s === 'that' && (!L.nouns('en', 'sg', toks, i + 1).length || !!x.nounBefore(i))) || (['who', 'whom', 'which', 'whose'].includes(t.s) && (!!x.nounBefore(i) || !!pluralBefore(x, i))) || (t.s === 'by' && !['num', 'date'].includes(toks[i + 1]?.k) && !L.constWords('en', toks, i + 1).some((h) => L.consts.get(h.v)!.type.k === 'date'));
+    const plain = (t.s === 'most' && toks[i - 1]?.s === 'at') || (t.s === 'that' && (!L.nouns('en', 'sg', toks, i + 1).length || !!x.nounBefore(i))) || (['who', 'whom', 'which', 'whose'].includes(t.s) && (!!x.nounBefore(i) || !!pluralBefore(x, i))) || (t.s === 'by' && !['num', 'date'].includes(toks[i + 1]?.k) && !L.constWords('en', toks, i + 1).some((h) => L.consts.get(h.v)!.type.k === 'date'));
     // No nurse may …：may 在这里没有毛病，毛病在后面
     const trap = plain || (t.s === 'may' && ['no', 'neither'].includes(toks[0].s)) ? undefined : x.trap(i);
     if (trap && (!known || t.s === 'by' || (i >= far - 1 && i <= far + 1 && !x.known(i)))) return new Fault('trap', { word: x.text(i, i + trap.n), trap: trap.trap }, i);
@@ -561,6 +566,25 @@ const theOne: Check = (x) => {
 
 // ── 中文 ───────────────────────────────────────────────────────────────
 
+/** 老周是不是机长。老周是不是机长吗？请假的机长不可以执飞 F1。 */
+const fixedWords: Check = (x) => {
+  const at = x.find('是不是');
+  if (at >= 0 && (x.end !== '?' || x.toks.at(-1)?.s === '吗')) return new Fault('phrase', { word: '是不是', trap: WHETHER[x.end === '?' ? 'twice' : 'said'] }, at);
+  const no = x.find('不可以');
+  return no >= 0 ? new Fault('trap', { word: '不可以', trap: TRAPS.zh.find((y) => y.words.includes('不可以'))! }, no) : undefined;
+};
+const FIGURES = /^[零〇一二三四五六七八九十百千万亿两]+$/;
+/** 两万五：是 25000，还是 20005？念法不规矩的数，写成数字。 */
+const oddFigure: Check = (x) => {
+  for (let i = 0; i < x.toks.length; i++) {
+    let j = i;
+    while (j < x.toks.length && FIGURES.test(x.toks[j].s)) j++;
+    if (j - i > 2 && !numberZh(x.c, i).some((h) => h.i === j) && !x.known(i)) return new Fault('odd-number', { word: x.text(i, j), said: true }, i);
+    i = Math.max(i, j - 1);
+  }
+  return undefined;
+};
+
 /** 接不下去的地方附近，头一个易歧义的词。汉字之间没有空格，得一段一段地认。 */
 const wordsZh: Check = (x) => {
   const { toks, far } = x;
@@ -571,6 +595,8 @@ const wordsZh: Check = (x) => {
     const plain = toks[i].s === '被' || (['又', '也'].includes(toks[i].s) && toks.slice(0, i).some((t) => t.s === '既'))
       // 5 本旧书：“本”数的是书，不认得的是“旧”；定义过的“今天”“元”也没有毛病
       || (toks[i - 1]?.k === 'num' && x.phrase(i) >= (x.trap(i)?.n ?? 0)) || x.known(i) >= (x.trap(i)?.n ?? 0)
+      // 5 万元、张三：数和名字的一部分
+      || (/^[万亿]$/.test(toks[i].s) && toks[i - 1]?.k === 'num') || (FIGURES.test(toks[i].s) && toks[i - 1]?.k === 'han' && x.isStrange(i - 1))
       // 二手、零件、过期、过敏：那个字是词的一部分
       || (x.trap(i)?.n === 1 && !/^[和与及或而]$/.test(toks[i].s) && toks[i + 1]?.k === 'han' && x.isStrange(i + 1));
     const trap = i >= far - 2 && !plain ? x.trap(i) : undefined;
@@ -719,7 +745,7 @@ const hasOf: Check = (x) => {
 const BOTH: Check[] = [oddNumber, askMust, whoMust, notYours, everyLetter, counts, writeSum, sumEach, eachApart, listStop, notAsked, conduct, mixedSum, sumEvery, sayHas, hasWho, hasOf, idiom, needsMore, commaAnd, listPlace, listHead, oneSentence, alsoName, relOnOne, sayAnd, nounName, attrKind, valueWord, ofWhat];
 const CHECKS: Record<Lang, Check[]> = {
   en: [...BOTH, forEvery, wordsEn, theOne, missing],
-  zh: [...BOTH, otherPrep, wordsZh, objectFirst, byWhom, oneWay, missing, sayIs, unknownZh],
+  zh: [fixedWords, oddFigure, ...BOTH, otherPrep, wordsZh, objectFirst, byWhom, oneWay, missing, sayIs, unknownZh],
 };
 
 export function diagnose(c: Ctx, L: Lexicon, src: string, lang: Lang, end: string): Fault {

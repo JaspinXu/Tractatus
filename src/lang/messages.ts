@@ -112,11 +112,11 @@ class Show {
     return mine && said ? mine.replace(pangu((this.lang === 'en' ? this.en : this.zh).np(c.np)), said) : mine;
   }
   /** 这个没定义的词，该怎么定义。 */
-  define({ word, kind, prop, verb, attr }: Args): string | undefined {
+  define({ word, kind, prop, noun, verb, attr }: Args): string | undefined {
     const en = this.lang === 'en';
     const a = (k: Id): string => cap(this.a({ kind: k }));
     if (kind) return en ? `“${cap(article(word))} ${word} is a kind of thing”` : `“${word}是一种事物。”`;
-    if (prop) return en ? `“${a(prop)} can be ${word}”` : `“${this.noun({ kind: prop })}可以是${word}的。”`;
+    if (prop) return en ? `“${a(prop)} can be ${word}”` : `“${this.noun({ kind: prop })}可以是${word}${noun ? '' : '的'}。”`;
     if (verb) return en ? `“${a(verb[0]!)} can ${this.base(word)}${verb[1] ? ` ${this.a({ kind: verb[1] })}` : ''}”` : `“${this.noun({ kind: verb[0]! })}可以${word}${verb[1] ? `某${this.noun({ kind: verb[1] })}` : ''}。”`;
     if (!attr) return undefined;
     const has = `${en ? `${a(attr.of)} has ${article(word)} ` : `${this.noun({ kind: attr.of })}有`}${word}`;
@@ -213,10 +213,15 @@ const TEXTS: Record<string, Text> = {
     en: (a) => `${q(a.word)}: which number is the month? Write the date as 2026-04-03.`,
     zh: (a) => `${q(a.word)}：哪个数是月份？日期写成 2026-04-03 这样。`,
   },
+  'no-such-day': {
+    ref: '2.0141',
+    en: (a) => `There is no such day as ${a.word}. Dates are written year-month-day.`,
+    zh: (a) => `没有 ${a.word} 这一天。日期写成“年-月-日”。`,
+  },
   'odd-number': {
     ref: '3.323',
-    en: (a) => (a.dot ? `${q(a.word)}: in some countries this dot separates thousands. Write ${q(a.word.replace('.', ''))} or ${q(a.word.replace(/\.?0+$/, ''))}.` : `${q(a.word)}: in some countries this comma is a decimal point. Write the number without it.`),
-    zh: (a) => (a.dot ? `${q(a.word)}：在有些国家，这个点是用来分千位的。写成 ${a.word.replace('.', '')} 或者 ${a.word.replace(/\.?0+$/, '')}。` : `${q(a.word)}：在有些国家，这个逗号是小数点。数字里不要写逗号。`),
+    en: (a) => (a.space ? `${q(a.word)}: is this one number or two? Write it without the space: ${a.word.replace(/\s/g, '')}.` : a.said ? `${q(a.word)}: said this way, listeners do not agree on the number. Write it in digits.` : a.dot ? `${q(a.word)}: in some countries this dot separates thousands. Write ${q(a.word.replace('.', ''))} or ${q(a.word.replace(/\.?0+$/, ''))}.` : `${q(a.word)}: in some countries this comma is a decimal point. Write the number without it.`),
+    zh: (a) => (a.space ? `${q(a.word)}：是一个数，还是两个？中间不要空格：${a.word.replace(/\s/g, '')}。` : a.said ? `${q(a.word)}：这样念，各人听成的数不一样（两万五是 25000，还是 20005？）。写成数字。` : a.dot ? `${q(a.word)}：在有些国家，这个点是用来分千位的。写成 ${a.word.replace('.', '')} 或者 ${a.word.replace(/\.?0+$/, '')}。` : `${q(a.word)}：在有些国家，这个逗号是小数点。数字里不要写逗号。`),
   },
   'ask-must': {
     ref: '6.5',
@@ -284,6 +289,11 @@ const TEXTS: Record<string, Text> = {
     ref: '3.203',
     en: (a) => `“${a.word}” does not belong inside a new word. A definition gives the word by itself; which ones, how many and how often go into a rule. If it really is part of the word, put the word in quotes.`,
     zh: (a) => `新词里不该有“${a.word}”。定义只给出这个词本身；是哪些、有几个、什么时候，写到规则里去。真是词的一部分，就用「」把词括起来。`,
+  },
+  'many-values': {
+    ref: '2.01231',
+    en: (a) => `“${a.word}”: an attribute has one value at most. If there can be several, it is a relation: make it a verb (“A customer can sign for a parcel.”) and say how many in a rule.`,
+    zh: (a) => `“${a.word}”：属性至多一个值。可以有好几个的，不是属性，是关系：定义成动词（“顾客可以签收包裹”），要几个，写到规则里。`,
   },
   'turned-word': {
     ref: '3.203',
@@ -558,6 +568,11 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => (a.letter ? `Nothing in this sentence is called ${a.letter}. Introduce it first: “${s.some()} ${a.letter}”. If it is somebody's name, put it in quotes: “"${a.letter}" is a …”.` : `${q(`the ${s.noun(a.noun)}`)} points at nothing: this sentence has not introduced ${s.a(a.noun)}.${have(a, s)}`),
     zh: (a, s) => (a.letter ? `这句话里没有叫“${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter}”的东西，要先引出来：“${s.some()}${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? ` ${a.letter}`}”。要是个名字，先说它是谁：“「${'甲乙丙丁戊己庚辛壬癸'['ABCDEFGHIJ'.indexOf(a.letter)] ?? a.letter}」是……”。` : `“该${s.noun(a.noun)}”没有着落：这句话里还没有引出“某${s.noun(a.noun)}”。${have(a, s)}`),
   },
+  'count-whose': {
+    ref: '3.24',
+    en: (a, s) => `Which ${s.nouns(a.noun)} are counted here: those the first half was about, or all there are? Say it in full: “the number of ${s.nouns(a.noun)} that …”.`,
+    zh: (a, s) => `“${s.noun(a.noun)}”数的是前半句说到的那些，还是所有的${s.noun(a.noun)}？说全：“……的${s.noun(a.noun)}不得超过 1 个”。`,
+  },
   'letter-taken': {
     ref: '3.323',
     en: (a) => `${a.word} is already somebody's name, and here it is used as a letter for anyone at all. Which is it? Use another letter, or give the name without a noun in front of it.`,
@@ -590,8 +605,8 @@ const TEXTS: Record<string, Text> = {
   },
   'out-of-reach': {
     ref: '3.3',
-    en: (a, s) => `${a.noun ? q(`the ${s.noun(a.noun)}`) : a.letter} was introduced where it cannot be reached from here: inside one alternative of “or”, inside “unless”, or inside an “every …”; out here there may be no such thing, or several. Introduce it before: “For every …, if …”.`,
-    zh: (a, s) => `${a.noun ? `“该${s.noun(a.noun)}”` : a.letter}是在“或”的一支里、“除非”里，或者“每个……”里面引出来的，出了那里就不一定有，也不一定只有一个。先在前面引出来：“对于每个……，如果……”。`,
+    en: (a, s) => `${a.noun ? q(`the ${s.noun(a.noun)}`) : a.letter} was introduced where it cannot be reached from here: inside one alternative of “or”, inside “unless”, inside an “every …”, or only counted (“at least 1 order”); out here there may be no such thing, or several. Introduce it before: “For every …, if …”.`,
+    zh: (a, s) => `${a.noun ? `“该${s.noun(a.noun)}”` : a.letter}是在“或”的一支里、“除非”里、“每个……”里面引出来的，或者只说了有几个（“至少 1 个”），出了那里就不一定有，也不一定只有一个。先在前面引出来：“对于每个……，如果……”。`,
   },
   'cannot-introduce': {
     ref: '3.3',

@@ -4,7 +4,7 @@
  * 先把逻辑式化成规范形：换算到基本单位、合取析取不计先后、约束变量重新命名、词条换成与语言无关的叫法，再取 SHA-256。
  * 指纹相同，意思一定相同；指纹不同，只说明没有化成同一个样子（一般的等价判定不了）。
  */
-import { and, not } from './elaborate.ts';
+import { and, isAuto, not } from './elaborate.ts';
 import type { Lexicon } from './lexicon.ts';
 import type { DefAst, Form, Id, Lit, Sense, Term, Type, Var } from './types.ts';
 
@@ -187,8 +187,10 @@ class Key {
           const [all, when] = [[...s.vars, ...vars], [...items]];
           while (f.t === 'all' || (f.t === 'num' && f.op === '<=' && f.n === '0')) {
             all.push({ v: f.v, kind: f.kind });
-            when.push(f.when);
-            f = f.t === 'all' ? f.f : not(f.f);
+            // “说的是别的顾客”是前提，不是禁止的内容：放在哪里说都一样
+            const apart = f.t === 'num' ? flat(f.f).filter(isAuto) : [];
+            when.push(f.when, ...apart);
+            f = f.t === 'all' ? f.f : not(apart.length ? and(...flat(f.f).filter((y) => !isAuto(y))) : f.f);
           }
           return this.closed(all, [and(...when), f], c.mode);
         });

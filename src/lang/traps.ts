@@ -100,6 +100,7 @@ export interface Idiom extends Omit<Trap, 'words'> {
 }
 
 const EN_IDIOMS: Idiom[] = [
+  { re: /\b(?:more|less|higher|lower|larger|smaller|greater|fewer)\b.*\b(?<at>by) \d/d, why: { en: 'exactly that much more, or at least that much?', zh: '正好多这么多，还是至少多这么多？' }, say: { en: '“more than the grant\'s budget + 10% of the grant\'s budget”, “at least 5 SGD more than the grant\'s budget”', zh: '“more than the grant\'s budget + 10% of the grant\'s budget”“at least 5 SGD more than the grant\'s budget”' } },
   { re: /\b(?:january|february|march|april|june|july|august|september|october|november|december) \d+(?: ,)?(?: \d{4})?\b|\b\d+ (?:january|february|march|april|june|july|august|september|october|november|december)(?: \d{4})?\b/d, why: { en: 'dates have one form here', zh: '日期只有一种写法' }, say: { en: 'year, month, day: “2026-12-01”', zh: '年-月-日：“2026-12-01”' } },
   { re: /\b(?<at>if|unless)\b.*\?$/d, why: { en: 'a question asks how things are; what follows from a condition is for a rule to say', zh: '问句问的是事情怎么样；有条件的话要写成规则' }, say: { en: 'the question on its own', zh: '只留问的那一半' } },
   { re: /\b(?:has|have) (?:an?|no) [\w-]+ (?:of|over|under|above|below)\b/d, why: { en: 'the order has a total; what is large or small is the total', zh: '订单有总额；说大小，说的是总额' }, say: { en: '“the order\'s total is more than …”, “whose total is …”, “the order\'s total must be …”', zh: '“the order\'s total is more than …”“whose total is …”“the order\'s total must be …”' } },
@@ -177,5 +178,11 @@ const ZH_IDIOMS: Idiom[] = [
   { re: /最(?:大|小|高|低|多|少|早|晚|新|旧|长|短)/d, why: { en: 'the largest of which, and what if two are equal?', zh: '在哪些里面比？有两个一样大，又算哪个？' }, say: { en: '“总额等于小安提交的订单的最大总额的订单”', zh: '“总额等于小安提交的订单的最大总额的订单”' } },
   { re: /:(?<at>\(?(?:1|一|①))/d, why: { en: 'where each item starts must be plain to see', zh: '每一项从哪里开始，要一眼看得出' }, say: { en: 'each item on its own line, after “- ”', zh: '每项另起一行，前面写“- ”' } },
 ];
+
+/** 老周是不是机长。——是在问，还是在说？老周是不是机长吗？——问了两遍。 */
+export const WHETHER: Record<'said' | 'twice', Omit<Trap, 'words'>> = {
+  said: { why: { en: 'is this a question or a statement?', zh: '这是在问，还是在说？' }, say: { en: 'a question mark at the end; or say which: “小安是会员。”, “小安不是会员。”', zh: '问，就用问号结尾；说，就说定：“小安是会员。”“小安不是会员。”' } },
+  twice: { why: { en: '“是不是” already asks', zh: '“是不是”已经是在问了' }, say: { en: 'one of the two: “小安是不是会员？” or “小安是会员吗？”', zh: '说一个就够：“小安是不是会员？”或者“小安是会员吗？”' } },
+};
 
 export const IDIOMS: Record<Lang, Idiom[]> = { en: EN_IDIOMS, zh: ZH_IDIOMS };
