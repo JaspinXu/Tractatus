@@ -60,6 +60,9 @@ A kind can be given by listing all of it.
 A status is one of: draft, paid, shipped. = 状态是以下之一：草稿、已付款、已发货。
 ```
 
+一项自己带着“和”，就括起来：“研发和测试”。前后都有顿号的，不括也认得。
+An item that has an *and* of its own goes in quotes: “research and development”. Between two commas it is understood without them.
+
 **2.1** `can be` / `可以是`：可有可无的性质。写成名词的性质（会员）还能当名词用。
 `can be`: something a thing may or may not be. One that is a noun (*member*) can also be used as one.
 
@@ -95,8 +98,8 @@ If a customer places by post an order, then the customer places the order.
 中文里没有冠词：两个字以上的已知名词就是空位；一个字的名词，写成“某人”或者前面有“把”“给”这类字，才算空位；用「」括起来的一定是动词的一部分。
 Chinese has no articles: a known noun of two or more characters is a place, a one-character noun needs 某 (or 把, 给 and the like) in front, and anything in 「」 belongs to the verb.
 
-**2.3** `has` / `有`：属性。`has` 是人人都有，没给就会提醒；`can have` 是可能没有。属性至多一个值。
-`has`: an attribute. `has` means everyone has one, and a missing value is reported; `can have` means there may be none. An attribute has at most one value.
+**2.3** `has` / `有`：属性。`has` 是人人都有，没给就会提醒；`can have` 是可能没有。属性至多一个值：“包裹有两个收件人”说的是关系，要定义成动词。
+`has`: an attribute. `has` means everyone has one, and a missing value is reported; `can have` means there may be none. An attribute has at most one value: “a parcel has two receivers” is a relation, and takes a verb.
 
 ```tractatus
 SGD is a unit. = 新元是一种单位。
@@ -218,6 +221,9 @@ In Chinese a modifier may come before 每个, 都 alone is enough to mean every 
 小安提交的订单不得超过 5 个。 = The number of orders that Ann places must be at most 5.
 对于每个订单，如果是损坏的，则为该订单退款。 = For every order, if the order is damaged, then refund the order.
 ```
+
+一句话里数了两样，后一样也要说全是哪些：“小安提交的订单不得超过 5 个且商店不得超过 2 个”，数的是和小安有关的商店，还是所有的？不收。
+When one sentence counts two things, the second must say in full which ones it counts.
 
 **3.23** “有”没说两者是什么关系，所以“每个顾客都有 3 个订单”不收：写出动词。世上有没有这样东西，英文写 `there is`；中文写“有、没有”，前面已经说到了谁，就写“存在、不存在”，因为中文的主语可以省，“且没有任何订单”听着也像是那一位没有。
 “Has” does not say how the two are related, so “every customer has 3 orders” is not accepted: write the verb. For whether there are any at all, English writes `there is`. Chinese writes 有 or 没有, and once somebody has been mentioned 存在 or 不存在, because a Chinese clause can leave its subject out and 没有任何订单 would also sound like that person having none.
@@ -513,7 +519,7 @@ Who refers Ann? = 谁推荐小安？
 小安是不是会员？有没有损坏的订单？
 ```
 
-**6.11** 是非问句里不带否定。“小安不是会员吗？”答“是”，中文和英文的意思正好相反。
+**6.11** 是非问句里不带否定。“小安不是会员吗？”答“是”，中文和英文的意思正好相反。“是不是”只用来问，后面要有问号，也不再加“吗”。
 A yes-or-no question carries no “not”: to “Is Ann not a member?” a “yes” means opposite things in Chinese and in English.
 
 ✗ 不收 · Refused
@@ -531,8 +537,8 @@ Does Ann place O1? Yes.
 小博提交多少个订单？0。
 ```
 
-**6.3** 东西的个数有限，每个属性至多一个值，规则分层计算，所以每个问题都在有限步内得到唯一的答案。
-There are finitely many things, each attribute has at most one value, and rules are evaluated in layers; so every question gets one answer in finitely many steps.
+**6.3** 东西的个数有限，每个属性至多一个值，规则分层计算，所以每个问题都在有限步内得到唯一的答案。缺了数的，答的就是缺了哪一个（5.21）。
+There are finitely many things, each attribute has at most one value, and rules are evaluated in layers; so every question gets one answer in finitely many steps. Where a number is missing, the answer says which one (5.21).
 
 ## 7 说不清的，保持沉默 · Whereof one cannot speak
 

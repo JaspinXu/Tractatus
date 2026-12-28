@@ -105,3 +105,19 @@ test('用错了，说清楚怎么用', () => {
   assert.match(cli(['--help']).out, /tractatus check/);
   assert.equal(cli(['check', 'nowhere.tract']).code, 2);
 });
+
+test('缺了数：没做的那一件也说一声；合起来不许有的情形只问一句，退出码还是 0', () => {
+  const text = `An order is a kind of thing. SGD is a unit. An order has a total in SGD. You can refund an order.
+O1 and O2 are orders. O1's total is 5 SGD.
+Refund every order whose total is less than 10 SGD.`;
+  const dry = cli(['run', '-', '--dry'], text);
+  assert.deepEqual([dry.code, dry.out.trim().split('\n')], [0, ['→ Refund O1.  (7)', "? Whether to refund O2 cannot be told: O2's total is not given.  (7)"]]);
+  const json = JSON.parse(cli(['check', '-', '--json'], text).out);
+  assert.deepEqual(json.unsure.map((x: { message: string }) => x.message), ["Whether to refund O2 cannot be told: O2's total is not given."]);
+
+  const asks = cli(['check', '-'], `顾客是一种事物。订单是一种事物。顾客可以提交订单。顾客可以是未成年人。顾客有年龄，以天计。
+每个年龄低于 6000 天的顾客都是未成年人。
+如果某顾客提交某订单，则该顾客不得是未成年人。`);
+  assert.equal(asks.code, 0, asks.out);
+  assert.match(asks.out, /合起来，就是不许有这种情形/);
+});

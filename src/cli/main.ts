@@ -212,13 +212,18 @@ async function doRun(src: Source, p: Program, lang: Lang, tools: Tools, interact
     },
   });
   rl?.close();
-  if (json) console.log(JSON.stringify({ steps, stopped: r.stopped ?? null, ...(r.wants && { wants: r.wants }), ...(r.stopped === 'unsound' && { report: toJson(src, p, r.report, r.conflicts ?? []) }) }, null, 2));
+  if (json) console.log(JSON.stringify({ steps, stopped: r.stopped ?? null, ...(r.wants && { wants: r.wants }), ...(r.report.unsure.length && { unsure: r.report.unsure.map((u) => u.text) }), ...(r.stopped === 'unsound' && { report: toJson(src, p, r.report, r.conflicts ?? []) }) }, null, 2));
   else if (r.stopped === 'unsound') {
     const n = r.done.length;
     console.log(`${report(src, p, r.report, r.conflicts ?? [], lang)}\n\n${red(n ? say(lang, `Stopped after ${n} ${n > 1 ? 'things' : 'thing'}: settle the text first.`, `做了 ${n} 件事后停下：请先把文字理清楚。`) : say(lang, 'Nothing was done: settle the text first.', '什么也没做：请先把文字理清楚。'))}`);
   }
   else if (r.stopped) console.log(red(say(lang, `Stopped: no tool for “${r.wants}”`, `停在这里：没有工具来做“${r.wants}”`)));
-  else line(green(say(lang, `Done: ${r.done.length} things, ${r.learned.length} questions asked`, `做完了：${r.done.length} 件事，问了 ${r.learned.length} 个问题`)));
+  else {
+    const some = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    line(green(say(lang, `Done: ${some(r.done.length, 'thing')}, ${some(r.learned.length, 'question')} asked`, `做完了：${r.done.length} 件事，问了 ${r.learned.length} 个问题`)));
+    // 缺了数、该不该做看不出来的，没有做，也得说一声
+    for (const u of r.report.unsure) line(`${yellow('?')} ${yellow(u.text)}  ${dim(`(${p.items[u.items[0]].no})`)}`);
+  }
   return r.stopped ? 1 : 0;
 }
 
@@ -316,11 +321,12 @@ async function main(argv: string[]): Promise<number> {
     const clash = cs.filter(stops);
     const ok = r.ok && !clash.length;
     if (v.json) console.log(JSON.stringify(ok ? toJson(src, p, r, []).todo : toJson(src, p, r, clash), null, 2));
-    else console.log(ok ? r.todo.map((t) => `→ ${t.text}  (${p.items[t.item].no})`).join('\n') : report(src, p, r, clash, lang));
+    else console.log(ok ? [...r.todo.map((t) => `→ ${t.text}  (${p.items[t.item].no})`), ...r.unsure.map((u) => `? ${u.text}  (${p.items[u.items[0]].no})`)].join('\n') : report(src, p, r, clash, lang));
     return ok ? 0 : 1;
   }
   console.log(v.json ? JSON.stringify(toJson(src, p, r, cs), null, 2) : report(src, p, r, cs, lang));
-  return r.ok && !cs.length ? 0 : 1;
+  // 合起来不许有的情形只是问一句，不算没过
+  return r.ok && !cs.some((c) => c.kind !== 'ruled') ? 0 : 1;
 }
 
 main(process.argv.slice(2)).then(

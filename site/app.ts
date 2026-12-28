@@ -432,7 +432,9 @@ function after(): void {
 /** 从一句到另一句的红线：它们会撞上。 */
 function wires(rowOf: Map<number, Row>): void {
   $('.wires')?.remove();
-  if (!clashes.en.length) return;
+  // 只问一句的（合起来不许有的情形），不算打架，不连红线
+  const drawn = clashes.en.filter((c) => c.kind !== 'ruled');
+  if (!drawn.length) return;
   const base = doc.getBoundingClientRect();
   const y = (i: number) => {
     const r = $('.mark', rowOf.get(i)!.el).getBoundingClientRect();
@@ -441,7 +443,7 @@ function wires(rowOf: Map<number, Row>): void {
   const m = $('.mark', rows[0].el).getBoundingClientRect();
   const left = m.left - base.left;
   const right = m.right - base.left;
-  const paths = clashes.en.map((c, k) => {
+  const paths = drawn.map((c, k) => {
     const ys = c.items.filter((i) => rowOf.has(i)).map(y).sort((a, b) => a - b);
     if (ys.length < 2) return '';
     // 几处冲突分在门梃两侧，错开一点，线不叠在一起
