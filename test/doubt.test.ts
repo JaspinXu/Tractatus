@@ -232,3 +232,22 @@ ${text}`);
   assert.deepEqual(run('每个总额超过 100 新元的订单都是可退款的。为什么 O1 不是可退款的？为什么 O1 是可退款的？')[3], ['看不出来：没有给出 O1 的总额。', '看不出来：没有给出 O1 的总额。']);
   assert.deepEqual(run('为 O1 退款。不要为 O1 退款。')[0], ['要为 O1 退款，可是又说不要为 O1 退款。']);
 });
+
+test('没给的是谁，不能随便答一位；试一个数的时候，别的缺数撞上的不算在它头上', () => {
+  const run = (text: string) => {
+    const p = compile(text);
+    assert.deepEqual(p.problems.map((x) => x.text), []);
+    const r = judge(p);
+    return [r.answers.map((a) => a.text), r.clashes.map((c) => c.text)];
+  };
+  const dark = "annot be told: Kid's named nurse is not given.";
+  assert.deepEqual(run(`A nurse is a kind of thing. A patient is a kind of thing. A patient has a named nurse, which is a nurse.
+Amy, Ben and Cara are nurses. Kid and Lee are patients.
+Who is Kid's named nurse? Is Amy Kid's named nurse?`)[0], [`C${dark}`, `C${dark}`]);
+  // 人多得只能按种类挑时，也不能说“就是他”
+  assert.deepEqual(run(`A nurse is a kind of thing. A patient is a kind of thing. A patient has a named nurse, which is a nurse.
+${Array.from({ length: 60 }, (_, i) => `N${i + 1} is a nurse.`).join(' ')} Kid is a patient.
+Who is Kid's named nurse?`)[0], [`C${dark}`]);
+  assert.deepEqual(run(`顾客是一种事物。商店是一种事物。新元是一种单位。小安是顾客。北店和南店是商店。顾客可以是会员。顾客可以是老客。顾客有常去店，是商店。顾客有余额，以新元计。
+小安是会员。余额超过 38 新元的顾客都是老客。小安不是老客。每个常去店是北店的顾客都不是会员。`)[1], []);
+});

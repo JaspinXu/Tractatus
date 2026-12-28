@@ -82,7 +82,7 @@ export type Cond = (
    * flipped：由“不……”翻过来的比较。“不得超过至少 2 个订单的总额”，否定管不管得到后面的个数，有两说。
    * literal：“总额不低于 O1 的总额的订单”，已经说定了 O1 自己也算（读法展开时用）。
    */
-  | { t: 'cmp'; op: Op; a: NP; b: NP; flipped?: true; literal?: true; /** is not more than、没有超过、不得超过：是说“不”说出来的，已经翻成了“至多”。一个也没有时（最大总额），两种说法不一样。 */ not?: true }
+  | { t: 'cmp'; op: Op; a: NP; b: NP; flipped?: true; literal?: true; /** 用先后早晚说的，两边得是日期。 */ when?: true; /** is not more than、没有超过、不得超过：是说“不”说出来的，已经翻成了“至多”。一个也没有时（最大总额），两种说法不一样。 */ not?: true }
   /**
    * rel：“O1 是损坏的订单”“the buyer is a customer who refers Ann”。读法展开时拆成两句：是订单（soft），而且损坏。
    * soft：本来就是这一种，就等于没说；不当作废话来报。
@@ -122,6 +122,10 @@ export type Cond = (
   ban?: true;
   /** 中文用“有、没有”开头的半句话，没写是谁有：前面要是已经说到了谁，就有两说。 */
   led?: true;
+  /** who 引出来的，前面又说到过人：说的只能是人。 */
+  who?: true;
+  /** 有顾客提交的（订单）：有那么一位。后面再跟着“都”，就有两说。 */
+  there?: true;
   /** 这一处分歧已经定下来，照字面读，不再展开。 */
   joint?: true;
   /** 损坏或延误的：两个词紧挨着自成一组。前面再用“且”接着别的，就不算自成一组了。 */

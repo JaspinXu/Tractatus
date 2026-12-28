@@ -532,6 +532,8 @@ class Elab {
         // 余额是 0：零不分单位
         [a, b] = [nil(a, b.type), nil(b, a.type)];
         this.comparable(c.op, a.type, b.type);
+        // 账龄早于 10 天：早晚说的是日子，不是几天
+        if (c.when && a.type.k === 'num') throw new Fault('date-word');
         // 5 新元必须低于 10 新元：两边都是写定的数，成不成立早就定了
         if (!this.asking && fixed(a.x) && fixed(b.x)) throw new Fault('fixed-already');
         // 借款人是该借款人的贷款：“该借款人”要是说这笔贷款自己的借款人，这话就等于没说。

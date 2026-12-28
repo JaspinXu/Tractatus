@@ -300,6 +300,11 @@ export const READINGS: [text: string, readings: string[]][] = [
 
 /** 看着像歧义，其实只有一种读得通：照常收下。 */
 export const FINE: [text: string, same: string][] = [
+  // 有顾客没有提交的：有那么一位没有提交，不是谁也没有提交
+  ['每个有顾客没有提交的订单都延误。', 'Every order that at least 1 customer does not place is late.'],
+  ['每个有顾客提交的订单都延误。', 'Every order that at least 1 customer places is late.'],
+  ['Every customer who places an order that is late is a member.', 'If a customer places an order and the order is late, then the customer is a member.'],
+  ['Refund every order whose buyer is a member who refers Ann.', "If an order's buyer is a member and the buyer refers Ann, then refund the order."],
   // “除非”说在两个结论前面，两个都管
   ['如果某订单延误，除非该订单是损坏的，则该订单是可退款的，且为该订单退款。', '如果某订单延误，且该订单不是损坏的，则该订单是可退款的，且为该订单退款。'],
   ['Unless Ann is a member, Ann must not place O1 and Bob must not refer Ann.', 'If Ann is not a member, then Ann must not place O1 and Bob must not refer Ann.'],
@@ -599,6 +604,23 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   // 没有提交过订单的顾客，也得有一个吗？
   ['At least 1 order that a customer places must be offered to the customer by Marina.', 'count-per'],
   ['Marina must offer at least 2 orders that a customer places to the customer.', 'count-per'],
+  // who 说的是人，紧挨着的却是订单
+  ['Every customer who places an order who is late is a member.', 'who-thing'],
+  ['Every order placed by a member who is late is refundable.', 'who-thing'],
+  ['Every order that Ann places who is late is refundable.', 'who-thing'],
+  // 有那么一位，他的都这样；还是有人沾边的都这样
+  ['如果有顾客提交的订单都延误，则小安是会员。', 'there-own'],
+  ['有顾客没有提交的订单都延误。', 'there-own'],
+  // “有订单”说的是一个，“都”说的不止一个
+  ['有订单的总额都超过 100 新元吗？', 'cannot-read'],
+  ['如果有订单的买家都是会员，则小安是会员。', 'cannot-read'],
+  ['谁都提交 O1？', 'phrase'],
+  // 早晚说的是日子
+  ['如果某订单的总额早于 O1 的总额，则小安是会员。', 'date-word'],
+  ['如果某订单的账龄比 O1 的账龄至少早 10 天，则小安是会员。', 'date-word'],
+  ["If O1's age is before 5 days, then Ann is a member.", 'date-word'],
+  ["If O1's status is not draft and paid, then Ann is a member.", 'one-thing'],
+  ["How many orders' buyers does Ann refer?", 'count-what'],
   // 几个订单的总额：各自的，还是合起来的？
   ['至少 2 个订单的总额超过 100 新元吗？', 'count-total'],
   ['小安提交的恰好 2 个订单的总额超过 100 新元吗？', 'count-total'],

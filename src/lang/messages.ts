@@ -519,6 +519,21 @@ const TEXTS: Record<string, Text> = {
     en: (a, s) => `As it stands, this forbids the very thing it starts from. Which others are meant? Leave the one out in words, for example “… ${s.noun(a.nouns[0])} who is not …”; to limit how many, write “at most …”.`.replace(/who is not/, s.lex.animate(a.nouns[0].kind) ? 'who is not' : 'that is not'),
     zh: (a, s) => `照这样说，连条件里说的那一件也不许了。不许的是别的哪些？把除外的写出来，例如“任何不是……的${s.noun(a.nouns[0])}”；要限的是个数，就写“至多……”。`,
   },
+  'who-thing': {
+    ref: '3.24',
+    en: (a, s) => `“Who” is for people, and here it stands right after “${s.noun(a.noun)}”. If it is the ${s.noun(a.noun)}, write “that …”; if it is the person before it, say so in a clause of its own: “… and who …”.`,
+    zh: (a, s) => `who 说的是人，这里却紧跟在“${s.noun(a.noun)}”后面。说的是${s.noun(a.noun)}，就写 that；说的是前面那个人，就另起一段：“… and who …”。`,
+  },
+  'there-own': {
+    ref: '3.24',
+    en: (a, s) => `Is it about one ${s.noun(a.who)} and all the ${s.nouns(a.noun)} that are theirs, or about every ${s.noun(a.noun)} that has some ${s.noun(a.who)}? Say “at least 1 ${s.noun(a.who)}”, or “every ${s.noun(a.noun)} that at least 1 ${s.noun(a.who)} …”.`,
+    zh: (a, s) => `是说有这么一个${s.noun(a.who)}，他的那些${s.noun(a.noun)}都这样；还是说，凡是有${s.noun(a.who)}沾边的${s.noun(a.noun)}都这样？前一种写“有一个${s.noun(a.who)}甲使得（甲……的${s.noun(a.noun)}都……）”，后一种写“至少 1 个${s.noun(a.who)}……的每个${s.noun(a.noun)}都……”。`,
+  },
+  'date-word': {
+    ref: '2.0141',
+    en: () => 'Before and after, earlier and later are for dates. For a number, write “more than” or “less than”.',
+    zh: () => '早于、晚于说的是日子；说几天、多少，用“超过”“低于”。',
+  },
   'or-noun': {
     ref: '3.25',
     en: (a, s) => `Is ${s.a(a.noun)} meant as well, or only what ${s.a(a.noun)} brings in? Say the two apart, each in full.`,

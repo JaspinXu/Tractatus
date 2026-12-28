@@ -425,7 +425,7 @@ const missing: Check = (x) => {
         const lead = n > i && toks[n - 1].s === '的' && (L.nameWords(toks, i).length || here.nouns(i).length) ? upTo(n) : undefined;
         // 每个推荐会员的顾客：没写明是哪些的是“会员”，不是“会员的顾客”
         const prop = i > 0 ? here.nouns(i).find((y) => y.v.prop && toks[y.i]?.s === '的') : undefined;
-        if (h) for (const d of ['某', '任何']) tries.push([d, () => (prop ? new Fault('bare-noun', { word: upTo(prop.i), noun: prop.v }) : new Fault('bare-noun', { word: upTo(h.i), noun: h.v, own: lead }))]);
+        if (h) for (const d of ['某', '任何', ...(toks[i - 1]?.s === '有' ? ['至少 1 个'] : [])]) tries.push([d, () => (prop ? new Fault('bare-noun', { word: upTo(prop.i), noun: prop.v }) : new Fault('bare-noun', { word: upTo(h.i), noun: h.v, own: lead }))]);
       }
       if (thing) bare();
       for (const [d, fault] of tries) {
@@ -765,7 +765,8 @@ const hasOf: Check = (x) => {
   const between = x.pick(['must', 'may', 'does', 'not', 'can', 'who', 'that'], ['都', '也', '必须', '不得', '可以']);
   for (let i = 0; i < toks.length; i++) {
     // 没有提交订单：否定的是动词，不是说没有什么
-    if (!x.has(i, ...has) || x.verbs().some((p) => p.places.length > 1 && x.starts(i + 1, x.head(p) ?? ''))) continue;
+    // 小安有没有提交订单：“有没有”问的是提没提交，不是说谁有什么
+    if (!x.has(i, ...has) || (!x.en && (x.has(i, '有没有') || x.has(i - 2, '有没有'))) || x.verbs().some((p) => p.places.length > 1 && x.starts(i + 1, x.head(p) ?? ''))) continue;
     const none = x.pick(x.has(i + 1, 'no', 'any'), toks[i - 1]?.s === '没');
     const start = i - (x.en ? 0 : +none);
     let b = start;

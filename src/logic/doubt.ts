@@ -15,6 +15,8 @@ import { dayOf, type Env, type Law, type Thing, type Told, type V, type World } 
 
 /** 没给的是谁：最多试这么多位。 */
 const MANY = 200;
+/** 不超过这么多位，就不按种类挑，全都试。 */
+const ALL = 40;
 
 /** 哪样东西的哪个属性没有给出。 */
 export interface Gap { f: Id; x: V }
@@ -106,6 +108,8 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
   const from0 = reaching(laws);
   const reach = (ids: Id[]): number[] => { const seen = from0(ids); return slots.flatMap((s, i) => (seen.has(s.g.f) ? [i] : [])); };
 
+  /** 能当它的一共有几位。 */
+  const crowd = (g: Gap): number => { const { type } = p.lex.attrs.get(g.f)!; return type.k === 'obj' ? [...p.lex.names.values()].filter((n) => p.lex.isa(n.kind, type.kind)).length : 0; };
   const known = new Map<string, Seen>();
   const told = (pick: number[], only: (i: number) => boolean = () => true) => slots.flatMap(({ g, vals }, i) => (only(i) ? [{ ...g, val: vals[pick[i]] }] : []));
   const at = (pick: number[]): Seen => {
@@ -152,8 +156,16 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
   for (const a of p.lex.preds.values()) if (a.action) sources.set(a.id, [a.id]);
   const about = new Map([...[...base.answers.keys()].map((item) => [`? ${item}`, idsIn(p.items[item].sense)] as const), ...[...sources].map(([k, ids]) => [`! ${k}`, ids] as const)].map(([k, ids]) => [k, reach(ids)]));
   for (const mine of about.values()) if (mine.length) {
-    const { all, odd, every } = plan(mine);
-    if (!all.length && (odd.length > 1 || (odd.length && every)) && !out.doomed) out.doomed = { gap: slots[mine[0]].g, told: told(odd[0].pick) };
+    const { all, odd } = plan(mine);
+    if (all.length || !odd.length || out.doomed) continue;
+    // 每个常去店是北店的都不是会员：试余额的时候，常去店一直填着北店，撞上的不是余额。把撞上的那条牵涉到的几个都试过，还是撞，才算
+    for (const [key, m] of odd[0].seen.marks) {
+      if (m.t !== 'clash' || base.marks.has(key)) continue;
+      const need = reach(laws.filter((l) => l.item === m.item || (l.rule.head.t === 'pred' && !l.rule.head.neg && key.includes(` ${l.rule.head.p} `))).flatMap((l) => idsIn(l.rule)));
+      const all = need.length ? [...plan(need).all, ...plan(need).odd] : [];
+      const hit = (s: Seen) => [...s.marks].some(([k, y]) => y.t === 'clash' && y.item === m.item && !base.marks.has(k));
+      if (all.length && plan(need).every && all.every((x) => hit(x.seen))) { out.doomed = { gap: slots[need[0]].g, told: told(all[0].pick) }; break; }
+    }
   }
   const pool = [...new Map([...plans.values()].flatMap((x) => x.all).map((x) => [x.pick.join(), x])).values()];
   /** 自己那几种试完了，再看别处试过的。事实很多时每处只试几种，不必再翻。 */
@@ -192,8 +204,12 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
   for (const [item, xs] of base.answers) {
     const mine = about.get(`? ${item}`)!;
     if (!mine.length) continue;
-    const { every, all, odd } = plan(mine);
+    const { every: tried, all, odd } = plan(mine);
     if (!all.length) continue;
+    const { sense } = p.items[item];
+    const names = sense?.t === 'ask' && (!!sense.x || (!!sense.free && sense.form !== 'howmany'));
+    const few = !names ? undefined : mine.find((i) => p.lex.attrs.get(slots[i].g.f)!.type.k === 'obj' && slots[i].vals.length < crowd(slots[i].g));
+    const every = tried && few === undefined;
     // 小安是会员；余额超过 100 的不是会员。余额没给，“她的余额超过 100 吗”：只因为超过了就和文字打架，才推得出“不是”。
     // 没有哪句话说过她有多少，还是说看不出来。引擎不靠这个数就推得出的（xs），不受影响
     const of = (s: Seen) => [...s.answers.get(item)!].sort().join('\n');
@@ -203,13 +219,13 @@ export function doubt(p: Program, laws: Law[], gaps: Gap[], guess: (g: Gap) => V
     const lists = [...more(all).map((x) => x.seen.answers.get(item)!), ...(apart ? odd.map((x) => [...new Set([...x.seen.answers.get(item)!, ...xs])]) : [])];
     if (!gap) {
       // 只试了一部分，就还不能说怎么补都是它
-      if (of(base) !== of(all[0].seen)) every ? out.settled.set(item, lists[0]) : out.answers.set(item, { gaps: [slots[mine[0]].g], sure: [], open: [...new Set([...xs, ...lists[0]])] });
+      if (of(base) !== of(all[0].seen)) every ? out.settled.set(item, lists[0]) : out.answers.set(item, { gaps: [slots[few === undefined ? mine[0] : few].g], sure: [], open: [...new Set([...xs, ...lists[0]])] });
       continue;
     }
     const sure = lists[0].filter((x) => lists.every((ys) => ys.includes(x)));
     const open = [...new Set([...xs, ...lists.flat()])].filter((x) => !sure.includes(x));
     // O2、O3 看不出来：O2 缺 O2 的日期，O3 缺 O3 的
-    const own = open.map((x) => mine.filter((i) => slots[i].g.x === x)).map((is) => (is.length === 1 ? slots[is[0]].g : gap));
+    const own = sense?.t === 'ask' && sense.free ? open.map((x) => mine.filter((i) => slots[i].g.x === x)).map((is) => (is.length === 1 ? slots[is[0]].g : gap)) : [];
     out.answers.set(item, { gaps: [...new Map((open.length > 5 || !own.length ? [gap] : own).map((g) => [`${g.f} ${g.x}`, g])).values()], sure, open });
   }
 
@@ -286,7 +302,9 @@ export function guesses(p: Program, laws: Law[], things: Thing[], asks: Form[], 
       }
       const rest = mine.filter((v) => !spoken.includes(v)).reverse();
       const once = (of: (v: V) => string) => [...new Map(rest.map((v) => [of(v), v])).values()].reverse();
-      out = [...new Set([...spoken, ...once((v) => [...about.get(v)!.rough].sort().join()), ...once((v) => about.get(v)!.fine.sort().join())])].slice(0, MANY);
+      const some = [...spoken, ...once((v) => [...about.get(v)!.rough].sort().join()), ...once((v) => about.get(v)!.fine.sort().join())];
+      // 问的要是“是谁”，说得一样的两位也是两个答案：几十位以内，一位一位都试；再多才按种类挑
+      out = [...new Set(mine.length <= ALL ? [...some, ...mine] : some)].slice(0, MANY);
     }
     cache.set(f, (out = [...new Set(out)]));
     return out;

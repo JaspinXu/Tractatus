@@ -85,7 +85,7 @@ export const literal: P<Lit> = alt<Lit>(
 
 const LIMIT = alt(map(words('至少', '不少于'), () => '>=' as const), map(words('至多', '最多', '不超过'), () => '<=' as const), map(words('正好', '恰好', '刚好'), () => '=' as const));
 /** 多、少。不登记成文法用的词：“小红”“大山”里的“小”“大”不是。 */
-const FURTHER = tok('多', (t) => (/^[多高大晚长]$/.test(t.s) ? true : /^[少低小早短]$/.test(t.s) ? false : undefined));
+const FURTHER = tok('多', (t) => (/^[多高大晚长少低小早短]$/.test(t.s) ? { more: /[多高大晚长]/.test(t.s), when: /[早晚]/.test(t.s) } : undefined));
 const quantity: P<{ op: Op; n: string }> = seq(
   [
     alt(
@@ -288,7 +288,9 @@ const plural = (x: NP): boolean => {
 };
 const all = (s: NP): P<boolean> => (plural(s) ? map(opt(ALL), (x) => !!x) : (_c, i) => [{ v: false, i }]);
 /** 小安提交的订单都……：说了“都”，就是每一个。 */
-const those: P<NP> = (c, i) => seq([N, opt(alt(seq([kw('的'), many(attrNoun, kw('的'))], (_, as) => as), map(amount, (a) => [a])))], (n, as = []): NP => {
+/** “有顾客提交的订单都……”：句子一开头就是“有……”，记下来，是哪一种意思后面去问。 */
+const begun = (c: Cond): Cond => (c.there ? { ...c, led: true } : c.t === 'and' ? { ...c, xs: c.xs.map((x, i) => (i ? x : begun(x))) } : c);
+const those: P<NP> = (c, i) => seq([map(N, (n) => ({ ...n, ...(n.rel && { rel: begun(n.rel) }) })), opt(alt(seq([kw('的'), many(attrNoun, kw('的'))], (_, as) => as), map(amount, (a) => [a])))], (n, as = []): NP => {
   // 每个顾客提交的订单的总额都……：每个订单的，还是每位顾客加在一起的？
   const sum = as.length === 1 && c.lex.attrs.get(as[0])!.type.k === 'num' && !!ownIn(n.rel);
   return as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), { t: 'each', ...n, ...(sum && { whole: 'all' }) });
@@ -352,6 +354,8 @@ const some = (has: '有' | '存在'): P<NP> => alt(
   seq([ADVERB, kw(has), only(np0, bare)], (op, _, x) => counted(x, op)),
 );
 const having = some('有');
+/** 说的不止一个，后面才说得上“都”。 */
+const several2 = (s: NP): boolean => { const r = root(s); return r.t === 'count' && !(r.n === '1' && ['=', '>='].includes(r.op)); };
 const existing = some('存在');
 
 const NOT = words('没有', '不', '未', '并未', '并不', '没');
@@ -404,14 +408,17 @@ const tallied = <T>(p: P<Cond>, f: (n: NounPhrase, all: unknown, c: Cond) => T):
   map(only(seq([Ns, opt(ALL), p, opt(noun)], (n, a, c, again) => ({ n, a, c, again })), (x) => !x.again || (x.again.kind === x.n.noun.kind && x.again.prop === x.n.noun.prop)), (x) => f(x.n, x.a, x.c));
 /** 没有超过、未达到：是说“不”；“不超过”是一个词，说的是“至多”。 */
 const denying = (w: string): { not?: true } => (/^[没未]/.test(w) ? { not: true } : {});
+/** 早于、晚于：说的是日子。 */
+const dated = (w: string): { when?: true } => (/[早晚]/.test(w) ? { when: true } : {});
+const late = (c: Cond | null, when: boolean): Cond | null => (c && when ? ({ ...c, when: true } as Cond) : c);
 const copula: P<Cond> = alt<Cond>(
   // “不超过任何订单的总额”：否定里的“任何”，就是每一个
   // 超过 O1 的总额或 O2 的总额
-  ...COMPARE.map(([w, op]) => seq([kw(w), names(np1, SEP, 'and')], (_, b): Cond => ({ t: 'cmp', op, a: gap, b, ...(notWord(w) && { flipped: true }), ...denying(w) }))),
+  ...COMPARE.map(([w, op]) => seq([kw(w), names(np1, SEP, 'and')], (_, b): Cond => ({ t: 'cmp', op, a: gap, b, ...(notWord(w) && { flipped: true }), ...denying(w), ...dated(w) }))),
   ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => {
     const no = notWord(w);
     // 不超过 O1 或 O2 的总额：两个都不超过，还是不超过其中一个就行？
-    return { t: 'cmp', op, a: gap, b: no ? every(b) : b, ...(no && root(b).t === 'list' && { flipped: true }), ...denying(w) };
+    return { t: 'cmp', op, a: gap, b: no ? every(b) : b, ...(no && root(b).t === 'list' && { flipped: true }), ...denying(w), ...dated(w) };
   })),
   // 订单的数量超过 5 个
   tally,
@@ -424,8 +431,8 @@ const copula: P<Cond> = alt<Cond>(
   }),
   // 至少比 O2 的总额多 10 新元 / 比 O2 的总额至少多 10 新元
   only(alt(
-    seq([LIMIT, kw('比'), np1, FURTHER, literal], (limit, _, x, more, by) => beyond(limit, more, by, x)),
-    seq([kw('比'), np1, LIMIT, FURTHER, literal], (_, x, limit, more, by) => beyond(limit, more, by, x)),
+    seq([LIMIT, kw('比'), np1, FURTHER, literal], (limit, _, x, { more, when }, by) => late(beyond(limit, more, by, x), when)),
+    seq([kw('比'), np1, LIMIT, FURTHER, literal], (_, x, limit, { more, when }, by) => late(beyond(limit, more, by, x), when)),
   ), (c) => c !== null) as P<Cond>,
   seq([words('是', '等于', '为'), only(np2, definite)], (_, b) => ({ t: 'cmp', op: '=', a: gap, b })),
   seq([words('不是', '不等于', '不为'), only(np2, definite)], (_, b) => negate({ t: 'cmp', op: '=', a: gap, b })!),
@@ -487,7 +494,15 @@ const passive: P<Cond> = rule('zh.PASSIVE', () => {
     seq([kw('不是'), opt(kw('由')), by, kw('的')], (_, __, c) => negate(c)!),
     // O1 被小安提交 / 由至少 2 个员工批准 / 有至少 2 个员工批准
     seq([words('被', '由'), by], (_, c) => c),
-    seq([kw('有'), only(by, (c) => c.t === 'pred' && ['count', 'new'].includes(root(c.args[0]).t))], (_, c) => c),
+    // 有顾客没有提交的订单：有那么一位没有提交，不是没有哪位提交
+    seq([kw('有'), only(by, (c) => c.t === 'pred' && ['count', 'new'].includes(root(c.args[0]).t))], (_, c) => {
+      const [s, ...rest] = (c as Extract<Cond, { t: 'pred' }>).args;
+      const r = root(s);
+      const some: NP = r.t === 'new' && !r.letter ? reroot(s, { t: 'count', op: '>=', n: '1', noun: r.noun, ...(r.rel && { rel: r.rel }) }) : s;
+      // 先说的是“有哪位”，“没有”在它后面
+      const { order, ...x } = c as Extract<Cond, { t: 'pred' }>;
+      return { ...x, ...(order && !x.neg && { order }), args: [some, ...rest], there: true } as Cond;
+    }),
     seq([words('没有被', '没被', '未被', '不被'), by], (_, c) => negate(c)!),
     // 没有员工批准
     seq([words('没有任何', '没有一个', '没有'), only(by, (c) => c.t === 'pred' && c.args[0].t === 'new' && c.args[0].some === 'bare' && !c.neg)], (_, c) => negate(c)!),
@@ -608,8 +623,9 @@ const clauseOf = (ok: (s: NP) => boolean): P<Cond> => alt(
   seq([every1, vp], (s, b) => attach(s, b, true)),
   tallied(tally, howMany),
   // 如果有至少 2 个订单延误，则……
-  seq([having, opt(ALL), vp], (s, all, b) => led(attach(s, b, !!all))),
-  seq([existing, opt(ALL), vp], (s, all, b) => attach(s, b, !!all)),
+  // 有订单的总额都超过 100：“都”说的不止一个，“有订单”说的是有一个
+  map(only(seq([having, opt(ALL), vp], (s, all, b) => ({ s, all, b })), ({ s, all }) => !all || several2(s)), ({ s, all, b }) => led(attach(s, b, !!all))),
+  map(only(seq([existing, opt(ALL), vp], (s, all, b) => ({ s, all, b })), ({ s, all }) => !all || several2(s)), ({ s, all, b }) => attach(s, b, !!all)),
   // 如果有订单延误，则为该订单退款
   seq([words('有', '有一个'), N, vp], (_, n, b) => led(fill(b, { t: 'new', some: 'there', ...n }))),
   seq([words('存在', '存在一个'), N, vp], (_, n, b) => fill(b, { t: 'new', some: 'there', ...n })),
@@ -783,7 +799,8 @@ const question: P<AskAst> = (() => {
   const whether = (c: Cond): AskAst => ({ t: 'ask', form: 'whether', c, ...(negative(c, true) && { not: true }) });
   const equal: P<Cond> = map(only(np2, definite), (b): Cond => ({ t: 'cmp', op: '=', a: gap, b }));
   /** 谁提交 O1？/ O1 是谁提交的？ */
-  const whoDoes: P<Cond> = seq([kw('谁'), opt(ALL), vp], (_, __, x) => x);
+  // 谁都提交 O1？问的是不是人人都提交，不是哪些人
+  const whoDoes: P<Cond> = seq([kw('谁'), vp], (_, x) => x);
   const doneBy: P<Cond> = seq([np1, kw('是谁'), gapped, kw('的')], (x, _, g): Cond => (g.t === 'pred' ? { ...g, args: g.args.map((a) => (a.t === 'gap2' ? x : a)) } : g));
   /** 小安是否提交 O1 / 小安是不是会员 / 有没有延误的订单 */
   // 哪些订单是不是损坏的：问的是哪些，还是是不是？只能问一样

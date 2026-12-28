@@ -352,6 +352,9 @@ const COMPARE: [string, Op][] = [
   ['on or before', '<='], ['on or after', '>='], ['before', '<'], ['after', '>'], ['later than', '>'], ['earlier than', '<'], ['no later than', '<='], ['no earlier than', '>='],
 ];
 
+/** before、later than：说的是日子。 */
+const dated = (w: string): { when?: true } => (/before|after|later|earlier/.test(w) ? { when: true } : {});
+
 /** placed by Ann：被动句说出了是谁，就和 Ann places 是一回事。先说的是订单，后说的是她。 */
 const passive: P<Cond> = rule('en.PASSIVE', () => {
   // by Ann or by a member
@@ -386,9 +389,9 @@ const copula = (form: VForm): P<Cond> => {
   const be = BE[form];
   if (be === null) return () => [];
   const body: P<Cond> = alt<Cond>(
-    ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b: b.np }))),
+    ...COMPARE.map(([w, op]) => seq([kw(w), np], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b: b.np, ...dated(w) }))),
     // is more than O1's total and O2's total
-    ...COMPARE.map(([w, op]) => seq([kw(w), names(map(np1, (s) => s.np), conj)], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b }))),
+    ...COMPARE.map(([w, op]) => seq([kw(w), names(map(np1, (s) => s.np), conj)], (_, b): Cond => ({ t: 'cmp', op, a: { t: 'gap' }, b, ...dated(w) }))),
     // is at least 10 SGD more than O2's total。
     // at least 10 SGD less than O2's total：至少少 10，还是不低于“比它少 10”的那个数？
     ...([(limit, more, by, x) => beyond(limit, more, by, x), (limit, more, by, x) => { const c = more || limit === '=' ? null : beyond('=', false, by, x); return c && { ...c, op: limit } as Cond; }] as ((...a: Parameters<typeof beyond>) => Cond | null)[]).map((f) =>
@@ -454,7 +457,7 @@ const apposed = (c: Cond): boolean => (c.t === 'and' || c.t === 'or') && c.xs.so
 /** does not place O1 or refer Bob / is not damaged or late：后面的动词没有自己的 not，前面那个管不管得到，有两说。 */
 const parallel = (form: VForm): P<Cond> => only(chain(vp1(form), conj), (c) => (c.t === 'and' || c.t === 'or') && !apposed(c));
 const under = (form: 'sg' | 'pl', aux: 'be' | 'do'): P<Cond> =>
-  seq([kw(NOT[form][aux]), parallel(aux === 'be' ? AFTER_BE[form] : 'do')], (_, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : negate(x)!)), spread: 1 }) as Cond);
+  seq([kw(NOT[form][aux]), only(parallel(aux === 'be' ? AFTER_BE[form] : 'do'), (c) => deniable((c as { xs: Cond[] }).xs[0]))], (_, c) => ({ ...c, xs: (c as { xs: Cond[] }).xs.map((x, i) => (i ? x : negate(x)!)), spread: 1 }) as Cond);
 /** is late and refundable、is not damaged and not refundable：系词说一次就够。 */
 const together = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
   const after = AFTER_BE[form];
@@ -463,12 +466,14 @@ const together = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
   const stray = (c: Cond, i: number, xs: Cond[]) => i > 0 && c.t === 'cmp' && c.op === '=' && xs.slice(0, i).some((x) => x.t === 'cmp' && x.op !== '=' && x.op !== '!=');
   return seq([kw(BE[form]!), only(chain(item, conj), (c) => c.t === 'mixed' || ((c.t === 'and' || c.t === 'or') && !c.xs.some(stray) && !apposed(c)))], (_, c) => spread(c));
 };
+/** 能直接加“不”的半句。 */
+const deniable = (c: Cond): boolean => !!negate(c);
 /** is both damaged and late / is neither damaged nor late / neither places O1 nor refers Ann */
 const pairs = (form: 'sg' | 'pl' | 'base' | 'bases'): P<Cond> => {
   const after = AFTER_BE[form];
   const neither = (f: VForm) => seq([kw('neither'), many(only(vp1(f), (c) => !!negate(c)), kw('nor'))], (_, xs): Cond => ({ t: 'and', xs: xs.map((x) => negate(x)!) }));
   return alt(
-    seq([kw(BE[form]!), kw('both'), only(parallel(after), (c) => c.t === 'and')], (_, __, c): Cond => ({ ...c, joint: true })),
+    seq([kw(BE[form]!), kw('both'), only(parallel(after), (c) => c.t === 'and' && c.xs.every(deniable))], (_, __, c): Cond => ({ ...c, joint: true })),
     seq([kw('both'), only(parallel(form), (c) => c.t === 'and')], (_, c): Cond => ({ ...c, joint: true })),
     seq([kw(BE[form]!), neither(after)], (_, c) => c),
     // is not both damaged and refundable
@@ -509,7 +514,11 @@ const withSubject = (c: Cond, subj: NP): Cond => (c.t === 'pred' ? { ...c, args:
 const next: P<string> = (c, i) => (c.toks.slice(Math.max(0, i - 3), i).some((_, k) => { const at = Math.max(0, i - 3) + k; return (['sg', 'pl'] as const).some((n) => c.lex.nouns('en', n, c.toks, at).some((h) => h.i === i)); }) ? [] : [{ v: '', i }]);
 function rel(n: 'sg' | 'pl'): P<Cond> {
   return rule(`en.REL.${n}`, () => {
-    const who = words('who', 'that', 'which', 'whom');
+    // every customer who places an order who is late：前面说到过人，who 说的就只能是人，挂到订单上不算
+    const person = (c: Ctx, i: number): boolean => c.toks.slice(0, i).some((_, k) => c.lex.nameWords(c.toks, k).some((h) => c.lex.animate(c.lex.names.get(h.v)!.kind)) || (['sg', 'pl'] as const).some((n) => c.lex.nouns('en', n, c.toks, k).some((h) => c.lex.animate(h.v.kind))));
+    const people = words('who', 'whom');
+    const who: P<true | undefined> = alt(map(words('that', 'which'), () => undefined), (c, i) => people(c, i).map((h) => ({ v: person(c, i) ? true : undefined, i: h.i })));
+    const named = (w: true | undefined, c: Cond): Cond => (w ? { ...c, who: true } : c);
     const chainOf: P<(np: NP) => NP> = map(many(attrNoun('sg'), kw("'s")), (as) => (np: NP) => as.reduce<NP>((of, attr) => ({ t: 'attr', attr, of }), np));
     // that a member or a student places
     const some = alt(map(only(np1, (s) => s.np.t === 'name'), (s) => s.np), seq([A, N('sg')], (_, n): NP => ({ t: 'new', ...n })));
@@ -526,8 +535,8 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
     // 每一段都有自己的 that、whose，段里的 or 就不会和段外的 and 混
     const unit = (c: Cond): Cond => (c.t === 'and' || c.t === 'or' ? { ...c, joint: true } : c);
     const one = alt<Cond>(
-      seq([who, vp(n)], (_, c) => unit(c)),
-      seq([who, clauseWithout], (_, c) => c),
+      seq([who, vp(n)], (w, c) => named(w, unit(c))),
+      seq([who, clauseWithout], (w, c) => named(w, c)),
       seq([kw('whose'), chainOf, vp1('sg')], (_, of, c) => fill(c, of({ t: 'gap' }))),
       // whose total is at least 5 SGD and at most 10 SGD：is 只说一次，后面几项说的都是总额
       seq([kw('whose'), chainOf, alt(together('sg'), under('sg', 'be'), pairs('sg'))], (_, of, c) => unit({ ...c, xs: (c as { xs: Cond[] }).xs.map((x) => fill(x, of({ t: 'gap' }))) } as Cond)),
@@ -539,7 +548,7 @@ function rel(n: 'sg' | 'pl'): P<Cond> {
       passive,
       seq([kw('not'), passive], (_, c): Cond => ({ ...negate(c)!, loose: true })),
       // placed by a member that is late：that 说的可能是前面那个订单，不是会员
-      seq([passive, who, vp(n)], (a, _, b): Cond => ({ t: 'and', xs: [a, b] })),
+      seq([passive, who, vp(n)], (a, w, b): Cond => ({ t: 'and', xs: [a, named(w, b)] })),
       // that Ann places and is late、placed by Ann and is late：后半句没有另起 that，说的也可能是外面那一个
       bind(alt(seq([who, clauseWithout], (_, c) => c), passive), (a) => seq([alt(map(kw('and'), () => 'and' as const), map(kw('or'), () => 'or' as const)), vp1(n)], (t, b): Cond => ({ t, xs: [a, b] }))),
       // that Ann places or Bob places
@@ -604,13 +613,13 @@ const must: P<Concl> = alt(
   bind(only(np2, (s) => subject(s) && root(s.np).t !== 'none'), (s) => alt(
     seq([MUST, vp(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', c: fill(c, s.np) })),
     map(duties(s.pl ? 'bases' : 'base'), (x): Concl => ({ ...x, c: fill(x.c, s.np) })),
-    seq([MUST_NOT, alt(vp1(s.pl ? 'bases' : 'base'), unnamed(s.pl ? 'bases' : 'base'))], (_, c): Concl => ({ mode: 'must', not: true, c: fill(negate(c)!, s.np) })),
+    seq([MUST_NOT, only(alt(vp1(s.pl ? 'bases' : 'base'), unnamed(s.pl ? 'bases' : 'base')), deniable)], (_, c): Concl => ({ mode: 'must', not: true, c: fill(negate(c)!, s.np) })),
     // must not place orders or refer a member：禁止的话里名词可以光着，样样都不许
     seq([MUST_NOT, only(chain(alt(vp1(s.pl ? 'bases' : 'base'), unnamed(s.pl ? 'bases' : 'base')), conj), (c) => c.t === 'or' && c.xs.every((x) => !!negate(x)))], (_, c): Concl => ({ mode: 'must', not: true, c: fill({ t: 'and', xs: (c as { xs: Cond[] }).xs.map((x) => negate(x)!) }, s.np) })),
     // must not be both damaged and late：不许两样都有
-    seq([MUST_NOT, twofold(s.pl ? 'bases' : 'base')], (_, c): Concl => ({ mode: 'must', not: true, c: fill({ t: 'or', xs: c.xs.map((x) => negate(x)!) }, s.np) })),
+    seq([MUST_NOT, only(twofold(s.pl ? 'bases' : 'base'), (c) => c.xs.every(deniable))], (_, c): Concl => ({ mode: 'must', not: true, c: fill({ t: 'or', xs: c.xs.map((x) => negate(x)!) }, s.np) })),
     // must not be damaged and refundable：两样都不许，还是不许都……？
-    seq([MUST_NOT, alt(only(together(s.pl ? 'bases' : 'base'), (c) => c.t !== 'mixed'), parallel(s.pl ? 'bases' : 'base'))], (_, c): Concl => {
+    seq([MUST_NOT, only(alt(only(together(s.pl ? 'bases' : 'base'), (c) => c.t !== 'mixed'), parallel(s.pl ? 'bases' : 'base')), (c) => (c as { xs: Cond[] }).xs.every(deniable))], (_, c): Concl => {
       // must not be damaged or late：两样都不许
       const xs = (c as { xs: Cond[] }).xs.map((x) => negate(x)!);
       return { mode: 'must', not: true, c: fill(c.t === 'or' ? { t: 'and', xs } : { ...(c as Cond & { t: 'and' }), xs, either: 'list-not' }, s.np) };

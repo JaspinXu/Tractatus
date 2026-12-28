@@ -669,7 +669,8 @@ class Expand {
     if (c.t === 'cmp' && op === 'or' && c.op !== '=' && c.op !== '!=' && names.every((x) => x.t === 'lit' || x.t === 'const')) throw new Fault('idle-number');
     // O1 的状态是草稿和已付款、小安和小博是 O1 的买家：一样东西不会同时是两样
     const lone = c.t === 'cmp' && (c.op === '=' || c.op === '!=') && names.every(fixed) && xs[1 - at].t !== 'list';
-    if (lone && c.op === '=' && op === 'and') throw new Fault('one-thing');
+    // is not draft and paid：不是草稿、可是已付款，还是两样都不是？
+    if (lone && op === 'and' && (c.op === '=' || (c.loose && !more.all))) throw new Fault('one-thing');
     // 所以“不是草稿或已付款”只能是两样都不是
     if (lone && c.op === '!=' && kindOf(xs[1 - at]) !== 'notall') {
       if (at > 0 && c.loose && kindOf(xs[0]) === 'each') {
@@ -1111,6 +1112,34 @@ function heaped(ast: RuleAst | AskAst, lex: Words): void {
   });
 }
 
+/**
+ * 两种挂错了地方的定语。
+ * every customer who places an order who is late：who 说的是人，紧挨着的却是订单。
+ * 有顾客提交的订单都延误：有那么一位，他提交的都延误；还是有人提交过的都延误？
+ */
+function aboutWhom(ast: RuleAst | AskAst, lex: Words): void {
+  // How many orders' buyers does Ann refer：数的是订单，还是买家？
+  if (ast.t === 'ask' && ast.form === 'howmany' && ast.c) for (const x of ast.c.t === 'apply' ? [ast.c.subj] : fields(ast.c)) {
+    const r = root(x);
+    if (x.t === 'attr' && r.t === 'howmany' && lex.attrs.get(x.attr)!.type.k === 'obj') throw new Fault('count-what', { attr: x.attr, noun: r.noun, n: '2' });
+  }
+  JSON.stringify(ast, (_, x) => {
+    const { rel, noun } = (x && typeof x === 'object' ? x : {}) as { rel?: Cond; noun?: Noun };
+    if (!rel || !noun) return x;
+    const xs = [rel, ...(rel.t === 'and' || rel.t === 'or' ? rel.xs : [])];
+    // whose buyer is a member who refers Ann：说的是买家，买家是人
+    const about1 = (c: Cond): Id => {
+      const s = (c.t === 'pred' ? c.args : fields(c)).find((y) => root(y).t === 'gap');
+      const type = s?.t === 'attr' ? lex.attrs.get(s.attr)!.type : undefined;
+      return type?.k === 'obj' ? type.kind : noun.kind;
+    };
+    if (xs.some((c) => c.who && !lex.animate(about1(c)))) throw new Fault('who-thing', { noun });
+    const some = x.t === 'each' ? xs.find((c) => c.there && c.led) : undefined;
+    if (some?.t === 'pred') throw new Fault('there-own', { noun, who: (root(some.args[0]) as Full).noun, pred: some.pred, neg: some.neg });
+    return x;
+  });
+}
+
 /** 执飞该航班的机长不得超过 2 个且乘务员不得超过 1 个：后一个数的是执飞它的乘务员，还是所有的？一句话只说这一件事，就没有这个问题。 */
 function whoseCount(ast: RuleAst | AskAst): void {
   let bare: Noun | undefined;
@@ -1158,6 +1187,7 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
   onceOnly(ast, lex);
   if (ast.t === 'rule') for (const x of ast.then) if (x.mode === 'must') countPer(x.c);
   heaped(ast, lex);
+  aboutWhom(ast, lex);
   whoseCount(ast);
   twice(ast, (a, b) => lex.overlap(a, b));
   const e = new Expand(ast, lex);
