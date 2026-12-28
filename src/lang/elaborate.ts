@@ -61,13 +61,17 @@ function nil(x: Out, other: Type): Out {
   const zero = x.x.t === 'val' && x.x.v.t === 'num' && x.x.v.n === '0' && !x.x.v.unit && !x.x.v.pct;
   return zero && other.k === 'num' && other.dim ? { ...x, x: { t: 'val', v: { t: 'num', n: '0', unit: other.dim, ...(other.per && { per: other.per }) } }, type: other } : x;
 }
-/** 不相同的那两样东西，是不是在这半句话的同一个关系里碰面。 */
+/**
+ * 不相同的那两样东西，是不是在这半句话的同一个关系里碰面。
+ * “或”的一支里自己已经写着“不是同一个”，就不用再说：O1 延误，或买家推荐小博。买家就是小博时，O1 还是得延误。
+ */
 function meets(x: Form, apart: Form): boolean {
   if (apart.t !== 'cmp') return false;
+  const ends = (c: Extract<Form, { t: 'cmp' }>) => [c.a, c.b].map((y) => JSON.stringify(y)).sort().join();
   switch (x.t) {
     case 'pred': return [apart.a, apart.b].every((s) => x.xs.some((y) => JSON.stringify(y) === JSON.stringify(s)));
     case 'not': return meets(x.f, apart);
-    case 'and':
+    case 'and': return x.fs.some((y) => meets(y, apart)) && !x.fs.some((y) => isAuto(y) && y.t === 'cmp' && ends(y) === ends(apart));
     case 'or': return x.fs.some((y) => meets(y, apart));
     case 'all':
     case 'num': return meets(x.when, apart) || meets(x.f, apart);
@@ -271,7 +275,7 @@ class Elab {
     // 每个提交总额超过该顾客的额度的某订单的顾客：定语深处也可以指回正在说的这一位
     const me: Ref = { v, kind: np.noun.kind, noun: np.noun, live: true };
     this.refs.push(me);
-    const when = and(...(np.noun.prop ? [{ t: 'pred', p: np.noun.prop, xs: [x] } as Form] : []), ...(np.rel ? [this.cond(np.rel, { bind: cx.top ? cx.bind : null, gap: { x, type } })] : []));
+    const when = and(...(np.noun.prop ? [{ t: 'pred', p: np.noun.prop, xs: [x] } as Form] : []), ...(np.rel ? [this.cond(np.rel, { bind: cx.top ? cx.bind : null, gap: { x, type, base: { x, kind: np.noun.kind } } })] : []));
     // “每个订单的费用是该订单的总额的 5%”：在这半句话里，“该订单”就是它
     if (q.t === 'all' || (q.op === '<=' && q.n === '0')) this.bound.add(v);
     else me.live = false;
@@ -357,7 +361,7 @@ class Elab {
         const v = this.fresh();
         const x: Term = { t: 'var', v };
         const type: Type = { k: 'obj', kind: np.noun.kind };
-        return this.aggregate(np, v, and(...(np.noun.prop ? [{ t: 'pred', p: np.noun.prop, xs: [x] } as Form] : []), ...(np.rel ? [this.cond(np.rel, { bind: null, gap: { x, type } })] : [])));
+        return this.aggregate(np, v, and(...(np.noun.prop ? [{ t: 'pred', p: np.noun.prop, xs: [x] } as Form] : []), ...(np.rel ? [this.cond(np.rel, { bind: null, gap: { x, type, base: { x, kind: np.noun.kind } } })] : [])));
       }
       case 'any': throw new Fault('quantified-sum');
       case 'list': throw new Fault('list-apart');
@@ -436,6 +440,25 @@ class Elab {
     if (!a.q || !this.twin(a, b)) return;
     if (a.q.t !== 'all' || op === '>=' || op === '<=' || op === '=') return;
     a.q.when = and(a.q.when, { t: 'cmp', op: '!=', a: a.base!.x, b: b.base!.x, auto: true });
+  }
+
+  /**
+   * 对于每个订单，该订单的总额必须超过 O2 的总额：O2 超过不了它自己，说的是别的订单。
+   * 每个订单的买家的额度都必须超过小安的额度：买家就是小安的，也不在话下。
+   */
+  private outdone(f: Form, vars: Var[]): Form | undefined {
+    if (f.t !== 'cmp' || (f.op !== '>' && f.op !== '<' && f.op !== '!=')) return undefined;
+    let [a, b] = [f.a, f.b];
+    while (a.t === 'attr' && b.t === 'attr' && a.f === b.f) [a, b] = [a.x, b.x];
+    const kind = (t: Term): Id | undefined => {
+      if (t.t === 'var') return vars.find((x) => x.v === t.v)?.kind;
+      if (t.t === 'obj') return this.lex.names.get(t.id)!.kind;
+      const type = t.t === 'attr' ? this.lex.attrs.get(t.f)!.type : undefined;
+      return type?.k === 'obj' ? type.kind : undefined;
+    };
+    const [x, y] = [kind(a), kind(b)];
+    const open = [a, b].some((t) => JSON.stringify(t).includes('"t":"var"'));
+    return a !== f.a && open && x && y && this.lex.overlap(x, y) && JSON.stringify(a) !== JSON.stringify(b) ? { t: 'cmp', op: '!=', a, b, auto: true } : undefined;
   }
 
   /** 两样东西的同一个量，又可能就是同一样东西：O1 的总额，和某订单的总额。 */
@@ -663,16 +686,25 @@ class Elab {
         else body.push(y);
       }
       said.forEach((x, i) => { for (const y of vars) { const spare = spared(x, y.v); if (spare) apart[i].push(spare); } });
+      if (mode === 'must') said.forEach((x, i) => { const own = this.outdone(x, vars); if (own) apart[i].push(own); });
       return said.map((x, i) => claim(mode, x, apart[i]));
     });
     // “小安不得推荐某会员，且 O2 延误”：会员提到了句首，O2 延误就平白多了个“如果有会员”。没说到他的那个结论是另一条规则
     if (banned.some((x) => concls.some(({ f }) => !JSON.stringify(f).includes(`"v":"${x.v}"`)))) throw new Fault('two-in-one');
     // 如果某顾客提交某订单，则该顾客不得提交某订单：连刚说的那个也算，就成了提交了又不许提交；说的是别的订单。
     // “则任何顾客都不得提交该订单”也一样，说的是别的顾客。不得提交损坏的订单，就不是这样：刚说的那个要是损坏的，也算
-    const met = new Set(body.flatMap(pieces).map((b) => JSON.stringify(b)));
+    // 句尾的“除非小安没有提交该订单”，就是“如果小安提交该订单”
+    const lest = r.unless && not(this.local(r.unless, { bind: null }));
+    const met = new Set([...body, ...(lest ? [lest] : [])].flatMap(pieces).map((b) => JSON.stringify(b)));
     /** 前面说过的哪几样，本来就在不许的那些里头：x 是哪一种、什么样、不许怎样，说的话在它们身上全都已经说过了。 */
-    const inside = (x: { v: string; kind: Id }, said: Form[]): Var[] => vars.filter((y) => y.v !== x.v && this.lex.isa(y.kind, x.kind) && said.every((f) => met.has(JSON.stringify(f).replaceAll(`"v":"${x.v}"`, `"v":"${y.v}"`))));
-    const differs = (x: { v: string }, y: Var): Form => ({ t: 'cmp', op: '!=', a: { t: 'var', v: x.v }, b: { t: 'var', v: y.v }, auto: true });
+    // 说的是名字也一样：如果小安推荐小博，则任何顾客都不得推荐小博，说的是小安以外的顾客
+    const named = [...new Set([...met].flatMap((b) => [...b.matchAll(/"t":"obj","id":("[^"]+")/g)].map((m) => JSON.parse(m[1]) as Id)))];
+    const said = [...vars.map(({ v, kind }) => ({ x: { t: 'var', v } as Term, kind })), ...named.map((id) => ({ x: { t: 'obj', id } as Term, kind: this.lex.names.get(id)!.kind }))];
+    const inside = (x: { v: string; kind: Id }, about: Form[]): Term[] => {
+      const it = JSON.stringify({ t: 'var', v: x.v });
+      return said.filter((y) => JSON.stringify(y.x) !== it && this.lex.isa(y.kind, x.kind) && about.every((f) => met.has(JSON.stringify(f).replaceAll(it, JSON.stringify(y.x))))).map((y) => y.x);
+    };
+    const differs = (x: { v: string }, y: Term): Form => ({ t: 'cmp', op: '!=', a: { t: 'var', v: x.v }, b: y, auto: true });
     for (const x of [...banned, ...late]) {
       const own = body.flatMap(pieces).filter((b) => !isAuto(b) && JSON.stringify(b).includes(`"v":"${x.v}"`));
       for (const { f } of concls) if (f.t === 'not' && f.f.t === 'pred') body.push(...inside(x, [...own, f.f]).map((y) => differs(x, y)));
@@ -687,7 +719,7 @@ class Elab {
       return same.length ? { ...f, when: and(f.when, ...same.map((y) => differs(f, y))) } : f;
     };
     if (r.then.length > 1 || concls.length > 1) concls.forEach((c) => { c.f = another(c.f); });
-    if (r.unless) body.push(not(this.local(r.unless, { bind: null })));
+    if (lest) body.push(lest);
     // “每个顾客都推荐小安且推荐小博”拆开以后是两条，各成一个结论
     const premise = settled(and(...body));
     const sense: Sense = { t: 'rule', vars, body: premise, concls: settled(concls).flatMap((c) => pieces(c.f).map((f) => ({ ...c, f: given(premise, f) }))) };

@@ -497,6 +497,11 @@ const TEXTS: Record<string, Text> = {
     en: () => 'Who does the last part? With a subject before it, the verb sounds like that one’s. If it is for you to do, make it a sentence of its own, or write “and you must …”.',
     zh: () => '最后这件事谁去做？前面有主语，这个动词听着像是那一位做的。要你来做的，就另起一句，或者写“且你必须……”。',
   },
+  'who-half': {
+    ref: '3.23',
+    en: (a, s) => `The part after “and” has no subject of its own. Is it about the first one named, or about ${a.attr ? `the ${s.attr(a.attr)}` : `the ${s.noun(a.noun)}`} just mentioned? Write the subject.`,
+    zh: (a, s) => `“且”后面省了主语：说的是前面那位，还是刚说到的${a.attr ? s.attr(a.attr) : s.noun(a.noun)}？把主语写出来。`,
+  },
   'or-noun': {
     ref: '3.25',
     en: (a, s) => `Is ${s.a(a.noun)} meant as well, or only what ${s.a(a.noun)} brings in? Say the two apart, each in full.`,

@@ -24,7 +24,7 @@ export interface Reading {
   hung?: number;
 }
 /** 展开读法时用得到的那一点词典。 */
-type Words = Pick<Lexicon, 'overlap' | 'isa' | 'animate' | 'attrs' | 'preds' | 'names' | 'verb'>;
+type Words = Pick<Lexicon, 'overlap' | 'isa' | 'fits' | 'animate' | 'attrs' | 'preds' | 'names' | 'verb'>;
 
 /** 一处改写的结果。 */
 interface V<T> {
@@ -132,9 +132,12 @@ class Expand {
   private readonly asking: boolean;
   private readonly lex: Words;
   private n = 0;
+  /** 每个字母说的是哪一种东西。 */
+  private readonly tags = new Map<string, Id>();
   constructor(ast: Ast, lex: Words) {
     this.asking = ast.t === 'ask';
     this.lex = lex;
+    JSON.stringify(ast, (_, x) => { if (x?.letter && x.noun) this.tags.set(x.letter, x.noun.kind); return x; });
   }
   /** 临时的字母，和作者写的不会撞上；呈现时不用它。 */
   private letter(): string { return `~${++this.n}`; }
@@ -272,16 +275,9 @@ class Expand {
         // 提交超过 5 个订单或超过 2 个延误的订单：后半句少了动词
         for (const x of c.xs) if (x.t === 'cmp' && x.a.t === 'gap' && x.b.t === 'count') throw new Fault('say-verb', { pred: (c.xs.find((y) => y.t === 'pred') as { pred: Id } | undefined)?.pred, noun: x.b.noun });
         if (c.shift) {
-          const { shift: from, ...rest } = c;
-          const xs = rest.xs;
-          const said = xs[from - 1] as Extract<Cond, { t: 'pred' }>;
-          // 刚引出来的可能不止一样，每一样都可能是后半句说的那个
-          const about = said.args.flatMap((one, k): Cond[] => {
-            if (!k || one.t !== 'new') return [];
-            const letter = one.letter ?? `~${this.letter()}`;
-            return [{ t: 'and', xs: xs.map((x, i): Cond => (i < from - 1 ? x : i === from - 1 ? { ...said, args: said.args.map((y, m) => (m === k ? { ...one, letter } : y)) } : fill(x, { t: 'ref', letter }))), made: true }];
-          });
-          return pos === 'intro' || pos === 'rel' ? again('shift', rest as Cond, ...about) : this.expand(rest as Cond, pos);
+          const { shift: _, ...rest } = c;
+          const ways = this.dropped(rest as Many, pos);
+          return ways.length > 1 ? again('shift', ...ways) : this.expand(ways[0], pos);
         }
         if (c.spread) {
           const { spread: _, ...apart } = c;
@@ -312,6 +308,62 @@ class Expand {
       case 'mixed': return again('and-or', ...groupings(c.xs, c.ops));
       case 'apply': return this.apply(c, pos);
       default: return this.clause(c, pos);
+    }
+  }
+
+  /**
+   * 小安推荐某订单的买家且是会员：中文的后半句省了主语，说的是小安，还是前面那半句里说到的买家？
+   * 每半句各有几位可能的主语：原来那位，和在它前面说到的每一样；对不上词的，后面自然读不通。
+   * 前面说到的就是个名字（推荐小博且是会员），没有人会听成说的是他。
+   */
+  private dropped(c: Many, pos: Pos): Cond[] {
+    interface Said { j: number; k: number; np: NP; kind: Id; letter?: string }
+    const met = c.xs.slice(0, -1).flatMap((x, j): Said[] => (x.t !== 'pred' || x.neg ? [] : x.args.flatMap((np, k): Said[] => {
+      const kind = k ? (np.t === 'ref' && np.letter ? this.tags.get(np.letter) : kindBy(np, this.lex)) : undefined;
+      if (!kind || np.t === 'name' || !c.xs.slice(j + 1).some((y) => this.suits(y, kind))) return [];
+      const r = root(np);
+      if (r.t === 'new') return [{ j, k, np, kind, letter: r.letter ?? `~${this.letter()}` }];
+      // 推荐至少 1 个顾客且是会员、推荐任何顾客且是会员：是会员的是谁，得写出来
+      if (!['ref', 'name', 'role'].includes(r.t)) throw new Fault('who-half', { noun: (r as Full).noun, attr: np.t === 'attr' ? np.attr : undefined });
+      return [{ j, k, np, kind }];
+    })));
+    if (!met.length) return [c];
+    const it = ({ np, letter }: Said): NP => (letter ? reroot(np, { t: 'ref', letter }) : np);
+    let ways: (Said | null)[][] = [[]];
+    c.xs.forEach((x, i) => { ways = ways.flatMap((w) => [null, ...met.filter((y) => y.j < i && this.suits(x, y.kind))].map((y) => [...w, y])).slice(0, MAX); });
+    return ways.map((who) => {
+      const used = new Set(who.filter((y): y is Said => !!y));
+      if (!used.size) return c;
+      const news = [...used].filter((y) => y.letter);
+      const xs = c.xs.map((x, i): Cond => {
+        const mine = news.filter((y) => y.j === i);
+        const said = mine.length && x.t === 'pred' ? { ...x, args: x.args.map((y, k) => { const m = mine.find((z) => z.k === k); return m ? reroot(y, pos === 'intro' || pos === 'rel' ? { ...(root(y) as Extract<NP, { t: 'new' }>), letter: m.letter } : { t: 'ref', letter: m.letter }) : y; }) } : x;
+        const s = who[i];
+        return s ? fill(said, it(s)) : said;
+      });
+      if (pos === 'intro' || pos === 'rel') return { t: 'and', xs, made: true };
+      // 这里引不出东西来，就说成“有这么一个，使得……”
+      return news.reduce<Cond>((body, y) => {
+        const { noun, rel } = root(y.np) as Full;
+        return { t: 'such', op: '>=', n: '1', noun, letter: y.letter!, body: all(about(rel, { t: 'ref', letter: y.letter! }), body), made: true };
+      }, { t: 'and', xs, made: true });
+    });
+  }
+
+  /** 省了主语的半句话，能不能说的是那一种东西。 */
+  private suits(c: Cond, kind: Id): boolean {
+    const own = (x: NP): Id | undefined => (x.t === 'attr' ? (x.of.t === 'gap' ? this.lex.attrs.get(x.attr)!.of : own(x.of)) : x.t === 'part' ? own(x.of) : undefined);
+    const has = (x: NP): boolean => { const of = own(x); return !!of && this.lex.isa(kind, of); };
+    switch (c.t) {
+      case 'pred': return c.args.some((x, i) => (x.t === 'gap' ? this.lex.fits({ k: 'obj', kind }, this.lex.preds.get(c.pred)!.places[i]) : has(x)));
+      case 'cmp': { const b = kindBy(c.b, this.lex); return c.a.t === 'gap' ? !!b && this.lex.overlap(kind, b) : has(c.a); }
+      case 'isa': return c.a.t === 'gap' ? this.lex.overlap(kind, c.kind) : has(c.a);
+      case 'has': return c.of.t === 'gap' ? this.lex.isa(kind, this.lex.attrs.get(c.attr)!.of) : has(c.of);
+      case 'and':
+      case 'or':
+      case 'nor':
+      case 'mixed': return c.xs.every((x) => this.suits(x, kind));
+      default: return false;
     }
   }
 
@@ -396,7 +448,11 @@ class Expand {
     const sum = xs.findIndex(pooled);
     if (sum >= 0) {
       const it = pooled(xs[sum])!;
-      return again(this.lex.attrs.get(it.attr)!.type.k === 'num' ? 'each-or-sum' : 'list-of', ...this.pool(it, xs[sum], (y) => refill(c, xs.map((x, m) => (m === sum ? y : x)))));
+      const ways = this.pool(it, xs[sum], (y) => refill(c, xs.map((x, m) => (m === sum ? y : x))));
+      const r = root(it);
+      // No customer may refer the buyers of the late orders：和 the late orders 一样，还可能是一位都不许
+      if (sum > 0 && q[0] === 'none' && r.t === 'each' && !r.all) return again('not-every', ...ways, put(sum, one(r)));
+      return again(this.lex.attrs.get(it.attr)!.type.k === 'num' ? 'each-or-sum' : 'list-of', ...ways);
     }
     const whole = xs.findIndex(isWhole);
     if (whole >= 0) {
@@ -412,7 +468,9 @@ class Expand {
       // The customers who place the late orders：提交了全部的，还是随便哪个都算？
       // How many patients stay in all the wards：每间都住了的有几位，还是一共住了几位？
       const all = !!(root(xs[whole]) as Extract<NP, { t: 'each' }>).all && !xs.some((x) => root(x).t === 'howmany');
-      return whole > 0 && pos !== 'concl' && !neg && !all ? again('any', every, put(whole, one(n))) : this.cond(every, pos);
+      // No customer may place the late orders：不许把它们都提交了，还是一张都不许？
+      const no = q[0] === 'none';
+      return whole > 0 && (pos !== 'concl' || no) && !neg && !all ? again(no ? 'not-every' : 'any', every, put(whole, one(n))) : this.cond(every, pos);
     }
     // 不得超过至少 2 个订单的总额
     if (c.t === 'cmp' && c.flipped) {
@@ -862,8 +920,9 @@ class Expand {
     const xs = fields(c);
     const at = (t: NP['t']) => xs.findIndex((x) => root(x).t === t);
     // 不要为 O1 或 O2 退款：两样都不要
-    const either = c.neg ? xs.findIndex((x) => x.t === 'list' && x.op === 'or') : -1;
-    if (either > 0) return as(this.cond({ t: 'and', xs: anyOf(xs[either] as List).xs.map((y) => refill(c, xs.map((x, i) => (i === either ? y : x)))), apart: true }, 'concl'));
+    const either = c.neg ? xs.findIndex((x) => { const r = root(x); return r.t === 'list' && r.op === 'or' && !r.none; }) : -1;
+    // 不要感谢 O1 或 O2 的买家：O1 的不感谢，O2 的也不
+    if (either > 0) return as(this.cond({ t: 'and', xs: anyOf(root(xs[either]) as List).xs.map((y) => refill(c, xs.map((x, i) => (i === either ? reroot(x, y) : x)))), apart: true }, 'concl'));
     if (c.neg && at('list') > 0) throw new Fault('not-every-do');
     if (!c.neg) return at('new') < 0 ? as(this.cond(c, 'concl')) : [{ v: { mode: 'do', c } }];
     // 不要为每个订单退款：一个都不退，还是不必全退？
@@ -973,8 +1032,15 @@ function beside(ast: Ast, lex: Words): void {
   });
 }
 
+/** 必须推荐至少 1 个顾客且是会员：“必须”管着两件事，两件都是他该做到的。 */
+const same = (c: Cond): Cond => (c.t === 'apply' ? { ...c, body: same(c.body) } : c.t === 'and' && c.shift ? { ...c, shift: undefined } : c);
 /** 除了“后半句说的是谁”，没有别的分歧。 */
 const alone = (xs: { code?: string }[]): boolean => xs.filter((x) => x.code !== 'shift').length <= 1;
+/**
+ * No order's total may be more than 5 SGD or 10 SGD：就是 every order's total must not be more than …，有几种读法也一样。
+ * 比大小的“不”要翻到“超过”里面去，翻之前先把主语说成“每一个”，后面才数得清。
+ */
+const forbidden = (c: Cond, who: Full): Cond => (c.t === 'cmp' ? negate({ ...c, a: reroot(c.a, { t: 'each', ...plain(who) }) })! : c);
 /** “小安必须提交某订单”：听起来是心里有数的那一个。 */
 function unnamed(c: Cond): void {
   const look = (x: unknown): void => {
@@ -1081,7 +1147,8 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
   const front: NP[] = [];
   const items: V<Item>[][] = [
     ...(ast.if ? [each(e.cond(ast.if, 'intro'), (c): Item => ({ k: 'if', c }))] : []),
-    ...ast.then.map((x) => {
+    ...ast.then.map((y) => {
+      const x = y.mode === 'must' ? { ...y, c: same(y.c) } : y;
       const who = x.mode === 'must' ? subjectOf(x.c) : undefined;
       if (who?.t === 'notall') throw new Fault('not-must', { noun: who.noun });
       if (x.idle || (who?.t === 'list' && who.none && !x.may)) throw new Fault('not-must', { noun: 'noun' in who! ? who.noun : undefined, none: true });
@@ -1090,7 +1157,7 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
       if (x.may && who?.t === 'count') return e.atMost(x.c).map((c) => ({ ...x, c }));
       if (!x.not) return [x];
       if (who?.t === 'count') return e.tooMany(x.c).map((c) => ({ ...x, c }));
-      const { c, all } = e.free(x.c, ast.unless);
+      const { c, all } = e.free(who?.t === 'none' ? forbidden(x.c, who) : x.c, ast.unless);
       front.push(...all);
       return [{ ...x, c: { ...c, ban: true as const } }];
     }).map((xs) => xs.flatMap((x) => each(x.mode === 'do' ? e.commands(x.c) : each(e.cond(x.c, 'concl'), (c): Concl => ({ mode: x.mode, c })), (y): Item => ({ k: 'then', ...y }))
@@ -1103,7 +1170,7 @@ function senses(said: RuleAst | AskAst, lex: Words): Reading[] {
   const fronts = split0.flatMap((f) => own(f).map((x) => ({ ...x, code: split0.length > 1 ? 'each-own' : x.code })));
   const lifts = own(front);
   // 在你为某个不是损坏的或延误的订单退款之后。只看定语：为 O1 和 O2 退款之后，那是另一回事（list-apart）
-  const step = (c: Cond): V<Cond>[] => (c.t === 'and' || c.t === 'or' ? each(product(c.xs.map(step)), (xs) => ({ ...c, xs })) : c.t !== 'pred' ? [{ v: c }] : c.args.some(apiece) ? e.cond(c, 'intro') : each(product(c.args.map((x) => e.np(x, 'intro'))), (args) => ({ ...c, args })));
+  const step = (c: Cond): V<Cond>[] => (c.t === 'and' || c.t === 'or' ? each(product(c.xs.map(step)), (xs) => ({ ...c, xs })) : c.t !== 'pred' ? [{ v: c }] : c.args.some((x) => !!apiece(x) || bare(x)) ? e.cond(c, 'intro') : each(product(c.args.map((x) => e.np(x, 'intro'))), (args) => ({ ...c, args })));
   const steps = ast.after ? product(ast.after.map(step)) : [{ v: undefined }];
   const out = fronts.flatMap((f) => lifts.flatMap((l) => steps.flatMap((s: V<Cond[] | undefined>) => product(items).map((x) => ({ ...x, code: f.code ?? l.code ?? s.code ?? x.code, heads: f.v, front: l.v, done: s.v })))));
   // 条件之外的“某”：心里有数的那一个，还是随便哪个都行？

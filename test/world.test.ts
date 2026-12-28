@@ -372,6 +372,26 @@ Which orders are top?`);
   assert.deepEqual(run1("If an order's size is at least every order's size, then the order is top."), ['O2.']);
 });
 
+test('连它也算就自己打自己的禁止，说的是别的：条件里说的是名字也一样', () => {
+  const broken = (rule: string, facts: string) => judge(compile(`A customer is a kind of thing. = 顾客是一种事物。
+An order is a kind of thing. = 订单是一种事物。
+A customer can refer a customer. = 顾客可以推荐顾客。
+A customer can place an order. = 顾客可以提交订单。
+An order has a total, which is a number. = 订单有总额，是数字。
+Ann, Bob and Cat are customers. O1 and O2 are orders. O1's total is 5. O2's total is 9.
+${facts}
+${rule}`)).broken.length;
+  for (const rule of ['If Ann refers Bob, then no customer may refer Bob.', '如果 Ann 推荐 Bob，则任何顾客都不得推荐 Bob。', 'No customer may refer a customer that Ann refers.']) {
+    assert.equal(broken(rule, 'Ann refers Bob.'), 0, rule);
+    assert.equal(broken(rule, 'Ann refers Bob. Cat refers Bob.'), 1, rule);
+  }
+  assert.equal(broken('If Ann places O1, then Ann must not place an order.', 'Ann places O1.'), 0);
+  assert.equal(broken('If Ann places O1, then Ann must not place an order.', 'Ann places O1 and O2.'), 1);
+  // O1 超过不了它自己，说的是别的订单
+  for (const rule of ["For every order, the order's total must be more than O1's total.", "Every order's total must be more than O1's total.", '对于每个订单，该订单的总额必须超过 O1 的总额。']) assert.equal(broken(rule, 'Ann places O1.'), 0, rule);
+  assert.equal(broken("For every order, the order's total must be more than O2's total.", 'Ann places O1.'), 1);
+});
+
 test('逻辑记号里，“且”“或”混着写时有括号', () => {
   const p = compile(`An order is a kind of thing.\nAn order can be late.\nAn order can be damaged.\nA customer is a kind of thing.\nA customer can place an order.\nA customer can be a member.\nAnn is a customer.\nYou can refund an order.\nYou can thank a customer.
 If Ann places more than 2 orders that are late or damaged, then Ann is a member.

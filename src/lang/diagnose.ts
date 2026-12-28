@@ -671,7 +671,10 @@ const byWhom: Check = (x) => {
     const last = x.L.verb(p, 'zh').parts.findLast((y) => 'lit' in y && !!y.lit) as { lit: string } | undefined;
     const from = i + pieces(w).length;
     const n = p.places.length > 1 && last ? x.starts(from, last.lit) : 0;
-    if (n && [undefined, ','].includes(toks[from + n]?.s)) return new Fault('by-whom', { word: x.text(i, from + n), pred: p.id }, i);
+    const { parts } = x.L.verb(p, 'zh');
+    // 被寄到家：最后那个字后面还跟着地方
+    const more = w === '被' && 'slot' in parts.at(-1)! && n > 0;
+    if (n && (more || [undefined, ','].includes(toks[from + n]?.s))) return new Fault('by-whom', { word: more ? x.text(i, Math.min(toks.length, from + n + Math.max(1, x.known(from + n)))) : x.text(i, from + n), pred: p.id }, i);
   }
   const bei = toks.findIndex((t, i) => t.s === '被' && verb(i + 1) > 0);
   return bei >= 0 && bei <= far ? new Fault('trap', { word: '被', trap: PASSIVE }, bei) : undefined;
@@ -685,9 +688,18 @@ const oneWay: Check = (x) => {
   const no = toks.findIndex((t, i) => t.s === '无' && i <= far + 1 && x.nouns(i + 1).length > 0);
   if (no >= 0) return new Fault('trap', { word: '无', trap: NOBODY }, no);
   const ask = toks.findIndex((_, i) => x.has(i, '谁') || (x.has(i, '什么') && toks[i - 1]?.s !== '为'));
-  if (ask >= 0) return new Fault('trap', { word: x.text(ask, ask + x.trap(ask)!.n), trap: x.trap(ask)!.trap }, ask);
+  // 谁提交订单？“谁”没有毛病，没写明的是哪些订单
+  if (ask >= 0) return (x.has(ask, '谁') ? missing(x) : undefined) ?? new Fault('trap', { word: x.text(ask, ask + x.trap(ask)!.n), trap: x.trap(ask)!.trap }, ask);
   const many = toks.slice(0, far).some((t, i) => x.has(i, '每', '任何', '和', '与') || t.raw === '、');
-  return !x.atEnd && toks[far].s === '都' && !many ? new Fault('one-all', { word: '都' }, far) : undefined;
+  if (x.atEnd || toks[far].s !== '都' || many) return undefined;
+  // 把小安提交的订单都寄到家：说的不止一样，只是没写明是哪些
+  const [at, h] = toks.flatMap((_, i) => (i < far ? x.nouns(i).filter((y) => y.i === far).map((y) => [i, y] as const) : []))[0] ?? [];
+  if (h && at && toks[at - 1].s === '的') {
+    const from = toks.findIndex((_, i) => i < at && (x.L.nameWords(toks, i).length > 0 || x.nouns(i).length > 0) && !toks.slice(0, i).every((t) => t.k === 'han' && x.known(toks.indexOf(t)) > 0));
+    const own = [...toks.keys()].filter((i) => i > 0 && i < at && ['把', '给', '为', '对', '向', '将'].includes(toks[i - 1].s)).at(-1) ?? from;
+    if (own >= 0) return new Fault('bare-noun', { word: x.text(own, far), noun: h.v, own: x.text(own, at) }, own);
+  }
+  return new Fault('one-all', { word: '都' }, far);
 };
 
 /** “订单延误或者损坏”“不可退款的”：定义的是“是损坏的”。 */

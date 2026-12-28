@@ -300,6 +300,17 @@ export const READINGS: [text: string, readings: string[]][] = [
 
 /** 看着像歧义，其实只有一种读得通：照常收下。 */
 export const FINE: [text: string, same: string][] = [
+  // 只有一样东西当得了省掉的主语，就是它；名字当宾语，后半句说的还是原来那位
+  ['如果某顾客提交某订单且延误且是会员，则为该订单退款。', 'If a customer places an order and the order is late and the customer is a member, then refund the order.'],
+  ['如果小安推荐 Bob 且是会员，则为 O1 退款。', 'If Ann refers Bob and Ann is a member, then refund O1.'],
+  ['每个会员都必须推荐至少 1 个顾客且提交 O1。', 'Every member must refer at least 1 customer and must place O1.'],
+  ['如果某顾客提交至少 2 个订单且是会员，则为 O1 退款。', 'If a customer places at least 2 orders and the customer is a member, then refund O1.'],
+  // 句尾的 if 指回来
+  ['No order may have a coupon if the order is late.', 'If an order is late, then the order must not have a coupon.'],
+  ['No order may be both refundable and damaged if the order is late.', 'For every order, if the order is late, then the order must not be both refundable and damaged.'],
+  ['Do not send the receipt of O1 to the buyer of O1 or O2.', "Do not send the receipt of O1 to O1's buyer and do not send the receipt of O1 to O2's buyer."],
+  // 旁边那个“或”不受牵连：买家就是 Bob 时，O1 还是得延误
+  ["If an order is damaged, then it must hold that all of these hold:\n- any of these holds:\n  - O1 is late\n  - the order's buyer refers Bob\n- the order's buyer refers Bob.", "If an order is damaged, then the order's buyer must refer Bob and it must hold that O1 is late or the order's buyer refers Bob."],
   // “neither … nor”夹在 of 后面，说的还是“都不”
   ['The status of neither O1 nor O2 is paid.', "O1's status is not paid and O2's status is not paid."],
   ['The status of neither O1 nor O2 may be paid.', "O1's status must not be paid and O2's status must not be paid."],
@@ -536,6 +547,28 @@ export const REFUSED: [text: string, code: string, word?: string][] = [
   ['O1 or O2 must not have a total of more than 5 SGD.', 'many-senses'],
   ['If the total of O1 or O2 is not more than 5 SGD, then Ann is a member.', 'many-senses'],
   ['O1 或 O2 的总额不得超过 5 新元。', 'many-senses'],
+  ['After you refund 2 orders, refund O1.', 'many-senses'],
+  ['在你为 2 个订单退款之后，为 O1 退款。', 'many-senses'],
+  // “No … may”里的宾语和“must not”里的一样，该问的都得问
+  ['No customer may refer the customers who refer Bob.', 'many-senses'],
+  ['No customer may refer the buyers of the late orders.', 'many-senses'],
+  ["No order's total may be more than 5 SGD or 10 SGD.", 'many-senses'],
+  ["No order's total may be more than the total of an order that Ann places.", 'many-senses'],
+  ["No order's total may be more than 5 SGD or 10 SGD if the order is late.", 'many-senses'],
+  ['Do not send the receipt of O1 to the sponsor of Ann or Bob.', 'many-senses'],
+  ['No order may be refundable and damaged if the order is late.', 'if-two'],
+  // 省了主语的后半句，前面不管怎么说到的另一位，都可能是它的主语
+  ['哪些顾客甲使得小安推荐甲且是会员？', 'many-senses'],
+  ['如果某顾客甲提交 O1 且小安推荐甲且是会员，则 Bob 是会员。', 'many-senses'],
+  ['如果小安既推荐某顾客又是会员，则 Bob 是会员。', 'many-senses'],
+  ['如果小安推荐某订单的买家且是会员，则 Bob 是会员。', 'many-senses'],
+  ['如果小安推荐某订单的买家且提交该订单，则 Bob 是会员。', 'many-senses'],
+  ['如果小安推荐 O1 的买家且是会员，则 Bob 是会员。', 'many-senses'],
+  ['如果小安提交某订单且推荐某顾客且是会员，则 Bob 是会员。', 'many-senses'],
+  ['如果小安推荐某顾客且提交某订单且是损坏的，则 Bob 是会员。', 'many-senses'],
+  ['如果小安推荐至少 1 个顾客且是会员，则 Bob 是会员。', 'who-half'],
+  ['如果小安推荐任何顾客且是会员，则 Bob 是会员。', 'who-half'],
+  ['如果某顾客提交至少 2 个订单且延误，则为 O1 退款。', 'who-half'],
   // 几个订单的总额：各自的，还是合起来的？
   ['至少 2 个订单的总额超过 100 新元吗？', 'count-total'],
   ['小安提交的恰好 2 个订单的总额超过 100 新元吗？', 'count-total'],
@@ -919,6 +952,15 @@ export const SAY: [text: string, code: string, hint: string][] = [
   ['B is a customer.', 'no-referent', 'put it in quotes'],
   ['Which orders are paid?', 'say-attr', 'whose status is'],
   ['会员不可以推荐小安。', 'trap', '不得'],
+  ['谁提交订单？', 'bare-noun', '每个订单'],
+  ['谁是小安的担保人？', 'phrase', '小安的担保人是谁'],
+  ['Marina 把小安提交的订单都寄到家。', 'bare-noun', '小安提交的每个订单'],
+  ['O1 的买家和 O2 的买家都是会员。', 'phrase', 'O1 和 O2 的买家都'],
+  ["O1's buyer and O2's buyer must be members.", 'phrase', 'two sentences'],
+  ['哪些订单没有被寄到家？', 'by-whom', '某商店把某订单寄到某地址'],
+  ['如果某订单的买家是任何会员，则该订单是可退款的。', 'phrase', '“是会员”'],
+  ["If an order's buyer is any member, then the order is refundable.", 'phrase', 'is a member'],
+  ['如果小安推荐至少 1 个顾客且是会员，则 Bob 是会员。', 'who-half', '说到的顾客'],
   ['O1 的总额超过 O2 的总额加 10% 吗？', 'plus-percent', '110%'],
   ["Is O1's total more than O2's total + 10%?", 'plus-percent', '110% of'],
   ['O1 的总额超过 O2 的总额 10 新元吗？', 'phrase', '10 新元'],

@@ -658,11 +658,16 @@ const lead: P<{ all?: NP[]; after?: Cond[]; if?: Cond; unless?: Cond; early?: bo
 /** No order may be refundable if the order is late：说的是每一个那样的订单，都不。 */
 function eachOf(x: Concl, when: Cond, all: NP[]): Concl {
   const { c } = x;
-  const s = c.t === 'pred' ? c.args[0] : c.t === 'cmp' || c.t === 'isa' ? c.a : undefined;
+  const s = c.t === 'pred' ? c.args[0] : c.t === 'cmp' || c.t === 'isa' ? c.a : c.t === 'has' ? c.of : c.t === 'apply' ? c.subj : undefined;
   const no = s && root(s);
   if (!s || no?.t !== 'none' || !JSON.stringify(when).includes(`{"t":"ref","noun":${JSON.stringify(no.noun)}}`)) return x;
   const it = reroot(s, { t: 'ref', noun: no.noun });
-  const not = negate(c.t === 'pred' ? { ...c, args: [it, ...c.args.slice(1)] } : ({ ...c, a: it } as Cond));
+  // may be damaged or late：两样都不；may be damaged and late：两样都不，还是不许两样都有，留给后面去分
+  const each = c.t === 'apply' && (c.body.t === 'and' || c.body.t === 'or') ? c.body.xs.map(negate) : [];
+  const not = c.t === 'pred' ? negate({ ...c, args: [it, ...c.args.slice(1)] })
+    : c.t === 'has' ? negate({ ...c, of: it })
+    : c.t !== 'apply' ? negate({ ...c, a: it } as Cond)
+    : each.length && each.every((y) => y !== null) ? { ...c, subj: it, body: { ...c.body, t: c.body.t === 'or' || !(c.body as { joint?: true }).joint ? 'and' : 'or', xs: each } as Cond } : null;
   if (!not) return x;
   all.push({ t: 'each', noun: no.noun, ...(no.rel && { rel: no.rel }) });
   const { may: _, ...rest } = x;

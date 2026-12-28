@@ -520,16 +520,12 @@ const stray = (c: Cond): boolean => c.t === 'or' && c.xs.some((x, i) => {
   const before = c.xs[i - 1];
   return i > 0 && x.t === 'cmp' && x.op === '=' && x.a.t === 'gap' && !(before.t === 'cmp' && ['=', '!='].includes(before.op)) && (x.b.t === 'name' || before.t === 'cmp');
 });
-/** 小安提交某订单且延误：延误的是小安，还是那个订单？中文的后半句可以省掉主语。 */
-const shift = (c: Cond): Cond => {
-  if (c.t !== 'and') return c;
-  const at = c.xs.findIndex((x) => x.t === 'pred' && !x.neg && x.args.some((y, i) => i > 0 && y.t === 'new'));
-  return at >= 0 && at < c.xs.length - 1 ? { ...c, shift: at + 1 } : c;
-};
+/** 小安提交某订单且延误：延误的是小安，还是那个订单？中文的后半句可以省掉主语，是哪一个留给 readings.ts 去看。 */
+const shift = (c: Cond): Cond => (c.t === 'and' && c.xs.slice(0, -1).some((x) => x.t === 'pred' && !x.neg && x.args.length > 1) ? { ...c, shift: true } : c);
 const phrase = (c: Cond): Cond => shift(spread(c));
 /** 是会员或学生且推荐小安：先算哪个？ */
 const knotted = only(map(only(chain(alt(vp1, shared), conj), (c) => !stray(c)), tangled), (c) => c !== null) as P<Cond>;
-const vp: P<Cond> = rule('zh.VP', () => alt(map(only(chain(vp1, conj), (c) => !stray(c)), phrase), shared, pairs, knotted));
+const vp: P<Cond> = rule('zh.VP', () => alt(map(only(chain(vp1, conj), (c) => !stray(c)), phrase), shared, map(pairs, shift), knotted));
 
 /** “损坏的订单”：性质放在名词前面时不说“是”。 */
 const adjective = oneWord((lit) => /^是(.+的)$/.exec(lit)?.[1], false);
